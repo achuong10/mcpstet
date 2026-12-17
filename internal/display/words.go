@@ -1,0 +1,118 @@
+package display
+
+import (
+	"strings"
+	"unicode/utf8"
+)
+
+const (
+	// maxCells bounds the word comparison. Larger edits become one change.
+	maxCells = 4_000_000
+	// joinGap is how many unchanged tokens may sit between two edits that are
+	// still easier to read as one: a space, a word and a space.
+	joinGap = 3
+	// contextRunes is roughly how much unchanged text to show on each side.
+	contextRunes = 40
+)
+
+// edit is one changed stretch, as token ranges in the old and new text.
+type edit struct {
+	oldStart, oldEnd int
+	newStart, newEnd int
+}
+
+// tokens splits text into alternating words and blank runs.
+func tokens(s string) []string {
+	var out []string
+	start := 0
+	for i := 1; i < len(s); i++ {
+		if isBlank(rune(s[i])) != isBlank(rune(s[i-1])) {
+			out = append(out, s[start:i])
+			start = i
+		}
+	}
+	if start < len(s) {
+		out = append(out, s[start:])
+	}
+	return out
+}
+
+// wordEdits finds the changed stretches between two token lists.
+func wordEdits(before, after []string) []edit {
+	start := 0
+	for start < len(before) && start < len(after) && before[start] == after[start] {
+		start++
+	}
+	oldEnd, newEnd := len(before), len(after)
+	for oldEnd > start && newEnd > start && before[oldEnd-1] == after[newEnd-1] {
+		oldEnd--
+		newEnd--
+	}
+	if start == oldEnd && start == newEnd {
+		return nil
+	}
+	rows, cols := oldEnd-start, newEnd-start
+	if rows == 0 || cols == 0 || (rows+1)*(cols+1) > maxCells {
+		return []edit{{start, oldEnd, start, newEnd}}
+	}
+
+	// common[i][j] is the longest common subsequence of before[i:] and after[j:].
+	width := cols + 1
+	common := make([]int32, (rows+1)*width)
+	for i := rows - 1; i >= 0; i-- {
+		for j := cols - 1; j >= 0; j-- {
+			if before[start+i] == after[start+j] {
+				common[i*width+j] = common[(i+1)*width+j+1] + 1
+			} else {
+				common[i*width+j] = max(common[(i+1)*width+j], common[i*width+j+1])
+			}
+		}
+	}
+
+	var edits []edit
+	for i, j := 0, 0; i < rows || j < cols; {
+		if i < rows && j < cols && before[start+i] == after[start+j] {
+			i++
+			j++
+			continue
+		}
+		e := edit{start + i, start + i, start + j, start + j}
+		for i < rows || j < cols {
+			if i < rows && j < cols && before[start+i] == after[start+j] {
+				break
+			}
+			if j == cols || i < rows && common[(i+1)*width+j] >= common[i*width+j+1] {
+				i++
+			} else {
+				j++
+			}
+		}
+		e.oldEnd, e.newEnd = start+i, start+j
+		if n := len(edits); n > 0 && e.oldStart-edits[n-1].oldEnd <= joinGap {
+			edits[n-1].oldEnd, edits[n-1].newEnd = e.oldEnd, e.newEnd
+		} else {
+			edits = append(edits, e)
+		}
+	}
+	return edits
+}
+
+// textBefore returns whole tokens ending at end, and whether more text precedes.
+func textBefore(list []string, end int) (text string, more bool) {
+	i, runes := end, 0
+	for i > 0 && runes < contextRunes {
+		i--
+		runes += utf8.RuneCountInString(list[i])
+	}
+	return strings.Join(list[i:end], ""), i > 0
+}
+
+// textAfter returns whole tokens from start, and whether more text follows.
+func textAfter(list []string, start int) (text string, more bool) {
+	i, runes := start, 0
+	for i < len(list) && runes < contextRunes {
+		runes += utf8.RuneCountInString(list[i])
+		i++
+	}
+	return strings.Join(list[start:i], ""), i < len(list)
+}

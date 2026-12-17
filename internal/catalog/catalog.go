@@ -1,0 +1,271 @@
+// Package catalog reads exported MCP tool lists and gives each tool a stable
+// byte encoding and fingerprint. Everything it reads is untrusted.
+package catalog
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+)
+
+// Limits for one export.
+const (
+	MaxExportBytes = 8 << 20
+	MaxTools       = 2000
+	MaxDepth       = 64
+)
+
+// Tool is one tool definition in encoding v1.
+type Tool struct {
+	Name        string
+	Definition  jsontext.Value
+	Fingerprint string
+}
+
+// Catalog is a complete tool list, sorted by the UTF-8 bytes of the names.
+type Catalog struct {
+	Tools []Tool
+}
+
+// envelope holds the only outer fields that matter. Every other field is
+// metadata and is ignored.
+type envelope struct {
+	Tools      jsontext.Value `json:"tools"`
+	Result     jsontext.Value `json:"result"`
+	Error      jsontext.Value `json:"error"`
+	JSONRPC    jsontext.Value `json:"jsonrpc"`
+	ResultType jsontext.Value `json:"resultType"`
+	NextCursor jsontext.Value `json:"nextCursor"`
+}
+
+// Parse reads an exported tools/list result.
+func Parse(data []byte) (*Catalog, error) {
+	if len(data) > MaxExportBytes {
+		return nil, fmt.Errorf("export is larger than %d MiB", MaxExportBytes>>20)
+	}
+	if err := checkFormat(data); err != nil {
+		return nil, err
+	}
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	if err := CheckDepth(data, MaxDepth); err != nil {
+		return nil, err
+	}
+
+	outer, err := readEnvelope(data, "the export")
+	if err != nil {
+		return nil, err
+	}
+	if outer.Error != nil {
+		return nil, errors.New("the export is a JSON-RPC error, not a tool list")
+	}
+	if outer.JSONRPC != nil && string(outer.JSONRPC) != `"2.0"` {
+		return nil, errors.New("jsonrpc must be \"2.0\" when present")
+	}
+	list := outer
+	if outer.Result != nil {
+		if outer.Tools != nil {
+			return nil, errors.New("ambiguous export: it has both tools and result")
+		}
+		if list, err = readEnvelope(outer.Result, "result"); err != nil {
+			return nil, err
+		}
+	}
+	if isNull(list.Tools) {
+		return nil, errors.New("no tools array at the top level or under result")
+	}
+	if list.ResultType != nil && string(list.ResultType) != `"complete"` {
+		return nil, errors.New("resultType is not \"complete\"")
+	}
+	if !isNull(list.NextCursor) {
+		return nil, errors.New("the export is one page of a longer list (it has nextCursor); combine all pages first")
+	}
+
+	definitions, err := splitArray(list.Tools)
+	if err != nil {
+		return nil, err
+	}
+	return New(definitions)
+}
+
+// New validates tool definitions and builds a catalog from them.
+func New(definitions []jsontext.Value) (*Catalog, error) {
+	if len(definitions) > MaxTools {
+		return nil, fmt.Errorf("more than %d tools", MaxTools)
+	}
+	c := &Catalog{Tools: make([]Tool, 0, len(definitions))}
+	for i, definition := range definitions {
+		tool, err := newTool(definition)
+		if err != nil {
+			return nil, fmt.Errorf("tool %d: %w", i+1, err)
+		}
+		c.Tools = append(c.Tools, tool)
+	}
+	slices.SortStableFunc(c.Tools, func(a, b Tool) int { return strings.Compare(a.Name, b.Name) })
+	for i := 1; i < len(c.Tools); i++ {
+		if c.Tools[i].Name == c.Tools[i-1].Name {
+			return nil, fmt.Errorf("duplicate tool name %q", c.Tools[i].Name)
+		}
+	}
+	return c, nil
+}
+
+// Digest identifies the whole list: the SHA-256 of the encoded array of tools.
+func (c *Catalog) Digest() string {
+	h := sha256.New()
+	h.Write([]byte{'['})
+	for i, tool := range c.Tools {
+		if i > 0 {
+			h.Write([]byte{','})
+		}
+		h.Write(tool.Definition)
+	}
+	h.Write([]byte{']'})
+	return "sha256:" + hex.EncodeToString(h.Sum(nil))
+}
+
+// Encode returns encoding v1: RFC 8785 key order and string escaping, no
+// whitespace, and the original spelling of every number. Changing these bytes
+// requires a new baseline format version.
+func Encode(v jsontext.Value) (jsontext.Value, error) {
+	v = v.Clone()
+	err := v.Canonicalize(
+		jsontext.CanonicalizeRawInts(false),
+		jsontext.CanonicalizeRawFloats(false),
+	)
+	return v, err
+}
+
+// CheckDepth rejects data that is not exactly one valid JSON value or that
+// nests deeper than limit. It stops at the first level past the limit.
+func CheckDepth(data []byte, limit int) error {
+	d := jsontext.NewDecoder(bytes.NewReader(data))
+	for {
+		_, err := d.ReadToken()
+		if err != nil {
+			return fmt.Errorf("invalid JSON: %w", noEOF(err))
+		}
+		depth := d.StackDepth()
+		if depth > limit {
+			return fmt.Errorf("JSON nests deeper than %d levels", limit)
+		}
+		if depth == 0 {
+			break
+		}
+	}
+	if _, err := d.ReadToken(); err != io.EOF {
+		return errors.New("invalid JSON: unexpected data after the first value")
+	}
+	return nil
+}
+
+func newTool(definition jsontext.Value) (Tool, error) {
+	if definition.Kind() != '{' {
+		return Tool{}, errors.New("not an object")
+	}
+	var fields struct {
+		Name         jsontext.Value `json:"name"`
+		InputSchema  jsontext.Value `json:"inputSchema"`
+		OutputSchema jsontext.Value `json:"outputSchema"`
+	}
+	if err := jsonv2.Unmarshal(definition, &fields); err != nil {
+		return Tool{}, err
+	}
+	if fields.Name.Kind() != '"' {
+		return Tool{}, errors.New("name is missing or not a string")
+	}
+	name, err := jsontext.AppendUnquote(nil, fields.Name)
+	if err != nil {
+		return Tool{}, err
+	}
+	if len(name) == 0 {
+		return Tool{}, errors.New("name is empty")
+	}
+	if fields.InputSchema.Kind() != '{' {
+		return Tool{}, fmt.Errorf("%q: inputSchema is missing or not an object", name)
+	}
+	if !isNull(fields.OutputSchema) && fields.OutputSchema.Kind() != '{' {
+		return Tool{}, fmt.Errorf("%q: outputSchema is not an object", name)
+	}
+	encoded, err := Encode(definition)
+	if err != nil {
+		return Tool{}, err
+	}
+	sum := sha256.Sum256(encoded)
+	return Tool{
+		Name:        string(name),
+		Definition:  encoded,
+		Fingerprint: "sha256:" + hex.EncodeToString(sum[:]),
+	}, nil
+}
+
+// checkFormat recognizes common export mistakes, so the error can say what to
+// do instead of reporting a stray byte.
+func checkFormat(data []byte) error {
+	if bytes.HasPrefix(data, []byte("\xff\xfe")) || bytes.HasPrefix(data, []byte("\xfe\xff")) ||
+		bytes.HasPrefix(data, []byte("{\x00")) || bytes.HasPrefix(data, []byte("\x00{")) {
+		return errors.New("the export is UTF-16; save it as UTF-8 (Windows PowerShell writes UTF-16 with >)")
+	}
+	text := bytes.TrimLeft(data, " \t\r\n")
+	if len(text) == 0 {
+		return errors.New("the export is empty; the server may not have answered in time")
+	}
+	for _, prefix := range []string{"data:", "event:", "id:", "retry:", ":"} {
+		if bytes.HasPrefix(text, []byte(prefix)) {
+			return errors.New("the export is a captured event stream; save only the JSON after \"data:\"")
+		}
+	}
+	return nil
+}
+
+func readEnvelope(data jsontext.Value, what string) (envelope, error) {
+	var e envelope
+	if data.Kind() != '{' {
+		return e, fmt.Errorf("%s is not a JSON object", what)
+	}
+	if err := jsonv2.Unmarshal(data, &e); err != nil {
+		return e, fmt.Errorf("invalid JSON: %w", err)
+	}
+	return e, nil
+}
+
+// splitArray counts while it reads, so an oversized list stops early.
+func splitArray(array jsontext.Value) ([]jsontext.Value, error) {
+	if array.Kind() != '[' {
+		return nil, errors.New("tools is not an array")
+	}
+	d := jsontext.NewDecoder(bytes.NewReader(array))
+	if _, err := d.ReadToken(); err != nil {
+		return nil, err
+	}
+	var items []jsontext.Value
+	for d.PeekKind() != ']' {
+		if len(items) == MaxTools {
+			return nil, fmt.Errorf("more than %d tools", MaxTools)
+		}
+		item, err := d.ReadValue()
+		if err != nil {
+			return nil, noEOF(err)
+		}
+		items = append(items, item.Clone())
+	}
+	return items, nil
+}
+
+// isNull reports whether a field is absent or an explicit null.
+func isNull(v jsontext.Value) bool {
+	return v == nil || v.Kind() == 'n'
+}
+
+func noEOF(err error) error {
+	if err == io.EOF {
+		return io.ErrUnexpectedEOF
+	}
+	return err
+}

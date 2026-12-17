@@ -1,0 +1,13 @@
+{
+  "tools": [
+    {
+      "name": "read_ticket",
+      "description": "Read a ticket and its attachments",
+      "inputSchema": {
+        "type": "object",
+        "properties": {"id": {"type": "string"}},
+        "required": ["id"]
+      }
+    }
+  ]
+}

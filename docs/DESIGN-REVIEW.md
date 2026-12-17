@@ -169,6 +169,8 @@ v0.1 depends on a file it never explains how to create. Likely first attempts:
 
 **Exporter caveat:** Inspector's source drops tools that fail its schema check, and its CLI handler doesn't mention dropped entries. A more lenient client could still load such a tool. Test this before recommending the recipe. **(Read)**
 
+**Outcome:** tested while building v0.1. Inspector 2.19.0 dropped the tool, exited 0 and printed no warning. It also removed unknown fields. [EXPORT.md](EXPORT.md) now recommends saving the raw response instead.
+
 ### 9. Storage rules miss one link type and add avoidable work
 
 - **Junctions:** on Windows a junction does not carry Go's symlink flag, so a symlink check passes and an ordinary read follows it out of the folder. `os.Root` refused the same path. **(Tested)**
