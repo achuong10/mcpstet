@@ -268,7 +268,7 @@ The only dependency outside the standard library is `golang.org/x/term`.
 
 ## Release checklist
 
-Checked on Windows 11 with Go 1.27.0:
+Checked on Windows 11 with Go 1.27.0. The automated tests also pass on Linux and macOS in CI:
 
 - [x] The five-command example works in a real console. Read commands preserve baseline bytes and timestamps.
 - [x] Object key and tool reordering match. Array changes, unknown fields, schema edits, annotation changes and a description-only edit trigger review.
@@ -285,10 +285,8 @@ Checked on Windows 11 with Go 1.27.0:
 
 Still open:
 
-- [ ] Run the tests on Linux and macOS. The CI workflow does this on the first push.
 - [ ] Follow the export recipes from scratch on Linux and macOS.
 - [ ] Run a pull request that changes the export and baseline together. The check passes and code-owner review is still required.
-- [ ] Turn on private vulnerability reporting, which SECURITY.md relies on.
 - [ ] Publish a tagged binary with checksums.
 - [ ] Record a 60-second demo showing a failed check, the exact changed words and a deliberate approval.
 

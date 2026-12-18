@@ -28,7 +28,7 @@ modified tool "read_ticket"
 
 *Stet* is the proofreader's mark for "let it stand". That is what `approve` does.
 
-> **Status:** v0.1 works and is tested on Windows. It is not released yet.
+> **Status:** v0.1 works, and its tests pass on Linux, macOS and Windows. It is not released yet.
 
 ## Install
 
