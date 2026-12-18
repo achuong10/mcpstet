@@ -1,0 +1,147 @@
+// Package display turns untrusted tool data into output a reviewer can rely on:
+// hidden characters are always visible and padding cannot push text off screen.
+package display
+
+import (
+	"bytes"
+	"fmt"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf16"
+)
+
+// maxBlankRun is the longest run of spaces and line breaks shown as is.
+const maxBlankRun = 20
+
+// Hidden reports whether a character is invisible or could change how the text
+// around it looks: controls, direction overrides, zero-width characters,
+// Unicode tags, variation selectors and blank letters.
+func Hidden(r rune) bool {
+	return !strconv.IsPrint(r) || r == 0x2800 ||
+		unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+}
+
+// CountHidden counts hidden characters, leaving out ordinary spacing.
+func CountHidden(s string) int {
+	n := 0
+	for _, r := range s {
+		if Hidden(r) && !isBlank(r) {
+			n++
+		}
+	}
+	return n
+}
+
+// EscapeJSON makes hidden characters visible in valid JSON text as \uXXXX. The
+// parsed value does not change. Raw spacing can only sit between values there,
+// so it is kept.
+func EscapeJSON(data []byte) []byte {
+	var out bytes.Buffer
+	out.Grow(len(data))
+	for _, r := range string(data) {
+		if isBlank(r) || !Hidden(r) {
+			out.WriteRune(r)
+			continue
+		}
+		for _, unit := range utf16.Encode([]rune{r}) {
+			fmt.Fprintf(&out, `\u%04x`, unit)
+		}
+	}
+	return out.Bytes()
+}
+
+// Quote returns s in double quotes on one line with hidden characters as
+// \u{...}. A literal backslash is doubled, so text cannot imitate an escape.
+func Quote(s string) string {
+	return `"` + escape(s, true) + `"`
+}
+
+// Line makes a message safe to print on one line, without quotes.
+func Line(s string) string {
+	return escape(s, false)
+}
+
+func escape(s string, quoted bool) string {
+	var out strings.Builder
+	for _, r := range s {
+		switch {
+		case quoted && (r == '"' || r == '\\'):
+			out.WriteByte('\\')
+			out.WriteRune(r)
+		case r == '\n':
+			out.WriteString(`\n`)
+		case r == '\r':
+			out.WriteString(`\r`)
+		case r == '\t':
+			out.WriteString(`\t`)
+		case Hidden(r):
+			fmt.Fprintf(&out, `\u{%x}`, r)
+		default:
+			out.WriteRune(r)
+		}
+	}
+	return out.String()
+}
+
+// quoteLines quotes s for review. Text breaks after each line break, and long
+// blank runs become a count outside the quotes.
+func quoteLines(s string) []string {
+	var lines []string
+	for part := range splitBlankRuns(s) {
+		if label := blankLabel(part); label != "" {
+			lines = append(lines, label)
+			continue
+		}
+		for line := range strings.SplitAfterSeq(part, "\n") {
+			if line != "" {
+				lines = append(lines, Quote(line))
+			}
+		}
+	}
+	if lines == nil {
+		return []string{`""`}
+	}
+	return lines
+}
+
+// splitBlankRuns separates blank runs that are too long to show from the rest.
+func splitBlankRuns(s string) func(yield func(string) bool) {
+	return func(yield func(string) bool) {
+		start := 0
+		for i := 0; i < len(s); {
+			end := i
+			for end < len(s) && isBlank(rune(s[end])) {
+				end++
+			}
+			if end-i > maxBlankRun {
+				if start < i && !yield(s[start:i]) || !yield(s[i:end]) {
+					return
+				}
+				start = end
+			}
+			i = max(end, i+1)
+		}
+		if start < len(s) {
+			yield(s[start:])
+		}
+	}
+}
+
+// blankLabel describes a long blank run, or returns "" for anything else.
+func blankLabel(s string) string {
+	if len(s) <= maxBlankRun || strings.Trim(s, " \t\r\n") != "" {
+		return ""
+	}
+	switch {
+	case strings.Trim(s, " ") == "":
+		return fmt.Sprintf("[%d spaces]", len(s))
+	case strings.Trim(s, "\r\n") == "":
+		return fmt.Sprintf("[%d line breaks]", strings.Count(s, "\n"))
+	}
+	return fmt.Sprintf("[%d blank characters]", len(s))
+}
+
+func isBlank(r rune) bool {
+	return r == ' ' || r == '\t' || r == '\n' || r == '\r'
+}
