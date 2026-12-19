@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"fmt"
+	"io"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -126,9 +128,18 @@ func FuzzWordEdits(f *testing.F) {
 		if got := applyEdits(old, new); got != after {
 			t.Fatalf("edits give %q, want %q", got, after)
 		}
-		if (len(wordEdits(old, new)) == 0) != (before == after) {
+		edits := wordEdits(old, new)
+		if (len(edits) == 0) != (before == after) {
 			t.Fatal("edits and equality disagree")
 		}
+		var grouped []edit
+		for _, group := range hunks(edits, new) {
+			grouped = append(grouped, group...)
+		}
+		if !slices.Equal(grouped, edits) {
+			t.Fatal("hunks lost or reordered edits")
+		}
+		printText(io.Discard, before, after)
 	})
 }
 
@@ -243,6 +254,37 @@ func TestReviewShowsOnlyTheChangedWords(t *testing.T) {
 	}
 	if len(out) > 1500 {
 		t.Errorf("a one-word change printed %d bytes", len(out))
+	}
+}
+
+// Two edits a few words apart, as in real upgrades of server-memory and
+// server-filesystem. Context printed for one edit must not include the other
+// edit's new words, or they would read as unchanged.
+func TestReviewContextIsUnchangedText(t *testing.T) {
+	filler := strings.Repeat("This sentence stays the same in both versions. ", 4)
+	def := func(first, second string) string {
+		return fmt.Sprintf(`{"tools":[{"name":"t","description":%q,"inputSchema":{}}]}`,
+			filler+first+" one two three four five six seven "+second+" "+filler)
+	}
+	out := review(t, comparison(t, def("alpha", "beta"), def("ALPHA", "BETA")))
+	for _, line := range strings.Split(out, "\n") {
+		text := strings.TrimSpace(line)
+		for word, sign := range map[string]string{"alpha": "-", "beta": "-", "ALPHA": "+", "BETA": "+"} {
+			if strings.Contains(text, word) && !strings.HasPrefix(text, sign) {
+				t.Errorf("%q is shown outside a %s line: %q\n%s", word, sign, line, out)
+			}
+		}
+	}
+	for _, want := range []string{"change 1 of 1, at character", `" one two three four five six seven "`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+
+	// Edits far apart stay separate changes.
+	out = review(t, comparison(t, def("alpha", filler+"beta"), def("ALPHA", filler+"BETA")))
+	if !strings.Contains(out, "change 2 of 2") {
+		t.Errorf("distant edits should be two changes:\n%s", out)
 	}
 }
 

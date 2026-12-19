@@ -191,20 +191,33 @@ func printText(w io.Writer, before, after string) {
 		return
 	}
 	old, new := tokens(before), tokens(after)
-	edits := wordEdits(old, new)
-	for i, e := range edits {
-		position := utf8.RuneCountInString(strings.Join(new[:e.newStart], "")) + 1
-		fmt.Fprintf(w, "    change %d of %d, at character %d\n", i+1, len(edits), position)
-		if text, more := textBefore(new, e.newStart); text != "" {
+	groups := hunks(wordEdits(old, new), new)
+	for i, group := range groups {
+		first, last := group[0], group[len(group)-1]
+		fmt.Fprintf(w, "    change %d of %d, at character %d\n", i+1, len(groups), runes(new[:first.newStart])+1)
+		limit := 0
+		if i > 0 {
+			limit = groups[i-1][len(groups[i-1])-1].newEnd
+		}
+		if text, more := textBefore(new, limit, first.newStart); text != "" {
 			printContext(w, text, more, false)
 		}
-		if e.oldStart < e.oldEnd {
-			printLines(w, "  -", "", quoteLines(strings.Join(old[e.oldStart:e.oldEnd], "")))
+		for j, e := range group {
+			if j > 0 {
+				printContext(w, strings.Join(new[group[j-1].newEnd:e.newStart], ""), false, false)
+			}
+			if e.oldStart < e.oldEnd {
+				printLines(w, "  -", "", quoteLines(strings.Join(old[e.oldStart:e.oldEnd], "")))
+			}
+			if e.newStart < e.newEnd {
+				printLines(w, "  +", "", quoteLines(strings.Join(new[e.newStart:e.newEnd], "")))
+			}
 		}
-		if e.newStart < e.newEnd {
-			printLines(w, "  +", "", quoteLines(strings.Join(new[e.newStart:e.newEnd], "")))
+		limit = len(new)
+		if i+1 < len(groups) {
+			limit = groups[i+1][0].newStart
 		}
-		if text, more := textAfter(new, e.newEnd); text != "" {
+		if text, more := textAfter(new, last.newEnd, limit); text != "" {
 			printContext(w, text, false, more)
 		}
 	}

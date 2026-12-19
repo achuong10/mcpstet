@@ -97,22 +97,47 @@ func wordEdits(before, after []string) []edit {
 	return edits
 }
 
-// textBefore returns whole tokens ending at end, and whether more text precedes.
-func textBefore(list []string, end int) (text string, more bool) {
-	i, runes := end, 0
-	for i > 0 && runes < contextRunes {
+// hunks groups edits whose unchanged text in between is short enough to show
+// in full. Context then never runs into a neighboring edit, so text shown as
+// unchanged is always unchanged.
+func hunks(edits []edit, after []string) [][]edit {
+	var out [][]edit
+	for i, e := range edits {
+		if i > 0 && runes(after[edits[i-1].newEnd:e.newStart]) <= 2*contextRunes {
+			out[len(out)-1] = append(out[len(out)-1], e)
+			continue
+		}
+		out = append(out, []edit{e})
+	}
+	return out
+}
+
+// textBefore returns whole tokens ending at end and starting no earlier than
+// limit, and whether more text precedes.
+func textBefore(list []string, limit, end int) (text string, more bool) {
+	i, n := end, 0
+	for i > limit && n < contextRunes {
 		i--
-		runes += utf8.RuneCountInString(list[i])
+		n += utf8.RuneCountInString(list[i])
 	}
 	return strings.Join(list[i:end], ""), i > 0
 }
 
-// textAfter returns whole tokens from start, and whether more text follows.
-func textAfter(list []string, start int) (text string, more bool) {
-	i, runes := start, 0
-	for i < len(list) && runes < contextRunes {
-		runes += utf8.RuneCountInString(list[i])
+// textAfter returns whole tokens from start and ending no later than limit,
+// and whether more text follows.
+func textAfter(list []string, start, limit int) (text string, more bool) {
+	i, n := start, 0
+	for i < limit && n < contextRunes {
+		n += utf8.RuneCountInString(list[i])
 		i++
 	}
 	return strings.Join(list[start:i], ""), i < len(list)
+}
+
+func runes(list []string) int {
+	n := 0
+	for _, s := range list {
+		n += utf8.RuneCountInString(s)
+	}
+	return n
 }

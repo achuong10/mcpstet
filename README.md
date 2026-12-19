@@ -40,8 +40,8 @@ go install ./cmd/mcpstet
 
 ## Use
 
-First save the server's tool list to a file. [docs/EXPORT.md](docs/EXPORT.md) has two
-tested recipes and what each one can miss.
+First save the server's tool list to a file. [docs/EXPORT.md](docs/EXPORT.md) has tested
+recipes for local and HTTP servers, and what each one can miss.
 
 ```sh
 mcpstet snapshot export.json --name tickets   # review and record the first list

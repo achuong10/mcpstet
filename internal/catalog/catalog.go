@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -54,6 +55,12 @@ func Parse(data []byte) (*Catalog, error) {
 		return nil, err
 	}
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	if isEventStream(data) {
+		var err error
+		if data, err = fromEventStream(data); err != nil {
+			return nil, err
+		}
+	}
 	if err := CheckDepth(data, MaxDepth); err != nil {
 		return nil, err
 	}
@@ -63,7 +70,7 @@ func Parse(data []byte) (*Catalog, error) {
 		return nil, err
 	}
 	if outer.Error != nil {
-		return nil, errors.New("the export is a JSON-RPC error, not a tool list")
+		return nil, errors.New("the export is an error response, not a tool list" + errorDetail(outer.Error))
 	}
 	if outer.JSONRPC != nil && string(outer.JSONRPC) != `"2.0"` {
 		return nil, errors.New("jsonrpc must be \"2.0\" when present")
@@ -212,16 +219,44 @@ func checkFormat(data []byte) error {
 		bytes.HasPrefix(data, []byte("{\x00")) || bytes.HasPrefix(data, []byte("\x00{")) {
 		return errors.New("the export is UTF-16; save it as UTF-8 (Windows PowerShell writes UTF-16 with >)")
 	}
-	text := bytes.TrimLeft(data, " \t\r\n")
+	text := bytes.TrimLeft(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), " \t\r\n")
 	if len(text) == 0 {
-		return errors.New("the export is empty; the server may not have answered in time")
-	}
-	for _, prefix := range []string{"data:", "event:", "id:", "retry:", ":"} {
-		if bytes.HasPrefix(text, []byte(prefix)) {
-			return errors.New("the export is a captured event stream; save only the JSON after \"data:\"")
-		}
+		return errors.New("the export is empty; the server may have refused the request or not answered in time")
 	}
 	return nil
+}
+
+// errorDetail quotes the message of an error response, so the reader can tell
+// a refused sign-in from an unknown method. A JSON-RPC error is an object with
+// a message; other services often send a plain string.
+func errorDetail(v jsontext.Value) string {
+	message, code := v, jsontext.Value(nil)
+	if v.Kind() == '{' {
+		var e struct {
+			Code    jsontext.Value `json:"code"`
+			Message jsontext.Value `json:"message"`
+		}
+		if jsonv2.Unmarshal(v, &e) != nil {
+			return ""
+		}
+		message, code = e.Message, e.Code
+	}
+	if message.Kind() != '"' {
+		return ""
+	}
+	text, err := jsontext.AppendUnquote(nil, message)
+	if err != nil {
+		return ""
+	}
+	const limit = 200
+	detail := ": " + strconv.Quote(string(text))
+	if r := []rune(string(text)); len(r) > limit {
+		detail = ": " + strconv.Quote(string(r[:limit])) + " (shortened)"
+	}
+	if code.Kind() == '0' && len(code) <= 20 {
+		detail += " (code " + string(code) + ")"
+	}
+	return detail
 }
 
 func readEnvelope(data jsontext.Value, what string) (envelope, error) {

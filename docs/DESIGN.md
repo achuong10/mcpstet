@@ -46,9 +46,9 @@ Expected exit codes after confirming both writes are 0, 0, 1, 0, 0. The diff sho
 
 ## Getting an export
 
-MCPstet does not create the export. [EXPORT.md](EXPORT.md) has two tested recipes: saving the raw response, and the official MCP Inspector.
+MCPstet does not create the export. [EXPORT.md](EXPORT.md) has tested recipes: saving the raw response from a local command or an HTTP address, and the official MCP Inspector.
 
-The raw response is the recommended one. Testing Inspector 2.19.0 showed that it silently drops tools that fail its schema check and removes fields it does not know. MCPstet cannot see what is missing from the file.
+The raw response is the recommended one. Testing Inspector 2.19.0 and 2.20.0 showed that it silently drops tools that fail its schema check and removes fields it does not know. MCPstet cannot see what is missing from the file.
 
 ## Command contract
 
@@ -130,7 +130,15 @@ Report for the fixture above:
    | `error` is present, or `jsonrpc` is present and not `2.0` | `jsonrpc` itself is optional, because Inspector's `--format json` omits it |
    | `resultType` is present and not `complete` | Older servers omit it |
    | `nextCursor` is present and not null | An empty string is a real cursor. The exporter must combine pages first |
-   | The file is UTF-16 or a captured event stream | Detect both and name the fix in the error |
+   | The file is UTF-16 | Detect it and name the fix in the error |
+
+   **Event streams.** Most HTTP servers answer with a server-sent event stream, so a raw capture of the HTTP response is accepted too. A file is read as one when, after any byte order mark and blank lines, it starts with `data:`, `event:`, `id:`, `retry:` or `:`, which JSON cannot. Read it by the [WHATWG rules](https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation) and, as MCP clients do, take only `message` events, which are also the events with no type. Each one must hold a JSON object that is a request, a notification or a response, under the parsing rules below, with nesting counted from the outside of the message. Skip requests and notifications. Exactly one response must remain, and it is then read as above.
+
+   | Reject an event stream when | Note |
+   | --- | --- |
+   | It has no response, or more than one | Save the answer to one `tools/list` request |
+   | A `message` event is not one JSON object, or has both or neither of `method` and `result` or `error` | It is not a valid JSON-RPC message |
+   | It stops before the blank line that ends an event | A cut-off capture must not be read in part |
 
 2. **Parsing.** Use `encoding/json/v2` and `encoding/json/jsontext`. They reject duplicate keys, invalid Unicode and trailing values, and match keys exactly. Do not read untrusted input with `encoding/json`. It keeps the last duplicate key, silently replaces invalid Unicode and matches struct keys without regard to case.
 3. **Structure.** Reject duplicate or empty tool names, and a missing or non-object `inputSchema`. `outputSchema` may be absent, null or an object. Start with limits of 8 MiB per export, 2,000 tools and 64 nesting levels, counted from the outside of the file. Check size before reading and the rest during parsing. This is structural validation only.
@@ -175,7 +183,7 @@ These rules apply to the review screen. They are the main reason to use this too
 **Changes.** In human output:
 
 - List `modelText` changes first within each tool.
-- For strings, show the changed words with some context, plus the old and new lengths.
+- For strings, show the changed words with some context, plus the old and new lengths. When little unchanged text separates two edits, show them as one change with that text in full, so context never includes changed words.
 - For arrays of different lengths, list the added and removed items, and say if the rest changed order.
 - For anything added or removed, list every value inside it with its path.
 - Collapse runs of more than 20 blank characters to a count outside the quotes, so padding cannot push text off screen.
@@ -282,6 +290,7 @@ Checked on Windows 11 with Go 1.27.0. The automated tests also pass on Linux and
 - [x] Cancelling, changing the candidate or the baseline during review, and a failed write never approve unseen bytes or destroy a valid baseline.
 - [x] Fuzzing finds no case where fingerprints and the diff disagree.
 - [x] An export that expands into endless output is stopped.
+- [x] The raw-response recipes and the review work on real servers: seven public HTTP servers, and 20 versions of ten local servers built with the TypeScript and Python SDKs.
 
 Still open:
 
