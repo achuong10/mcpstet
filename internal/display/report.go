@@ -1,0 +1,76 @@
+package display
+
+import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
+
+	"github.com/achuong10/mcpstet/internal/diff"
+)
+
+// Comparison is a finished comparison and the two lists it is about.
+type Comparison struct {
+	Server          string
+	BaselineDigest  string
+	CandidateDigest string
+	Result          diff.Result
+}
+
+// Status is "match" or "changed".
+func (c Comparison) Status() string {
+	if c.Result.Match() {
+		return "match"
+	}
+	return "changed"
+}
+
+type report struct {
+	FormatVersion   int            `json:"formatVersion"`
+	Server          string         `json:"server"`
+	Status          string         `json:"status"`
+	BaselineDigest  string         `json:"baselineDigest"`
+	CandidateDigest string         `json:"candidateDigest"`
+	Counts          diff.Counts    `json:"counts"`
+	Changes         []reportChange `json:"changes"`
+}
+
+type reportChange struct {
+	Tool      string         `json:"tool"`
+	Kind      diff.Kind      `json:"kind"`
+	Path      string         `json:"path"`
+	Category  string         `json:"category"`
+	ModelText bool           `json:"modelText"`
+	Before    jsontext.Value `json:"before,omitzero"`
+	After     jsontext.Value `json:"after,omitzero"`
+}
+
+// JSON returns the report as one JSON object. Values are left out for verify,
+// so descriptions do not end up in routine logs.
+func (c Comparison) JSON(withValues bool) ([]byte, error) {
+	r := report{
+		FormatVersion:   1,
+		Server:          c.Server,
+		Status:          c.Status(),
+		BaselineDigest:  c.BaselineDigest,
+		CandidateDigest: c.CandidateDigest,
+		Counts:          c.Result.Counts,
+		Changes:         make([]reportChange, 0, len(c.Result.Changes)),
+	}
+	for _, change := range c.Result.Changes {
+		out := reportChange{
+			Tool:      change.Tool,
+			Kind:      change.Kind,
+			Path:      string(change.Path),
+			Category:  change.Category,
+			ModelText: change.ModelText,
+		}
+		if withValues {
+			out.Before, out.After = change.Before, change.After
+		}
+		r.Changes = append(r.Changes, out)
+	}
+	data, err := jsonv2.Marshal(r, jsontext.WithIndent("  "))
+	if err != nil {
+		return nil, err
+	}
+	return append(EscapeJSON(data), '\n'), nil
+}

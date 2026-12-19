@@ -1,6 +1,6 @@
 # MCPstet | Design for v0.1
 
-**Proposed · Go 1.27+ CLI · Offline · Apache-2.0 · 10-hour prototype budget**
+**Built, not released · Go 1.27+ CLI · Offline · Apache-2.0**
 
 A developer who approved five MCP tools on Monday should be able to tell exactly what changed on Friday. MCPstet compares an exported tool list with a reviewed baseline. The first release succeeds when a reviewer can spot a one-line description change, block it in CI and deliberately accept it.
 
@@ -12,7 +12,7 @@ Other tools already detect drift in MCP servers. This one competes on the review
 - Hidden characters are always made visible.
 - It never starts or contacts a server.
 
-This is the second draft. It applies the [design review](DESIGN-REVIEW.md).
+This is the third draft. It applies the [design review](DESIGN-REVIEW.md) and what building v0.1 taught us.
 
 ## First working example
 
@@ -46,17 +46,9 @@ Expected exit codes after confirming both writes are 0, 0, 1, 0, 0. The diff sho
 
 ## Getting an export
 
-MCPstet does not create the export. Proposed recipe, using the official [MCP Inspector](https://github.com/modelcontextprotocol/inspector):
+MCPstet does not create the export. [EXPORT.md](EXPORT.md) has two tested recipes: saving the raw response, and the official MCP Inspector.
 
-```sh
-npx @modelcontextprotocol/inspector --cli <server command> --method tools/list --output before.json
-```
-
-- This starts the server, so run it where you would normally trust that server.
-- Use `--output`, not a shell redirect. Windows PowerShell 5.1 writes `>` as UTF-16.
-- Use the same credentials and scopes every time. A server may list different tools for different callers.
-
-**Test before publishing the recipe.** Inspector's source drops tools that fail its schema check. Confirm whether it warns when that happens. If it stays silent, say so in the README, because MCPstet cannot see a tool that is missing from the file.
+The raw response is the recommended one. Testing Inspector 2.19.0 showed that it silently drops tools that fail its schema check and removes fields it does not know. MCPstet cannot see what is missing from the file.
 
 ## Command contract
 
@@ -85,7 +77,7 @@ Keep diagnostics on stderr. No colors when redirected. `verify` never prints des
 | 0 | Match, completed write or approval with no changes |
 | 1 | Valid comparison found changes |
 | 2 | Invalid arguments, invalid data or corrupted baseline |
-| 3 | Missing file, I/O failure, conflicting write or cancelled confirmation |
+| 3 | Missing file, refused link, I/O failure, conflicting write or no confirmation |
 
 ## JSON report
 
@@ -134,14 +126,14 @@ Report for the fixture above:
 
    | Reject when | Note |
    | --- | --- |
-   | `tools` is missing or null, or appears in both places | An empty list is valid and can mean every tool was removed |
+   | `tools` is missing or null, or the file has both `tools` and `result` | An empty list is valid and can mean every tool was removed |
    | `error` is present, or `jsonrpc` is present and not `2.0` | `jsonrpc` itself is optional, because Inspector's `--format json` omits it |
    | `resultType` is present and not `complete` | Older servers omit it |
    | `nextCursor` is present and not null | An empty string is a real cursor. The exporter must combine pages first |
    | The file is UTF-16 or a captured event stream | Detect both and name the fix in the error |
 
 2. **Parsing.** Use `encoding/json/v2` and `encoding/json/jsontext`. They reject duplicate keys, invalid Unicode and trailing values, and match keys exactly. Do not read untrusted input with `encoding/json`. It keeps the last duplicate key, silently replaces invalid Unicode and matches struct keys without regard to case.
-3. **Structure.** Reject duplicate or empty tool names, and a missing or non-object `inputSchema`. `outputSchema` may be absent, null or an object. Start with limits of 8 MiB per export, 2,000 tools and 64 nesting levels. Check size before reading and the rest during parsing. This is structural validation only.
+3. **Structure.** Reject duplicate or empty tool names, and a missing or non-object `inputSchema`. `outputSchema` may be absent, null or an object. Start with limits of 8 MiB per export, 2,000 tools and 64 nesting levels, counted from the outside of the file. Check size before reading and the rest during parsing. This is structural validation only.
 4. **Matching.** Index by exact, case-sensitive name. Ignore envelope metadata and tool ordering. Preserve every field inside each tool, including extensions. A rename produces one removal and one addition.
 5. **Encoding v1.** RFC 8785 key order and string escaping, with no whitespace. Numbers keep their original spelling, so 1 and 1.0 may trigger review. Array order is preserved. Any change to these bytes requires a new `formatVersion`. This call produces them:
 
@@ -151,7 +143,7 @@ Report for the fixture above:
 
    Keep both options. Without them, large integers are rounded.
 6. **Hashes.** A tool fingerprint is the SHA-256 of the encoded tool. The catalog digest is the SHA-256 of the encoded array of tools, sorted by the UTF-8 bytes of their names. Write both as `sha256:` and 64 lowercase hexadecimal digits.
-7. **Comparison.** Compare differing tools recursively by sorted object keys. Compare arrays of equal length item by item, with paths such as `/inputSchema/properties/q/anyOf/1/description`. Report arrays of different lengths as one whole value. Sort changes by tool name, then path. Report changes without inferring intent.
+7. **Comparison.** Compare differing tools recursively by sorted object keys. Compare arrays of equal length item by item, with paths such as `/inputSchema/properties/q/anyOf/1/description`. Report arrays of different lengths as one whole value. List changes by tool name, then by path, with object fields in key order and array items in index order. Report changes without inferring intent.
 
 Golden vectors for the fixture, to pin before release:
 
@@ -177,16 +169,19 @@ These rules apply to the review screen. They are the main reason to use this too
 - This covers control characters, text-direction overrides, zero-width characters, Unicode tags and blank letters.
 - Apply it to human output, JSON reports and the baseline file. Leave the indentation and line breaks between JSON values alone.
 - In JSON, write `\uXXXX`, using a surrogate pair above U+FFFF. The parsed value and its fingerprint stay the same.
-- In human output, quote values and show a literal backslash as `\\`, so real text cannot imitate an escape.
+- In human output, write `\u{202e}`. Quote values and show a literal backslash as `\\`, so real text cannot imitate an escape.
 - Some emoji will show an escape because they use a variation selector.
 
 **Changes.** In human output:
 
 - List `modelText` changes first within each tool.
 - For strings, show the changed words with some context, plus the old and new lengths.
-- For `required` and `enum` arrays of different lengths, list the added and removed items.
-- Collapse runs of more than 20 spaces or line breaks to a count outside the quotes, so padding cannot push text off screen.
+- For arrays of different lengths, list the added and removed items, and say if the rest changed order.
+- For anything added or removed, list every value inside it with its path.
+- Collapse runs of more than 20 blank characters to a count outside the quotes, so padding cannot push text off screen.
 - End with a summary next to the prompt: tool counts, text changes and hidden characters with their locations.
+
+**Size.** Stop with exit 2 if a review would pass 64 MiB. Every value is listed with its full path, so one megabyte-long key with many children can turn a 5 MB export into terabytes of output.
 
 **Logs.** Tool names are untrusted. Print them quoted and after a prefix, never at the start of a line. GitHub Actions reads lines starting with `::` as commands.
 
@@ -220,7 +215,7 @@ Recompute fingerprints when loading. They catch corruption and bad merges, not t
 
 Never reread the candidate to construct the approved data. A failed write must preserve the prior baseline. There is no lock. The gap between steps 4 and 5 is very small, and Git holds the history.
 
-**Confirmation.** Both writes require an interactive terminal, detected with `golang.org/x/term`. The reviewer types the server name. Pass confirmation in through an internal interface so tests can supply it. Do not add a public flag that skips it. An approval with no changes exits 0 without prompting or writing.
+**Confirmation.** Both writes require an interactive terminal for input and output, detected with `golang.org/x/term`. The reviewer types the server name. Pass confirmation in through an internal interface so tests can supply it. Do not add a public flag that skips it. An approval with no changes exits 0 without prompting or writing.
 
 ## Approval in CI
 
@@ -257,40 +252,42 @@ No connections, subprocesses, credentials, tool execution, schema compatibility 
 
 **Protocol version.** Written against MCP 2026-07-28. That revision removed the per-tool `execution` field, so a server that upgrades may show a one-time change on every tool that used it.
 
-## Implementation order
+## Code layout
 
-Keep CLI and storage separate from the pure comparison function. Use `cmd/mcpstet`, `internal/catalog`, `internal/baseline`, `internal/diff`, `internal/display` and `testdata`. Prefer the Go standard library. `golang.org/x/term` is the one planned dependency.
-
-| Budget | Deliverable |
+| Package | Job |
 | --- | --- |
-| 2 h | Fixtures, export recipe and command tests |
-| 2 h | Strict parser, encoding v1, golden vectors and baseline reader |
-| 2 h | Recursive diff, display rules and JSON report |
-| 2 h | `snapshot`, `verify` and `diff` commands with a CI example |
-| 2 h | `approve`, negative tests, fuzzing, README and demo |
+| `cmd/mcpstet` | Arguments, exit codes and confirmation |
+| `internal/catalog` | Strict parsing, encoding v1 and fingerprints |
+| `internal/baseline` | Baseline format and safe storage |
+| `internal/diff` | Pure comparison, no I/O |
+| `internal/display` | Escaping, the review screen and the JSON report |
 
-The hours are carried over from the first draft and have not been re-estimated.
+The only dependency outside the standard library is `golang.org/x/term`.
 
-Fixtures need one real upgrade as well as the synthetic example, because a one-tool file cannot show whether a diff is readable. Candidate: Chrome DevTools MCP 1.13.0 to 1.14.0, where [RugSnare's README](https://github.com/Paraphern/rugsnare) reports three changed input schemas across 33 tools. Check its license before committing the export. Mark `testdata` as binary-safe in `.gitattributes` so Git never changes its line endings.
-
-If time runs short, cut release packaging and the demo. Never cut the display rules. Keep `approve` disabled until its tests pass. Until then, a developer can delete a baseline, run `snapshot` again and have the file reviewed in a pull request.
+`testdata` holds the synthetic example and a real upgrade: Chrome DevTools MCP 1.13.0 to 1.14.0, with 33 tools of which 4 changed. Git never changes its line endings.
 
 ## Release checklist
 
-- [ ] Run the five-command example against a temporary directory. Verify read commands preserve baseline bytes and timestamps.
-- [ ] Follow the export recipe from scratch on Windows, macOS and Linux.
-- [ ] Object key and tool reordering match. Array changes, unknown fields, schema edits, annotation changes and a description-only edit trigger review.
-- [ ] Exercise simultaneous additions, removals and multiple field edits. Check stable ordering, escaped pointer paths and counts.
-- [ ] Change one word inside an `anyOf` item and inside a long description. The review shows those words, not two full copies.
-- [ ] Add a parameter with a description. It is flagged as `modelText`.
-- [ ] Every hidden-character class is visible in human output, JSON output and the baseline file, and fingerprints do not change.
-- [ ] Reject paginated exports, duplicate names and keys, a decoy `Tools` key, oversized input, invalid UTF-8, lone surrogates, deep nesting and mismatched baseline hashes.
-- [ ] Accept a byte order mark, `nextCursor: null`, `outputSchema: null` and a `result` object without `jsonrpc`.
-- [ ] Refuse a symlink or Windows junction at `.mcpstet` and at the baseline file.
-- [ ] Cancel a write, change the candidate during review, change the baseline during review and simulate a write failure. Never approve unseen bytes or destroy a valid baseline.
+Checked on Windows 11 with Go 1.27.0. The automated tests also pass on Linux and macOS in CI:
+
+- [x] The five-command example works in a real console. Read commands preserve baseline bytes and timestamps.
+- [x] Object key and tool reordering match. Array changes, unknown fields, schema edits, annotation changes and a description-only edit trigger review.
+- [x] Additions, removals and multiple field edits together give stable ordering, escaped pointer paths and correct counts.
+- [x] Changing one word inside an `anyOf` item and inside a long description shows those words, not two full copies.
+- [x] A new parameter with a description is flagged as `modelText`.
+- [x] Every hidden-character class is visible in human output, JSON output and the baseline file, and fingerprints do not change.
+- [x] Paginated exports, duplicate names and keys, a decoy `Tools` key, oversized input, invalid UTF-8, lone surrogates, deep nesting and mismatched baseline hashes are handled as specified.
+- [x] A byte order mark, `nextCursor: null`, `outputSchema: null` and a `result` object without `jsonrpc` are accepted.
+- [x] A symlink or Windows junction is refused at `.mcpstet`, and a symlink at the baseline file.
+- [x] Cancelling, changing the candidate or the baseline during review, and a failed write never approve unseen bytes or destroy a valid baseline.
+- [x] Fuzzing finds no case where fingerprints and the diff disagree.
+- [x] An export that expands into endless output is stopped.
+
+Still open:
+
+- [ ] Follow the export recipes from scratch on Linux and macOS.
 - [ ] Run a pull request that changes the export and baseline together. The check passes and code-owner review is still required.
-- [ ] Fuzz parsing and comparison. Fingerprints differ exactly when the diff has at least one change.
-- [ ] Run Go tests and vet on Linux, Windows and macOS. Publish a tagged binary with checksums, README walkthrough and SECURITY.md.
+- [ ] Publish a tagged binary with checksums.
 - [ ] Record a 60-second demo showing a failed check, the exact changed words and a deliberate approval.
 
 ## References
