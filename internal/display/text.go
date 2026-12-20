@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // maxBlankRun is the longest run of spaces and line breaks shown as is.
@@ -98,8 +99,9 @@ func escape(s string, quoted bool) string {
 	return out.String()
 }
 
-// quoteLines quotes s for review. Text breaks after each line break, and long
-// blank runs become a count outside the quotes.
+// quoteLines quotes s for review. Text breaks after each line break, long
+// lines wrap, and long blank runs become a count outside the quotes. A quoted
+// piece that does not end in \n continues on the next line.
 func quoteLines(s string) []string {
 	var lines []string
 	for part := range splitBlankRuns(s) {
@@ -108,8 +110,10 @@ func quoteLines(s string) []string {
 			continue
 		}
 		for line := range strings.SplitAfterSeq(part, "\n") {
-			if line != "" {
-				lines = append(lines, Quote(line))
+			for _, piece := range wrap(line) {
+				if piece != "" {
+					lines = append(lines, Quote(piece))
+				}
 			}
 		}
 	}
@@ -117,6 +121,38 @@ func quoteLines(s string) []string {
 		return []string{`""`}
 	}
 	return lines
+}
+
+// wrapRunes is the longest piece of text on one line of a review, so lines
+// fit a terminal instead of wrapping past their indentation.
+const wrapRunes = 80
+
+// wrap splits a line into pieces of at most wrapRunes characters, not
+// counting a final line break. It breaks after a blank when there is one in
+// the last quarter of a piece.
+func wrap(line string) []string {
+	text, end := strings.CutSuffix(line, "\n")
+	if utf8.RuneCountInString(text) <= wrapRunes {
+		return []string{line}
+	}
+	runes := []rune(text)
+	var pieces []string
+	for len(runes) > wrapRunes {
+		cut := wrapRunes
+		for i := wrapRunes; i > wrapRunes*3/4; i-- {
+			if isBlank(runes[i-1]) {
+				cut = i
+				break
+			}
+		}
+		pieces = append(pieces, string(runes[:cut]))
+		runes = runes[cut:]
+	}
+	last := string(runes)
+	if end {
+		last += "\n"
+	}
+	return append(pieces, last)
 }
 
 // splitBlankRuns separates blank runs that are too long to show from the rest.
