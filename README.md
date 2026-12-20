@@ -1,5 +1,10 @@
 # MCPstet
 
+[![CI](https://github.com/achuong10/mcpstet/actions/workflows/ci.yml/badge.svg)](https://github.com/achuong10/mcpstet/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/achuong10/mcpstet)](https://github.com/achuong10/mcpstet/releases/latest)
+[![Go Reference](https://pkg.go.dev/badge/github.com/achuong10/mcpstet.svg)](https://pkg.go.dev/github.com/achuong10/mcpstet)
+[![License](https://img.shields.io/github/license/achuong10/mcpstet)](LICENSE)
+
 Shows exactly what changed in an MCP server's tool list and instructions since you last
 approved them.
 
@@ -7,24 +12,9 @@ AI agents follow the tool descriptions and instructions a server sends them. A s
 can change that text at any time. MCPstet compares the current list with one that a person
 reviewed, shows the changed words, and fails CI until someone accepts them.
 
-```text
-$ mcpstet diff after.json --name tickets
-tickets: changed
-  tools      0 added, 0 removed, 1 modified, 0 unchanged
-  baseline   sha256:6902c8ab9fcd7ba1226c7fcaee9740605d5d15456ea4e9e8ea5f82d16ce08059
-  candidate  sha256:3e608c1fa356e779bcd2139768ad61a6cb9c477c72d3ef30f84fddce229902ff
-  modified   "read_ticket"
-
-modified tool "read_ticket"
-  /description  (modified)
-    was 13 characters, now 33
-    - "Read a ticket"
-    + "Read a ticket and its attachments"
-
-Next:
-  mcpstet approve after.json --name tickets
-      reviews and accepts the changes
-```
+<p align="center">
+  <img src="docs/images/demo.svg" width="860" alt="A terminal running three commands. mcpstet verify exits 1 because the read_ticket tool changed. mcpstet diff shows the sentence that was added to its description, with an invisible zero-width space escaped as \u{200b}, and a new parameter. mcpstet approve shows the same review and a summary that names the hidden character, then the reviewer types the server name to accept it.">
+</p>
 
 - **Precise.** It shows the changed words, even deep inside a large schema.
 - **Nothing hidden.** Zero-width characters, text-direction tricks and long padding are
@@ -33,18 +23,35 @@ Next:
 
 *Stet* is the proofreader's mark for "let it stand". That is what `approve` does.
 
-> **Status:** v0.1 works, and its tests pass on Linux, macOS and Windows. It is not released yet.
-
 ## Install
 
-Needs [Go 1.27](https://go.dev/dl/) or later:
+Download the archive for your system from the
+[latest release](https://github.com/achuong10/mcpstet/releases/latest), with
+`checksums.txt`, and check it:
+
+```sh
+sha256sum --check --ignore-missing checksums.txt
+gh attestation verify mcpstet_0.1.0_linux_amd64.tar.gz --repo achuong10/mcpstet
+```
+
+The second command uses the [GitHub CLI](https://cli.github.com/) to prove that this
+repository's release workflow built the archive.
+
+On macOS, use `shasum -a 256` in place of `sha256sum`. The binary is not notarized, so
+if macOS refuses to open it after a browser download, run
+`xattr -d com.apple.quarantine mcpstet` once the checks pass. On Windows, this prints
+`True` in PowerShell when the checksum matches:
+
+```powershell
+$f = 'mcpstet_0.1.0_windows_amd64.zip'
+(Get-FileHash $f).Hash -eq (-split (Select-String -SimpleMatch $f checksums.txt).Line)[0]
+```
+
+Or build it with [Go 1.27](https://go.dev/dl/) or later:
 
 ```sh
 go install github.com/achuong10/mcpstet/cmd/mcpstet@latest
 ```
-
-Until the first release, `@latest` installs the newest commit on `main`. Pin a
-tagged version once one exists.
 
 ## Use
 
@@ -93,12 +100,113 @@ on in a terminal; set `NO_COLOR` to turn them off.
 | 3 | Missing file, I/O failure, conflicting write or no terminal to confirm |
 | 4 | Not approved: the answer was not the server name, or the review was stopped |
 
+A failed check names what changed and what to run next:
+
+```text
+$ mcpstet diff after.json --name tickets
+tickets: changed
+  tools      0 added, 0 removed, 1 modified, 0 unchanged
+  baseline   sha256:6902c8ab9fcd7ba1226c7fcaee9740605d5d15456ea4e9e8ea5f82d16ce08059
+  candidate  sha256:3e608c1fa356e779bcd2139768ad61a6cb9c477c72d3ef30f84fddce229902ff
+  modified   "read_ticket"
+
+modified tool "read_ticket"
+  /description  (modified)
+    was 13 characters, now 33
+    - "Read a ticket"
+    + "Read a ticket and its attachments"
+
+Next:
+  mcpstet approve after.json --name tickets
+      reviews and accepts the changes
+```
+
+### A real upgrade
+
+Chrome DevTools MCP 1.14.0 changed 4 of its 33 tools. One description used to tell the
+model to treat its output "as authoritative and complete", and now says something
+narrower. This is the full review of 1.14.0 against a baseline of 1.13.0, both saved in
+[testdata](testdata/chrome-devtools-mcp):
+
+<details>
+<summary><code>mcpstet diff testdata/chrome-devtools-mcp/1.14.0.json --name chrome-devtools</code></summary>
+
+```text
+chrome-devtools: changed
+  tools      0 added, 0 removed, 4 modified, 29 unchanged
+  baseline   sha256:05c93ab3cec174e019868c0d9861f44c56121dba04a9dfbb534466471c228a47
+  candidate  sha256:5798e1fdad8d4766d06ba1edd66c9b1989ccc453115fab3835f5816fc96c55c8
+  modified   "get_css_styles"
+  modified   "list_console_messages"
+  modified   "resize_page"
+  modified   "take_screenshot"
+
+modified tool "get_css_styles"
+  /description  (modified)
+    was 608 characters, now 1124
+    change 1 of 3, at character 10 of the new text
+      "Retrieve "
+    + "computed styles, "
+      "matched CSS rules, inline styles (element.style)," ...
+    change 2 of 3, at character 210 of the new text
+      ... "@scope) for an element identified by its UID.\n"
+    - "Rules are ordered from "
+    + "Computed styles for the target element itself (not its pseudo-elements) appears "
+    + "as the first entry, showing display, width, height, and properties from matched "
+    + "or inherited rules; pass computedProperties to include additional CSS "
+    + "properties in Computed styles.\n"
+    + "Matched CSS rules follow from "
+      "highest to lowest cascade precedence and" ...
+    change 3 of 3, at character 708 of the new text
+      ... "declarations are prefixed with [overloaded]."
+    + " Declarations referencing custom properties via var() include their resolved "
+    + "token values as inline comments (e.g. color: var(--brand); /* #ff0000 */). "
+    + "Computed styles shows final browser-computed longhand values."
+      "\n"
+      "Treat the "
+    - "output as authoritative and complete."
+    + "matched cascade and computed values as authoritative."
+      "\n"
+      "Results are paginated (10 "
+    - "rules"
+    + "entries"
+      " per page by default); use pageIdx to page" ...
+  /inputSchema/properties/computedProperties  (added)
+    + /description
+    +   "Additional CSS property names (in kebab-case, e.g. \"position\", \"z-index\", "
+    +   "\"overflow\") to include in Computed styles even when not matched by any CSS rule."
+    + /items/type  "string"
+    + /type  "array"
+
+modified tool "list_console_messages"
+  /inputSchema/properties/serviceWorkerId  (removed)
+    - /description  "Filter messages by the service worker ID shown by list_pages (sw-N)."
+    - /type  "string"
+
+modified tool "resize_page"
+  /description  (modified)
+    was 66 characters, now 152
+    at character 1 of the new text
+    - "Resizes the page's window so that the page has specified dimension"
+    + "Requests the specified page dimensions. Chrome may enforce a minimum window "
+    + "size, so the resulting page dimensions can differ from the requested values."
+
+modified tool "take_screenshot"
+  /inputSchema/properties/omitBackground  (added)
+    + /description
+    +   "Hide the default white background, allowing transparent PNG and WebP "
+    +   "screenshots. Does not remove CSS backgrounds. Ignored for JPEG."
+    + /type  "boolean"
+```
+
+</details>
+
 ## Use in CI
 
 ### Check every pull request
 
 Commit the export next to the code that uses the server, and check it in every pull
-request:
+request with the MCPstet action:
 
 ```yaml
 name: MCP tool lists
@@ -112,10 +220,35 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: achuong10/mcpstet@v0.1.0
+        with:
+          export: mcp/tickets.json
+          name: tickets
+```
+
+The action builds MCPstet from the version you pin, with the Go version in its
+`go.mod`, and runs `verify`. It sets up Go for the rest of the job, so give it a job of
+its own. Pin a tag as above, or a full commit SHA as for any other action. This
+repository's CI runs it on Linux, macOS and Windows, and in a container job.
+
+| Input | Meaning |
+| --- | --- |
+| `export` | Path to the export. Required |
+| `name` | Server name that selects the baseline. Required |
+| `dir` | Project folder that holds `.mcpstet`. Default: `.` |
+
+The `exit-code` output is the exit code of `verify`, as listed under [Use](#use). To act on
+it, give the step an `id` and `continue-on-error: true`, then read
+`steps.<id>.outputs.exit-code`.
+
+Without the action, install and run it yourself:
+
+```yaml
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27"
-      - run: go install github.com/achuong10/mcpstet/cmd/mcpstet@latest
+          check-latest: true # newest patch release
+      - run: go install github.com/achuong10/mcpstet/cmd/mcpstet@v0.1.0
       - run: mcpstet verify mcp/tickets.json --name tickets
 ```
 
@@ -146,14 +279,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.27"
-      - run: go install github.com/achuong10/mcpstet/cmd/mcpstet@latest
       - run: sh tools/export.sh -o "$RUNNER_TEMP/tickets.json" -H "Authorization: Bearer $TOKEN" https://mcp.example.com/mcp
         env:
           TOKEN: ${{ secrets.TICKETS_MCP_TOKEN }}
-      - run: mcpstet verify "$RUNNER_TEMP/tickets.json" --name tickets
+      - uses: achuong10/mcpstet@v0.1.0
+        with:
+          export: ${{ runner.temp }}/tickets.json
+          name: tickets
 ```
 
 For a server that runs as a local command, add the runtime it needs, such as
@@ -162,8 +294,8 @@ arguments and credentials as the committed export; [docs/EXPORT.md](docs/EXPORT.
 lists what else can make two exports differ.
 
 When the job fails, run the export locally, then `mcpstet diff` and `mcpstet approve`,
-and open a pull request with the new export and baseline. These workflows are
-examples and were not run as written.
+and open a pull request with the new export and baseline. This workflow is an example
+and was not run as written.
 
 ### Require a person to agree
 
@@ -177,6 +309,28 @@ agreed. For that, add code owners in `.github/CODEOWNERS`:
 
 Then, in the rules for your main branch, require the check, require review from code
 owners, and dismiss approvals when new commits arrive.
+
+## How it compares
+
+Other tools also pin MCP tool lists and fail CI when they drift, such as
+[mcptrust](https://github.com/mcptrust/mcptrust), [mcpvet](https://github.com/doxuta/mcpvet),
+[RugSnare](https://github.com/Paraphern/rugsnare) and Snyk's
+[agent-scan](https://github.com/snyk/agent-scan). MCPstet puts its effort into the
+review:
+
+- It compares every field recursively and shows the changed words with context, so a
+  one-word edit inside an `anyOf` item does not show up as two full copies.
+- It flags parameter descriptions and titles as model text, next to the tool
+  description, because the model reads them too.
+- It escapes hidden characters in the terminal, in JSON reports and in the baseline
+  file, and names each kind before you approve.
+- It reads a file and never starts or contacts a server, so checking a list cannot run
+  the code behind it.
+- Its baseline is written to be read in a pull request: sorted, stable bytes and no
+  timestamps.
+
+Finding 1 of the [design review](docs/DESIGN-REVIEW.md#1-the-name-and-the-niche-are-taken)
+notes what each one does.
 
 ## Limits
 
@@ -192,6 +346,9 @@ owners, and dismiss approvals when new commits arrive.
 ## More
 
 - [Design](docs/DESIGN.md) and the [review](docs/DESIGN-REVIEW.md) behind it
+- [Exporting a tool list](docs/EXPORT.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 
 Licensed under [Apache-2.0](LICENSE). The sample tool lists in

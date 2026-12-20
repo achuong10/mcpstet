@@ -1,0 +1,63 @@
+name: MCPstet verify
+description: Fail when an MCP server's tool list or instructions differ from the baseline a person approved.
+author: achuong10
+branding:
+  icon: check-square
+  color: green
+
+inputs:
+  export:
+    description: Path to the saved export of the server's tool list.
+    required: true
+  name:
+    description: Server name that selects the baseline in .mcpstet.
+    required: true
+  dir:
+    description: Project folder that holds .mcpstet.
+    required: false
+    default: "."
+
+outputs:
+  exit-code:
+    description: The exit code of mcpstet verify. 0 is a match and 1 a change; see the README for the rest.
+    value: ${{ steps.verify.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    # Builds MCPstet from the version of this action that the workflow pinned,
+    # so the binary always matches the action. This sets up Go for the rest of
+    # the job too: run the action in a job of its own.
+    #
+    # The version comes from go.mod's toolchain line, read here because
+    # setup-go ignores that line when GOTOOLCHAIN=local, which an earlier
+    # setup-go or a golang container image sets. GITHUB_ACTION_PATH, unlike
+    # github.action_path, is also right inside a container job.
+    - name: Read the Go version
+      id: go
+      shell: bash
+      run: |
+        mod="$GITHUB_ACTION_PATH/go.mod"
+        v="$(sed -n 's/^toolchain go\([0-9.]*\).*/\1/p' "$mod")"
+        test -n "$v" || v="$(sed -n 's/^go \([0-9.]*\).*/\1/p' "$mod")"
+        echo "version=$v" >> "$GITHUB_OUTPUT"
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: ${{ steps.go.outputs.version }}
+        cache: false
+    - name: Build MCPstet
+      shell: bash
+      run: go build -C "$GITHUB_ACTION_PATH" -trimpath -buildvcs=false -o "$RUNNER_TEMP/mcpstet-action/mcpstet$(go env GOEXE)" ./cmd/mcpstet
+    - name: Verify ${{ inputs.name }}
+      id: verify
+      shell: bash
+      env:
+        EXPORT: ${{ inputs.export }}
+        NAME: ${{ inputs.name }}
+        DIR: ${{ inputs.dir }}
+      run: |
+        set +e
+        "$RUNNER_TEMP/mcpstet-action/mcpstet" verify "$EXPORT" --name "$NAME" --dir "$DIR"
+        code=$?
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        exit "$code"

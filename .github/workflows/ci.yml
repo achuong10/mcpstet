@@ -37,7 +37,101 @@ jobs:
       - name: Formatting
         run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
       - run: go mod tidy -diff
+      - name: Windows resources match winres.json
+        run: |
+          go generate ./cmd/mcpstet
+          test -z "$(git status --porcelain -- cmd/mcpstet)" || { git status --short; echo "::error::run go generate ./cmd/mcpstet and commit the result"; exit 1; }
       - run: go test -race ./...
       - run: go test ./internal/catalog -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s
       - run: go test ./internal/diff -run '^$' -fuzz '^FuzzCompare$' -fuzztime 20s
       - run: go test ./internal/display -run '^$' -fuzz '^FuzzWordEdits$' -fuzztime 20s
+
+  # Runs the action in action.yml the way the README shows it.
+  action:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unchanged export passes
+        id: unchanged
+        uses: ./
+        with:
+          export: testdata/before.json
+          name: tickets
+          dir: testdata/action
+      - name: Changed export fails
+        id: changed
+        continue-on-error: true
+        uses: ./
+        with:
+          export: testdata/after.json
+          name: tickets
+          dir: testdata/action
+      - name: Check the exit codes
+        shell: bash
+        env:
+          UNCHANGED: ${{ steps.unchanged.outputs.exit-code }}
+          CHANGED: ${{ steps.changed.outputs.exit-code }}
+        run: |
+          test "$UNCHANGED" = 0 || { echo "::error::the unchanged export exited '$UNCHANGED', want 0"; exit 1; }
+          test "$CHANGED" = 1 || { echo "::error::the changed export exited '$CHANGED', want 1"; exit 1; }
+      - name: Check that the action used the toolchain in go.mod
+        shell: bash
+        run: |
+          want="$(sed -n 's/^toolchain \(go[0-9.]*\).*/\1/p' go.mod)"
+          got="$(go env GOVERSION)"
+          test "$got" = "$want" || { echo "::error::the action set up $got, want $want"; exit 1; }
+
+  # Runs the action in a container job, where the action's path differs from the host's.
+  action-container:
+    runs-on: ubuntu-latest
+    container: golang:1.27
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unchanged export passes
+        id: unchanged
+        uses: ./
+        with:
+          export: testdata/before.json
+          name: tickets
+          dir: testdata/action
+      - name: Check the exit code
+        shell: bash
+        env:
+          UNCHANGED: ${{ steps.unchanged.outputs.exit-code }}
+        run: test "$UNCHANGED" = 0 || { echo "::error::the unchanged export exited '$UNCHANGED', want 0"; exit 1; }
+      - name: Check that the action used the toolchain in go.mod
+        shell: bash
+        run: |
+          want="$(sed -n 's/^toolchain \(go[0-9.]*\).*/\1/p' go.mod)"
+          got="$(go env GOVERSION)"
+          test "$got" = "$want" || { echo "::error::the action set up $got, want $want"; exit 1; }
+
+  # Builds every release archive without publishing, to check .goreleaser.yaml.
+  release-dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.6
+          args: check
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.6
+          args: release --snapshot --clean

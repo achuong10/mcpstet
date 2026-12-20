@@ -1,6 +1,6 @@
 # MCPstet | Design for v0.1
 
-**Built, not released · Go 1.27+ CLI · Offline · Apache-2.0**
+**Released as v0.1.0 · Go 1.27+ CLI · Offline · Apache-2.0**
 
 A developer who approved five MCP tools on Monday should be able to tell exactly what changed on Friday. MCPstet compares an exported tool list with a reviewed baseline. The first release succeeds when a reviewer can spot a one-line description change, block it in CI and deliberately accept it.
 
@@ -48,7 +48,7 @@ Expected exit codes after confirming both writes are 0, 0, 1, 0, 0. The diff sho
 
 MCPstet does not create the export. [EXPORT.md](EXPORT.md) has two scripts that do, `scripts/export.sh` and `scripts/export.ps1`, the raw-response recipes they automate, and the official MCP Inspector. The scripts start or contact the server, so they are separate from the tool, which never does.
 
-The raw response is the recommended one. Testing Inspector 2.19.0 and 2.20.0 showed that it silently drops tools that fail its schema check and removes fields it does not know. MCPstet cannot see what is missing from the file. The raw recipes also keep the `initialize` response, which holds the [server instructions](#server-instructions-v02).
+The raw response is the recommended one. Testing Inspector 2.19.0 and 2.20.0 showed that it silently drops tools that fail its schema check and removes fields it does not know. MCPstet cannot see what is missing from the file. The raw recipes also keep the `initialize` response, which holds the [server instructions](#server-instructions).
 
 ## Command contract
 
@@ -124,12 +124,12 @@ Report for the fixture above:
 
 - `modelText` exists because a model reads parameter descriptions just as it reads the tool description. Check that the value is a string, since a parameter can itself be named `description`.
 - `verify --json` prints the same object without `before` and `after`.
-- When the server instructions changed, the report also has an `instructions` entry. See [Server instructions](#server-instructions-v02).
+- When the server instructions changed, the report also has an `instructions` entry. See [Server instructions](#server-instructions).
 - On exit 2 or 3, stdout stays empty.
 
 ## Input and comparison rules
 
-1. **Envelope.** Accept one UTF-8 JSON object, with or without a byte order mark, or two responses as described in [Server instructions](#server-instructions-v02). The complete `tools` array may be at the top level or under `result`. Envelope keys match exactly, including case.
+1. **Envelope.** Accept one UTF-8 JSON object, with or without a byte order mark, or two responses as described in [Server instructions](#server-instructions). The complete `tools` array may be at the top level or under `result`. Envelope keys match exactly, including case.
 
    | Reject when | Note |
    | --- | --- |
@@ -139,7 +139,7 @@ Report for the fixture above:
    | `nextCursor` is present and not null | An empty string is a real cursor. The exporter must combine pages first |
    | The file is UTF-16 | Detect it and name the fix in the error |
 
-   **Event streams.** Most HTTP servers answer with a server-sent event stream, so a raw capture of the HTTP response is accepted too. A file is read as one when, after any byte order mark and blank lines, it starts with `data:`, `event:`, `id:`, `retry:` or `:`, which JSON cannot. Read it by the [WHATWG rules](https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation) and, as MCP clients do, take only `message` events, which are also the events with no type. Each one must hold a JSON object that is a request, a notification or a response, under the parsing rules below, with nesting counted from the outside of the message. Skip requests and notifications. One response must remain, or two as described in [Server instructions](#server-instructions-v02), and each is then read as above.
+   **Event streams.** Most HTTP servers answer with a server-sent event stream, so a raw capture of the HTTP response is accepted too. A file is read as one when, after any byte order mark and blank lines, it starts with `data:`, `event:`, `id:`, `retry:` or `:`, which JSON cannot. Read it by the [WHATWG rules](https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation) and, as MCP clients do, take only `message` events, which are also the events with no type. Each one must hold a JSON object that is a request, a notification or a response, under the parsing rules below, with nesting counted from the outside of the message. Skip requests and notifications. One response must remain, or two as described in [Server instructions](#server-instructions), and each is then read as above.
 
    | Reject an event stream when | Note |
    | --- | --- |
@@ -158,10 +158,10 @@ Report for the fixture above:
    ```
 
    Keep both options. Without them, large integers are rounded.
-6. **Hashes.** A tool fingerprint is the SHA-256 of the encoded tool. The catalog digest is the SHA-256 of the encoded array of tools, sorted by the UTF-8 bytes of their names. With instructions, it also covers them, as described in [Server instructions](#server-instructions-v02). Write both as `sha256:` and 64 lowercase hexadecimal digits.
+6. **Hashes.** A tool fingerprint is the SHA-256 of the encoded tool. The catalog digest is the SHA-256 of the encoded array of tools, sorted by the UTF-8 bytes of their names. With instructions, it also covers them, as described in [Server instructions](#server-instructions). Write both as `sha256:` and 64 lowercase hexadecimal digits.
 7. **Comparison.** Compare differing tools recursively by sorted object keys. Compare arrays of equal length item by item, with paths such as `/inputSchema/properties/q/anyOf/1/description`. Report arrays of different lengths as one whole value. List changes by tool name, then by path, with object fields in key order and array items in index order. Report changes without inferring intent.
 
-Golden vectors for the fixture, to pin before release:
+Golden vectors for the fixture, which `internal/catalog` tests check:
 
 | Input | SHA-256 |
 | --- | --- |
@@ -267,18 +267,18 @@ The export is untrusted input. Trust the reviewer, executable, local OS and prot
 - The terminal prompt prevents accidents. It does not stop an AI agent that has a terminal. Code-owner review is the control.
 - A match is not a security verdict. Unchanged metadata says nothing about server implementation or actual behavior.
 
-**Not checked in v0.1:**
+**Not checked:**
 
-- Server `instructions`, prompts and resources. `instructions` is written for the model, so v0.2 checks it, as [described below](#server-instructions-v02).
+- Prompts and resources. Server `instructions` are written for the model, so they are checked, as [described below](#server-instructions).
 - Content behind links. A schema can point to an external `$ref`, and an icon to a URL. Either can change while the export stays the same. Print a warning on stderr for an external `$ref`, without changing the exit code, and list it again in the summary before a decision.
 
 No connections, subprocesses, credentials, tool execution, schema compatibility inference, remote policies, signatures or model calls in this release.
 
 **Protocol version.** Written against MCP 2026-07-28. That revision removed the per-tool `execution` field, so a server that upgrades may show a one-time change on every tool that used it.
 
-## Server instructions (v0.2)
+## Server instructions
 
-**Status: built, not released.** Agreed on 2026-12-19, with the event-stream rules added after the event-stream reader landed.
+**Status: released in v0.1.0.** Planned for v0.2 and agreed on 2026-12-19, with the event-stream rules added after the event-stream reader landed. It was finished before the first release, so v0.1.0 includes it. In this section, v0.1 means the earlier, unreleased build without it. No release lacks instructions, so the notes on v0.1 matter only for what they define: a one-response export and a version 1 baseline, which still work.
 
 A server can send `instructions`: guidance the client passes to the model, outside any tool. Four of the seven public HTTP servers tested send it (Context7, DeepWiki, Hugging Face and Microsoft Learn), from 304 to 3,752 characters. v0.1 ignores it, so a server could change what it tells the model without failing CI.
 
@@ -369,7 +369,7 @@ Still open:
 - [ ] Follow the export recipes from scratch on Linux and macOS.
 - [ ] Run `scripts/export.sh` and `scripts/export.ps1` against real servers. So far they are tested against local test servers: stdio and HTTP, JSON and event streams, a bearer token, a batch-file launcher, a slow start, a crash and a server that never answers. PowerShell 7 is untested.
 - [ ] Run a pull request that changes the export and baseline together. The check passes and code-owner review is still required.
-- [ ] Publish a tagged binary with checksums.
+- [x] Publish a tagged binary with checksums.
 - [ ] Record a 60-second demo showing a failed check, the exact changed words and a deliberate approval.
 
 ## References

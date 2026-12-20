@@ -1,0 +1,41 @@
+name: Bug report
+description: MCPstet reads an export wrongly, crashes or prints something misleading.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If the bug lets a changed tool pass `verify`, hides text from the reviewer or makes MCPstet read or write outside `.mcpstet`, please report it privately instead: see [SECURITY.md](https://github.com/achuong10/mcpstet/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `mcpstet --version`.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and terminal
+      placeholder: Windows 11, Windows Terminal
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and output
+      description: The command you ran and what it printed. Remove anything private.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Export or baseline
+      description: Attach or paste the smallest export or baseline that shows the problem, and how you saved the export.
