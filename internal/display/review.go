@@ -19,10 +19,31 @@ const (
 	maxPlaces = 10
 	// maxReviewBytes stops an export that expands into endless output.
 	maxReviewBytes = 64 << 20
+	// maxLabeledLine is the longest line that keeps a label and its value
+	// together. A longer value goes on the lines under its label.
+	maxLabeledLine = 100
+)
+
+// Rows of the summary that comes right before a decision.
+const (
+	labelTools        = "tools"
+	labelInstructions = "instructions"
+	labelText         = "model text changes"
+	labelHidden       = "hidden characters"
+	labelRefs         = "external references"
+	labelCandidate    = "candidate"
+	labelWidth        = len(labelRefs) + 2
 )
 
 // errTooLong means no person could review the output anyway.
 var errTooLong = fmt.Errorf("the review would be larger than %d MiB", maxReviewBytes>>20)
+
+// Review is what a reviewer reads before a decision: the body, which can be
+// long, and the summary, which is always shown in full right before the
+// question.
+type Review struct {
+	Body, Summary []byte
+}
 
 // render collects output up to the limit. The panic keeps every print below
 // free of error plumbing and never leaves this function.
@@ -38,6 +59,20 @@ func render(print func(w io.Writer)) (out []byte, err error) {
 	}()
 	print(&s)
 	return s.Bytes(), nil
+}
+
+// renderReview renders a body and a summary under one limit.
+func renderReview(body, summary func(w io.Writer)) (Review, error) {
+	split := 0
+	out, err := render(func(w io.Writer) {
+		body(w)
+		split = w.(*screen).Len()
+		summary(w)
+	})
+	if err != nil {
+		return Review{}, err
+	}
+	return Review{Body: out[:split], Summary: out[split:]}, nil
 }
 
 type screen struct{ bytes.Buffer }
@@ -56,18 +91,17 @@ func (c Comparison) Summary() ([]byte, error) { return render(c.printSummary) }
 // tool.
 func (c Comparison) Review() ([]byte, error) { return render(c.printReview) }
 
-// Approval is the review followed by what deserves attention right before a
+// Approval is the review, and then what deserves attention right before a
 // decision.
-func (c Comparison) Approval() ([]byte, error) {
-	return render(func(w io.Writer) {
-		c.printReview(w)
-		c.printTotals(w)
-	})
+func (c Comparison) Approval() (Review, error) {
+	return renderReview(c.printReview, c.printTotals)
 }
 
 // Inventory lists a whole tool list for a first approval.
-func Inventory(server string, c *catalog.Catalog) ([]byte, error) {
-	return render(func(w io.Writer) { printInventory(w, server, c) })
+func Inventory(server string, c *catalog.Catalog) (Review, error) {
+	return renderReview(
+		func(w io.Writer) { printInventory(w, server, c) },
+		func(w io.Writer) { printInventoryTotals(w, server, c) })
 }
 
 func (c Comparison) printSummary(w io.Writer) {
@@ -79,7 +113,7 @@ func (c Comparison) printSummary(w io.Writer) {
 	if change := c.Result.Instructions; change != nil {
 		// Unquoted, unlike a tool name, so no tool can pose as it.
 		note := ""
-		if change.After == nil && !c.ExportHasServerResult {
+		if c.instructionsNotInExport() {
 			note = ", not in the export"
 		}
 		fmt.Fprintf(w, "  %-9s  instructions%s\n", change.Kind, note)
@@ -87,6 +121,13 @@ func (c Comparison) printSummary(w io.Writer) {
 	for tool := range c.byTool() {
 		fmt.Fprintf(w, "  %-9s  %s\n", tool[0].toolKind(), Quote(tool[0].Tool))
 	}
+}
+
+// instructionsNotInExport reports whether the instructions only look removed
+// because the export cannot hold any.
+func (c Comparison) instructionsNotInExport() bool {
+	change := c.Result.Instructions
+	return change != nil && change.After == nil && c.Candidate != nil && !c.Candidate.HasServerResult
 }
 
 func (c Comparison) printReview(w io.Writer) {
@@ -114,10 +155,10 @@ func (c Comparison) printInstructions(w io.Writer, cells *int) {
 	fmt.Fprintf(w, "\n%s instructions\n", change.Kind)
 	switch {
 	case change.Before == nil:
-		printLeaves(w, "  +", "", change.After)
+		printLeaves(w, "  +", change.After)
 	case change.After == nil:
-		printLeaves(w, "  -", "", change.Before)
-		if !c.ExportHasServerResult {
+		printLeaves(w, "  -", change.Before)
+		if c.instructionsNotInExport() {
 			fmt.Fprintln(w, "    the export has no initialize or server/discover result; check how it was made")
 		}
 	default:
@@ -132,7 +173,7 @@ func (c Comparison) printTotals(w io.Writer) {
 	if change := c.Result.Instructions; change != nil {
 		text++
 		if change.After != nil {
-			hidden.addText("instructions", change.After)
+			hidden.addText(labelInstructions, change.After)
 		}
 	}
 	for _, ch := range c.Result.Changes {
@@ -140,44 +181,64 @@ func (c Comparison) printTotals(w io.Writer) {
 			text++
 		}
 		if ch.After != nil {
-			if n := CountHidden(ch.Path.LastToken()); n > 0 && ch.Before == nil {
-				hidden.add(ch.Tool, slices.Collect(ch.Path.Tokens()), n)
+			key := ch.Path.LastToken()
+			if n := CountHidden(key); n > 0 && ch.Before == nil {
+				hidden.add(ch.Tool, slices.Collect(ch.Path.Tokens()), n, key)
 			}
 			hidden.addHidden(ch.Tool, ch.Path, ch.After)
 		}
 	}
 	fmt.Fprintf(w, "\nSummary for %s\n", c.Server)
-	fmt.Fprintf(w, "  tools              %d added, %d removed, %d modified, %d unchanged\n", n.Added, n.Removed, n.Modified, n.Unchanged)
+	row(w, labelTools, fmt.Sprintf("%d added, %d removed, %d modified, %d unchanged", n.Added, n.Removed, n.Modified, n.Unchanged))
 	if change := c.Result.Instructions; change != nil {
-		fmt.Fprintf(w, "  instructions       %s\n", change.Kind)
+		row(w, labelInstructions, string(change.Kind))
 	}
-	fmt.Fprintf(w, "  text changes       %d\n", text)
-	hidden.printHidden(w)
+	row(w, labelText, strconv.Itoa(text))
+	hidden.print(w, labelHidden, true)
+	if c.Candidate != nil {
+		refs := externalRefs(c.Candidate)
+		refs.print(w, labelRefs, false)
+	}
+	row(w, labelCandidate, c.CandidateDigest)
 }
 
 func printInventory(w io.Writer, server string, c *catalog.Catalog) {
 	fmt.Fprintf(w, "%s: new baseline\n", server)
+	if c.Instructions != nil {
+		fmt.Fprintf(w, "\ninstructions\n")
+		printLines(w, " ", "", quoteLines(catalog.Text(c.Instructions)))
+	}
+	for _, tool := range c.Tools {
+		fmt.Fprintf(w, "\ntool %s\n", Quote(tool.Name))
+		printTool(w, " ", tool.Definition)
+	}
+}
+
+func printInventoryTotals(w io.Writer, server string, c *catalog.Catalog) {
 	var hidden places
 	instructions := "none"
 	switch {
 	case c.Instructions != nil:
-		text := catalog.Text(c.Instructions)
-		instructions = plural(utf8.RuneCountInString(text), "character")
-		fmt.Fprintf(w, "\ninstructions\n")
-		printLines(w, " ", "", quoteLines(text))
-		hidden.addText("instructions", c.Instructions)
+		instructions = plural(utf8.RuneCountInString(catalog.Text(c.Instructions)), "character")
+		hidden.addText(labelInstructions, c.Instructions)
 	case !c.HasServerResult:
 		instructions = "not in the export, so they will not be checked"
 	}
 	for _, tool := range c.Tools {
-		fmt.Fprintf(w, "\ntool %s\n", Quote(tool.Name))
-		printLeaves(w, " ", "", tool.Definition)
 		hidden.addHidden(tool.Name, "", tool.Definition)
 	}
 	fmt.Fprintf(w, "\nSummary for %s\n", server)
-	fmt.Fprintf(w, "  tools              %d\n", len(c.Tools))
-	fmt.Fprintf(w, "  instructions       %s\n", instructions)
-	hidden.printHidden(w)
+	row(w, labelTools, strconv.Itoa(len(c.Tools)))
+	row(w, labelInstructions, instructions)
+	hidden.print(w, labelHidden, true)
+	refs := externalRefs(c)
+	refs.print(w, labelRefs, false)
+	row(w, labelCandidate, c.Digest())
+}
+
+// row prints one line of a summary.
+func row(w io.Writer, label, value string) {
+	fmt.Fprintf(w, "  %-*s%s\n", labelWidth, label, value)
 }
 
 type change struct{ diff.Change }
@@ -213,25 +274,25 @@ func (c Comparison) byTool() func(yield func([]change) bool) {
 func (c change) print(w io.Writer, cells *int) {
 	if c.Path == "" {
 		if c.Before != nil {
-			printLeaves(w, "-", "", c.Before)
+			printTool(w, "-", c.Before)
 		} else {
-			printLeaves(w, "+", "", c.After)
+			printTool(w, "+", c.After)
 		}
 		return
 	}
 	fmt.Fprintf(w, "  %s  (%s)\n", pathText(c.Path), c.Kind)
 	switch {
 	case c.Before == nil:
-		printLeaves(w, "  +", "", c.After)
+		printLeaves(w, "  +", c.After)
 	case c.After == nil:
-		printLeaves(w, "  -", "", c.Before)
+		printLeaves(w, "  -", c.Before)
 	case c.Before.Kind() == '"' && c.After.Kind() == '"':
 		printText(w, catalog.Text(c.Before), catalog.Text(c.After), cells)
 	case c.Before.Kind() == '[' && c.After.Kind() == '[':
 		printItems(w, catalog.Items(c.Before), catalog.Items(c.After))
 	default:
-		printLeaves(w, "  -", "", c.Before)
-		printLeaves(w, "  +", "", c.After)
+		printLeaves(w, "  -", c.Before)
+		printLeaves(w, "  +", c.After)
 	}
 }
 
@@ -249,7 +310,12 @@ func printText(w io.Writer, before, after string, cells *int) {
 	groups := hunks(wordEdits(old, new, cells), new)
 	for i, group := range groups {
 		first, last := group[0], group[len(group)-1]
-		fmt.Fprintf(w, "    change %d of %d, at character %d\n", i+1, len(groups), runes(new[:first.newStart])+1)
+		at := runes(new[:first.newStart]) + 1
+		if len(groups) == 1 {
+			fmt.Fprintf(w, "    at character %d of the new text\n", at)
+		} else {
+			fmt.Fprintf(w, "    change %d of %d, at character %d of the new text\n", i+1, len(groups), at)
+		}
 		limit := 0
 		if i > 0 {
 			limit = groups[i-1][len(groups[i-1])-1].newEnd
@@ -330,28 +396,64 @@ func printItem(w io.Writer, sign string, index int, item jsontext.Value) {
 		return
 	}
 	fmt.Fprintf(w, "  %s %s\n", sign, label)
-	printLeaves(w, sign+"  ", "", item)
+	printLeaves(w, sign+"  ", item)
+}
+
+// printTool lists a whole tool definition. Text a model reads comes first, as
+// in a review of changes. The name is left out: the heading shows it, quoted
+// the same way. Both passes print as they go, so the size limit stops an
+// export that expands into endless output early.
+func printTool(w io.Writer, sign string, definition jsontext.Value) {
+	catalog.Walk(definition, func(path []string, v jsontext.Value) {
+		if isModelText(path, v) {
+			printLines(w, sign, pathText(catalog.Pointer(path)), quoteLines(catalog.Text(v)))
+		}
+	})
+	eachLeaf(nil, definition, func(path []string, v jsontext.Value, lines []string) {
+		if isModelText(path, v) || len(path) == 1 && path[0] == "name" {
+			return
+		}
+		printLines(w, sign, pathText(catalog.Pointer(path)), lines)
+	})
+}
+
+// isModelText reports whether v is a string under a description or title key,
+// which a model reads wherever it sits.
+func isModelText(path []string, v jsontext.Value) bool {
+	if len(path) == 0 || v.Kind() != '"' {
+		return false
+	}
+	key := path[len(path)-1]
+	return key == "description" || key == "title"
 }
 
 // printLeaves lists every value inside v with its path, so nothing in a new or
 // removed definition is summarized away.
-func printLeaves(w io.Writer, sign string, path jsontext.Pointer, v jsontext.Value) {
-	if lines, ok := inline(v); ok {
+func printLeaves(w io.Writer, sign string, v jsontext.Value) {
+	eachLeaf(nil, v, func(path []string, _ jsontext.Value, lines []string) {
 		label := ""
-		if path != "" {
-			label = pathText(path)
+		if len(path) > 0 {
+			label = pathText(catalog.Pointer(path))
 		}
 		printLines(w, sign, label, lines)
+	})
+}
+
+// eachLeaf calls found for every value inside v that inline can show, in key
+// and index order. The path is reused between calls, as in catalog.Walk.
+func eachLeaf(path []string, v jsontext.Value, found func(path []string, v jsontext.Value, lines []string)) {
+	if lines, ok := inline(v); ok {
+		found(path, v, lines)
 		return
 	}
 	if v.Kind() == '{' {
 		for _, m := range catalog.Members(v) {
-			printLeaves(w, sign, path.AppendToken(m.Key), m.Value)
+			eachLeaf(append(path, m.Key), m.Value, found)
 		}
 		return
 	}
 	for i, item := range catalog.Items(v) {
-		printLeaves(w, sign, path.AppendToken(strconv.Itoa(i)), item)
+		eachLeaf(append(path, strconv.Itoa(i)), item, found)
 	}
 }
 
@@ -380,9 +482,11 @@ func inline(v jsontext.Value) ([]string, bool) {
 	return []string{string(v)}, true
 }
 
-// printLines prints one labeled value. Several lines go under the label.
+// printLines prints one labeled value. Several lines, or one that would be
+// too long beside its label, go under the label.
 func printLines(w io.Writer, sign, label string, lines []string) {
-	if label != "" && len(lines) > 1 {
+	long := len(lines) == 1 && utf8.RuneCountInString(label)+utf8.RuneCountInString(lines[0]) > maxLabeledLine
+	if label != "" && (len(lines) > 1 || long) {
 		fmt.Fprintf(w, "  %s %s\n", sign, label)
 		sign += "  "
 		label = ""
@@ -413,14 +517,19 @@ type places struct {
 	first []string
 }
 
-func (p *places) add(tool string, path []string, count int) {
-	p.note(count, func() string { return clip(Quote(tool)) + " at " + clip(pathText(catalog.Pointer(path))) })
+// add notes a finding inside a tool. texts are where the hidden characters
+// are, so they can be named.
+func (p *places) add(tool string, path []string, count int, texts ...string) {
+	p.note(count, func() string {
+		return clip(Quote(tool)) + " at " + clip(pathText(catalog.Pointer(path))) + hiddenKinds(texts...)
+	})
 }
 
 // addText counts hidden characters in a string outside any tool.
 func (p *places) addText(where string, v jsontext.Value) {
-	if count := CountHidden(catalog.Text(v)); count > 0 {
-		p.note(count, func() string { return where })
+	text := catalog.Text(v)
+	if count := CountHidden(text); count > 0 {
+		p.note(count, func() string { return where + hiddenKinds(text) })
 	}
 }
 
@@ -439,21 +548,28 @@ func (p *places) note(count int, where func() string) {
 func (p *places) addHidden(tool string, base jsontext.Pointer, v jsontext.Value) {
 	prefix := slices.Collect(base.Tokens())
 	catalog.Walk(v, func(path []string, v jsontext.Value) {
-		count := 0
+		count, key, text := 0, "", ""
 		if len(path) > 0 {
-			count = CountHidden(path[len(path)-1])
+			key = path[len(path)-1]
+			count = CountHidden(key)
 		}
 		if v.Kind() == '"' {
-			count += CountHidden(catalog.Text(v))
+			text = catalog.Text(v)
+			count += CountHidden(text)
 		}
 		if count > 0 {
-			p.add(tool, slices.Concat(prefix, path), count)
+			p.add(tool, slices.Concat(prefix, path), count, key, text)
 		}
 	})
 }
 
-func (p *places) printHidden(w io.Writer) {
-	fmt.Fprintf(w, "  hidden characters  %d\n", p.total)
+// print shows the count and the first locations. A zero count is shown only
+// when always is set.
+func (p *places) print(w io.Writer, label string, always bool) {
+	if p.total == 0 && !always {
+		return
+	}
+	row(w, label, strconv.Itoa(p.total))
 	for _, text := range p.first {
 		fmt.Fprintf(w, "    in %s\n", text)
 	}
@@ -462,9 +578,9 @@ func (p *places) printHidden(w io.Writer) {
 	}
 }
 
-// ExternalRefs warns about schemas whose real content lives somewhere else and
-// can change while the export stays the same.
-func ExternalRefs(w io.Writer, c *catalog.Catalog) {
+// externalRefs finds schemas whose real content lives somewhere else and can
+// change while the export stays the same.
+func externalRefs(c *catalog.Catalog) places {
 	var refs places
 	for _, tool := range c.Tools {
 		catalog.Walk(tool.Definition, func(path []string, v jsontext.Value) {
@@ -477,6 +593,13 @@ func ExternalRefs(w io.Writer, c *catalog.Catalog) {
 			}
 		})
 	}
+	return refs
+}
+
+// ExternalRefs warns about schemas whose real content lives somewhere else and
+// can change while the export stays the same.
+func ExternalRefs(w io.Writer, c *catalog.Catalog) {
+	refs := externalRefs(c)
 	for _, text := range refs.first {
 		fmt.Fprintf(w, "mcpstet: warning: external schema reference in %s; its content is not checked\n", text)
 	}

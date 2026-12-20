@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Limits for one export.
@@ -220,6 +221,10 @@ func fromJSON(data []byte) ([]jsontext.Value, error) {
 		if err == io.EOF {
 			return responses, nil
 		}
+		if err != nil && n == 1 && start == 0 && d.StackDepth() == 0 && !errors.Is(err, io.ErrUnexpectedEOF) {
+			// Not even the first value is JSON.
+			return nil, notJSON(data)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -246,7 +251,7 @@ func readValue(d *jsontext.Decoder, data []byte) (jsontext.Value, error) {
 			if err == io.EOF && d.StackDepth() == 0 {
 				return nil, io.EOF
 			}
-			return nil, fmt.Errorf("invalid JSON: %w", noEOF(err))
+			return nil, jsonError(noEOF(err), data)
 		}
 		depth := d.StackDepth()
 		if depth > MaxDepth {
@@ -324,7 +329,7 @@ func CheckDepth(data []byte, limit int) error {
 	for {
 		_, err := d.ReadToken()
 		if err != nil {
-			return fmt.Errorf("invalid JSON: %w", noEOF(err))
+			return jsonError(noEOF(err), data)
 		}
 		depth := d.StackDepth()
 		if depth > limit {
@@ -433,7 +438,7 @@ func readEnvelope(data jsontext.Value, what string) (envelope, error) {
 		return e, fmt.Errorf("%s is not a JSON object", what)
 	}
 	if err := jsonv2.Unmarshal(data, &e); err != nil {
-		return e, fmt.Errorf("invalid JSON: %w", err)
+		return e, jsonError(err, nil)
 	}
 	return e, nil
 }
@@ -464,6 +469,65 @@ func splitArray(array jsontext.Value) ([]jsontext.Value, error) {
 // isNull reports whether a field is absent or an explicit null.
 func isNull(v jsontext.Value) bool {
 	return v == nil || v.Kind() == 'n'
+}
+
+// maxQuoted is how much of a file an error quotes.
+const maxQuoted = 40
+
+// jsonError describes a JSON syntax error so a person can find it: a line and
+// column of data instead of a byte offset, and a hint for a file that ends
+// early. Without data, it names the place by its JSON Pointer.
+func jsonError(err error, data []byte) error {
+	var se *jsontext.SyntacticError
+	errors.As(err, &se)
+	where := ""
+	if se != nil && se.JSONPointer != "" {
+		where = " inside " + strconv.Quote(clipText(string(se.JSONPointer), 100))
+	}
+	switch {
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return fmt.Errorf("invalid JSON: it ends early%s, so the file may be cut off", where)
+	case se == nil || se.Err == nil:
+		return fmt.Errorf("invalid JSON: %w", err)
+	case se.Err == jsontext.ErrDuplicateName:
+		where = ""
+		if parent := se.JSONPointer.Parent(); parent != "" {
+			where = " inside " + strconv.Quote(clipText(string(parent), 100))
+		}
+		return fmt.Errorf("invalid JSON: duplicate key %s%s", strconv.Quote(clipText(se.JSONPointer.LastToken(), 100)), where)
+	case data == nil:
+		return fmt.Errorf("invalid JSON%s: %w", where, se.Err)
+	}
+	line, column := position(data, se.ByteOffset)
+	return fmt.Errorf("invalid JSON at line %d, column %d: %w", line, column, se.Err)
+}
+
+// notJSON describes a file that does not start with JSON, such as a log line
+// or an HTML error page.
+func notJSON(data []byte) error {
+	first, _, _ := bytes.Cut(bytes.TrimLeft(data, " \t\r\n"), []byte("\n"))
+	start := strconv.Quote(clipText(string(bytes.TrimRight(first, "\r")), maxQuoted))
+	if bytes.HasPrefix(first, []byte("<")) {
+		return fmt.Errorf("the export looks like HTML, not JSON (it starts with %s); check the server address", start)
+	}
+	return fmt.Errorf("the export is not JSON; it starts with %s", start)
+}
+
+// position returns the line and column of a byte offset, both counted from 1.
+func position(data []byte, offset int64) (line, column int) {
+	offset = min(max(offset, 0), int64(len(data)))
+	before := data[:offset]
+	line = bytes.Count(before, []byte("\n")) + 1
+	column = utf8.RuneCount(before[bytes.LastIndexByte(before, '\n')+1:]) + 1
+	return line, column
+}
+
+// clipText shortens untrusted text that an error quotes.
+func clipText(s string, limit int) string {
+	if r := []rune(s); len(r) > limit {
+		return string(r[:limit]) + "..."
+	}
+	return s
 }
 
 func noEOF(err error) error {

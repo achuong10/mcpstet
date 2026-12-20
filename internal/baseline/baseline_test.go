@@ -179,6 +179,25 @@ func TestCheckName(t *testing.T) {
 	}
 }
 
+func TestCheckNameSuggests(t *testing.T) {
+	for name, want := range map[string]string{
+		"Tickets":               "; try --name tickets",
+		"My Server":             "; try --name my-server",
+		"1st.api":               "; try --name st-api",
+		"con":                   "reserved by Windows; try --name con-server",
+		"é":                     "(63 characters at most)",
+		strings.Repeat("A", 70): "; try --name " + strings.Repeat("a", 63),
+	} {
+		err := CheckName(name)
+		if err == nil || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("%q: got %v, want it to end with %q", name, err, want)
+		}
+	}
+	if err := CheckName("Tickets"); err == nil || !strings.Contains(err.Error(), `server name "Tickets" is not allowed`) {
+		t.Errorf("the error must quote the name: %v", err)
+	}
+}
+
 func open(t *testing.T) (*Store, string) {
 	t.Helper()
 	dir := t.TempDir()

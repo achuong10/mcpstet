@@ -5,8 +5,12 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/diff"
 )
+
+// reportFormat is the version of the JSON report.
+const reportFormat = 2
 
 // Comparison is a finished comparison and the two lists it is about.
 type Comparison struct {
@@ -14,9 +18,8 @@ type Comparison struct {
 	BaselineDigest  string
 	CandidateDigest string
 	Result          diff.Result
-	// ExportHasServerResult reports whether the export holds an initialize or
-	// server/discover result. Without one it cannot show instructions.
-	ExportHasServerResult bool
+	// Candidate is the list being compared with the baseline.
+	Candidate *catalog.Catalog
 }
 
 // Status is "match" or "changed".
@@ -39,9 +42,12 @@ type report struct {
 }
 
 type reportText struct {
-	Kind   diff.Kind      `json:"kind"`
-	Before jsontext.Value `json:"before,omitzero"`
-	After  jsontext.Value `json:"after,omitzero"`
+	Kind diff.Kind `json:"kind"`
+	// NotInExport means the instructions only look removed: the export has
+	// no initialize or server/discover result, so it cannot hold any.
+	NotInExport bool           `json:"notInExport,omitzero"`
+	Before      jsontext.Value `json:"before,omitzero"`
+	After       jsontext.Value `json:"after,omitzero"`
 }
 
 type reportChange struct {
@@ -55,11 +61,10 @@ type reportChange struct {
 }
 
 // JSON returns the report as one JSON object. Values are left out for verify,
-// so descriptions do not end up in routine logs. A report is format 1 unless
-// it has an instructions change, so every report v0.1 wrote stays the same.
+// so descriptions do not end up in routine logs.
 func (c Comparison) JSON(withValues bool) ([]byte, error) {
 	r := report{
-		FormatVersion:   1,
+		FormatVersion:   reportFormat,
 		Server:          c.Server,
 		Status:          c.Status(),
 		BaselineDigest:  c.BaselineDigest,
@@ -68,8 +73,7 @@ func (c Comparison) JSON(withValues bool) ([]byte, error) {
 		Changes:         make([]reportChange, 0, len(c.Result.Changes)),
 	}
 	if change := c.Result.Instructions; change != nil {
-		r.FormatVersion = 2
-		r.Instructions = &reportText{Kind: change.Kind}
+		r.Instructions = &reportText{Kind: change.Kind, NotInExport: c.instructionsNotInExport()}
 		if withValues {
 			r.Instructions.Before, r.Instructions.After = change.Before, change.After
 		}

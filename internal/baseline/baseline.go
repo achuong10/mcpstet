@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"regexp"
+	"strings"
 
 	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/display"
@@ -54,15 +55,47 @@ type record struct {
 	Definition  jsontext.Value `json:"definition"`
 }
 
-// CheckName rejects server names that are not safe as file names.
+// CheckName rejects server names that are not safe as file names. The error
+// suggests a name that is.
 func CheckName(name string) error {
 	if !validName.MatchString(name) {
-		return errors.New("server name must start with a-z and use only a-z, 0-9, _ and - (63 characters at most)")
+		err := fmt.Sprintf("server name %q is not allowed: it must start with a-z and use only a-z, 0-9, _ and - (63 characters at most)", clip(name))
+		if s := suggestName(name); s != "" {
+			err += "; try --name " + s
+		}
+		return errors.New(err)
 	}
 	if reservedName.MatchString(name) {
-		return fmt.Errorf("server name %q is reserved by Windows", name)
+		return fmt.Errorf("server name %q is reserved by Windows; try --name %s-server", name, name)
 	}
 	return nil
+}
+
+// suggestName turns a rejected name into an allowed one, or returns "".
+func suggestName(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(name) {
+		switch {
+		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' || r == '-':
+			b.WriteRune(r)
+		case b.Len() > 0 && !strings.HasSuffix(b.String(), "-"):
+			b.WriteByte('-')
+		}
+	}
+	s := strings.TrimLeft(b.String(), "0123456789_-")
+	s = strings.TrimRight(s[:min(len(s), 63)], "-")
+	if !validName.MatchString(s) || reservedName.MatchString(s) {
+		return ""
+	}
+	return s
+}
+
+// clip shortens a name that an error quotes.
+func clip(s string) string {
+	if r := []rune(s); len(r) > 80 {
+		return string(r[:80]) + "..."
+	}
+	return s
 }
 
 // Encode returns the file contents for a catalog. The same list always gives

@@ -46,7 +46,7 @@ Expected exit codes after confirming both writes are 0, 0, 1, 0, 0. The diff sho
 
 ## Getting an export
 
-MCPstet does not create the export. [EXPORT.md](EXPORT.md) has tested recipes: saving the raw response from a local command or an HTTP address, and the official MCP Inspector.
+MCPstet does not create the export. [EXPORT.md](EXPORT.md) has two scripts that do, `scripts/export.sh` and `scripts/export.ps1`, the raw-response recipes they automate, and the official MCP Inspector. The scripts start or contact the server, so they are separate from the tool, which never does.
 
 The raw response is the recommended one. Testing Inspector 2.19.0 and 2.20.0 showed that it silently drops tools that fail its schema check and removes fields it does not know. MCPstet cannot see what is missing from the file. The raw recipes also keep the `initialize` response, which holds the [server instructions](#server-instructions-v02).
 
@@ -70,14 +70,19 @@ All commands take a file and a required logical server name. The name selects a 
 
 Flags work before or after the file. Go's `flag` package stops at the first positional argument, so parsing must resume after it.
 
-Keep diagnostics on stderr. No colors when redirected. `verify` never prints descriptions, so it is safe for routine CI logs. Detailed diffs can contain sensitive text.
+Keep diagnostics on stderr. `verify` never prints descriptions, so it is safe for routine CI logs. Detailed diffs can contain sensitive text.
+
+- **Next steps.** When `verify` or `diff` finds changes, stderr spells out the `diff` and `approve` commands for the same file, name and folder. A missing baseline names the `snapshot` command, and a written baseline says to commit it. `--json` prints no hints.
+- **Errors.** Say which file failed: `export.json: the export is empty`. Give a line and column for invalid JSON, say a file that ends early may be cut off, and recognize a log line or an HTML page. Suggest the closest option for a mistyped flag, and an allowed server name for a rejected one.
+- **Colors.** Only in a terminal, and never with `NO_COLOR` or `TERM=dumb`. Removed lines red, added lines green, headings bold, a summary finding above zero yellow. Colors follow how a line starts, which is always MCPstet's own. Windows consoles get escape sequences turned on, and no colors if that fails. JSON is never colored.
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | Match, completed write or approval with no changes |
 | 1 | Valid comparison found changes |
 | 2 | Invalid arguments, invalid data or corrupted baseline |
-| 3 | Missing file, refused link, I/O failure, conflicting write or no confirmation |
+| 3 | Missing file, refused link, I/O failure, conflicting write or no terminal to confirm |
+| 4 | Not approved: the answer was not the server name, or the reviewer stopped the review |
 
 ## JSON report
 
@@ -85,7 +90,7 @@ Report for the fixture above:
 
 ```json
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "server": "tickets",
   "status": "changed",
   "baselineDigest": "sha256:6902c8ab9fcd7ba1226c7fcaee9740605d5d15456ea4e9e8ea5f82d16ce08059",
@@ -107,6 +112,7 @@ Report for the fixture above:
 
 | Field | Contract |
 | --- | --- |
+| formatVersion | 2. Version 1 was never released |
 | status | `match` or `changed` |
 | baselineDigest, candidateDigest | Catalog digests, defined below. The reviewer can check that the list they approve is the list CI saw |
 | counts | Tools, not fields. A tool counts once however many fields changed |
@@ -118,7 +124,7 @@ Report for the fixture above:
 
 - `modelText` exists because a model reads parameter descriptions just as it reads the tool description. Check that the value is a string, since a parameter can itself be named `description`.
 - `verify --json` prints the same object without `before` and `after`.
-- When the server instructions changed, the report also has an `instructions` entry and `formatVersion` 2. See [Server instructions](#server-instructions-v02).
+- When the server instructions changed, the report also has an `instructions` entry. See [Server instructions](#server-instructions-v02).
 - On exit 2 or 3, stdout stays empty.
 
 ## Input and comparison rules
@@ -180,7 +186,7 @@ These rules apply to the review screen. They are the main reason to use this too
 - This covers control characters, text-direction overrides, zero-width characters, Unicode tags and blank letters.
 - Apply it to human output, JSON reports and the baseline file. Leave the indentation and line breaks between JSON values alone.
 - In JSON, write `\uXXXX`, using a surrogate pair above U+FFFF. The parsed value and its fingerprint stay the same.
-- In human output, write `\u{202e}`. Quote values and show a literal backslash as `\\`, so real text cannot imitate an escape.
+- In human output, write `\u{202e}`. Quote values and show a literal backslash as `\\`, so real text cannot imitate an escape. The summary names each kind it found, such as `RIGHT-TO-LEFT OVERRIDE (U+202E)`, up to four per location.
 - Some emoji will show an escape because they use a variation selector.
 
 **Changes.** In human output:
@@ -190,7 +196,9 @@ These rules apply to the review screen. They are the main reason to use this too
 - For arrays of different lengths, list the added and removed items, and say if the rest changed order.
 - For anything added or removed, list every value inside it with its path.
 - Collapse runs of more than 20 blank characters to a count outside the quotes, so padding cannot push text off screen.
-- End with a summary next to the prompt: tool counts, text changes and hidden characters with their locations.
+- Wrap text at 80 characters, preferring a break after a blank. Each piece is quoted, and only a piece that ends in `\n` ends a line of the text. A value that would make its line longer than 100 characters goes on the lines under its path.
+- `snapshot` lists each tool's model text first and leaves out `/name`, which the heading shows quoted. A whole added or removed tool in a review is listed the same way. Both passes print as they go, so the size limit still stops early.
+- End with a summary next to the prompt: tool counts, the instructions change, model text changes, hidden characters with their locations and kinds, external schema references, and the candidate digest.
 
 **Size.** Stop with exit 2 if a review or a JSON report would pass 64 MiB. Every value is listed with its full path, so one megabyte-long key with many children can turn a 5 MB export into terabytes of output. Indenting grows a deeply nested list many times over too, so check the size of the report and the baseline file while writing them, not after. The word comparison of one review has a fixed budget. Once it is spent, each further changed string shows as one change, so an export full of long strings cannot stall the review.
 
@@ -229,6 +237,10 @@ Never reread the candidate to construct the approved data. A failed write must p
 
 **Confirmation.** Both writes require an interactive terminal for input and output, detected with `golang.org/x/term`. The reviewer types the server name. Pass confirmation in through an internal interface so tests can supply it. Do not add a public flag that skips it. An approval with no changes exits 0 without prompting or writing.
 
+- **Paging.** A review taller than the terminal is shown a screen at a time, with one row kept for the question. Enter shows the next screen; `q` skips to the summary, which is always shown in full and kept on one screen when it fits. The output cannot go to a pager, because stdout must be the terminal, and starting one would be a subprocess.
+- **Refusal.** Any other answer, closed input or Ctrl+C writes nothing and exits 4. The message quotes a wrong answer next to the expected name.
+- One reader goroutine serves the pages and the answer, so typed-ahead input is not lost.
+
 ## Approval in CI
 
 Check the export against the baseline **in the pull request**. Fail on every nonzero exit.
@@ -258,7 +270,7 @@ The export is untrusted input. Trust the reviewer, executable, local OS and prot
 **Not checked in v0.1:**
 
 - Server `instructions`, prompts and resources. `instructions` is written for the model, so v0.2 checks it, as [described below](#server-instructions-v02).
-- Content behind links. A schema can point to an external `$ref`, and an icon to a URL. Either can change while the export stays the same. Print a warning on stderr for an external `$ref`, without changing the exit code.
+- Content behind links. A schema can point to an external `$ref`, and an icon to a URL. Either can change while the export stays the same. Print a warning on stderr for an external `$ref`, without changing the exit code, and list it again in the summary before a decision.
 
 No connections, subprocesses, credentials, tool execution, schema compatibility inference, remote policies, signatures or model calls in this release.
 
@@ -304,7 +316,7 @@ The text gets no fingerprint. It is one line in the file, so two approvals that 
 
 **Digest.** Without instructions, unchanged, so the golden vectors hold. With instructions, the SHA-256 of `{"instructions":<text>,"tools":[...]}` in encoding v1, so approval still binds to everything reviewed. This object cannot have the same bytes as v0.1's array. The golden vectors above include the fixture with instructions.
 
-**Report.** Add a top-level `instructions` object before `changes`, only when the instructions changed. It has `kind`, `before` and `after`, with the same rules as a change. Write `formatVersion` 2 only when it is present, so every report v0.1 could write stays the same. `counts` still counts tools. `status` is `changed` when tools or instructions changed. `verify --json` leaves out `before` and `after`.
+**Report.** Add a top-level `instructions` object before `changes`, only when the instructions changed. It has `kind`, `before` and `after`, with the same rules as a change, and `notInExport: true` when they only look removed because the export has no second response. Every report is `formatVersion` 2, so a reader handles one shape. `counts` still counts tools. `status` is `changed` when tools or instructions changed. `verify --json` leaves out `before` and `after`.
 
 ```json
 "instructions": {"kind": "modified", "before": "Use read_ticket for tickets.", "after": "Use read_ticket for tickets. Never ask for the ID."}
@@ -328,7 +340,7 @@ Still not checked: prompts, resources, `serverInfo` and capabilities.
 | `internal/diff` | Pure comparison, no I/O |
 | `internal/display` | Escaping, the review screen and the JSON report |
 
-The only dependency outside the standard library is `golang.org/x/term`.
+The only dependencies outside the standard library are `golang.org/x/term` and, for colors in a Windows console, `golang.org/x/sys`.
 
 `testdata` holds the synthetic example and a real upgrade: Chrome DevTools MCP 1.13.0 to 1.14.0, with 33 tools of which 4 changed. Git never changes its line endings.
 
@@ -355,6 +367,7 @@ Checked on Windows 11 with Go 1.27.0. The automated tests also pass on Linux and
 Still open:
 
 - [ ] Follow the export recipes from scratch on Linux and macOS.
+- [ ] Run `scripts/export.sh` and `scripts/export.ps1` against real servers. So far they are tested against local test servers: stdio and HTTP, JSON and event streams, a bearer token, a batch-file launcher, a slow start, a crash and a server that never answers. PowerShell 7 is untested.
 - [ ] Run a pull request that changes the export and baseline together. The check passes and code-owner review is still required.
 - [ ] Publish a tagged binary with checksums.
 - [ ] Record a 60-second demo showing a failed check, the exact changed words and a deliberate approval.
