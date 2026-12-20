@@ -13,6 +13,9 @@ type Comparison struct {
 	BaselineDigest  string
 	CandidateDigest string
 	Result          diff.Result
+	// ExportHasServerResult reports whether the export holds an initialize or
+	// server/discover result. Without one it cannot show instructions.
+	ExportHasServerResult bool
 }
 
 // Status is "match" or "changed".
@@ -30,7 +33,14 @@ type report struct {
 	BaselineDigest  string         `json:"baselineDigest"`
 	CandidateDigest string         `json:"candidateDigest"`
 	Counts          diff.Counts    `json:"counts"`
+	Instructions    *reportText    `json:"instructions,omitzero"`
 	Changes         []reportChange `json:"changes"`
+}
+
+type reportText struct {
+	Kind   diff.Kind      `json:"kind"`
+	Before jsontext.Value `json:"before,omitzero"`
+	After  jsontext.Value `json:"after,omitzero"`
 }
 
 type reportChange struct {
@@ -44,7 +54,8 @@ type reportChange struct {
 }
 
 // JSON returns the report as one JSON object. Values are left out for verify,
-// so descriptions do not end up in routine logs.
+// so descriptions do not end up in routine logs. A report is format 1 unless
+// it has an instructions change, so every report v0.1 wrote stays the same.
 func (c Comparison) JSON(withValues bool) ([]byte, error) {
 	r := report{
 		FormatVersion:   1,
@@ -54,6 +65,13 @@ func (c Comparison) JSON(withValues bool) ([]byte, error) {
 		CandidateDigest: c.CandidateDigest,
 		Counts:          c.Result.Counts,
 		Changes:         make([]reportChange, 0, len(c.Result.Changes)),
+	}
+	if change := c.Result.Instructions; change != nil {
+		r.FormatVersion = 2
+		r.Instructions = &reportText{Kind: change.Kind}
+		if withValues {
+			r.Instructions.Before, r.Instructions.After = change.Before, change.After
+		}
 	}
 	for _, change := range c.Result.Changes {
 		out := reportChange{

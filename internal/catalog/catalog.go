@@ -1,5 +1,6 @@
-// Package catalog reads exported MCP tool lists and gives each tool a stable
-// byte encoding and fingerprint. Everything it reads is untrusted.
+// Package catalog reads exported MCP tool lists and server instructions, and
+// gives each tool a stable byte encoding and fingerprint. Everything it reads
+// is untrusted.
 package catalog
 
 import (
@@ -23,6 +24,12 @@ const (
 	MaxDepth       = 64
 )
 
+// maxResponses is a tools/list result and an initialize or server/discover
+// result.
+const maxResponses = 2
+
+var errTooMany = errors.New("the export holds more than two responses; save only the initialize and tools/list responses")
+
 // Tool is one tool definition in encoding v1.
 type Tool struct {
 	Name        string
@@ -30,9 +37,16 @@ type Tool struct {
 	Fingerprint string
 }
 
-// Catalog is a complete tool list, sorted by the UTF-8 bytes of the names.
+// Catalog is a complete tool list, sorted by the UTF-8 bytes of the names, and
+// the server's instructions.
 type Catalog struct {
 	Tools []Tool
+	// Instructions is a JSON string in encoding v1, or nil when the server
+	// sent none.
+	Instructions jsontext.Value
+	// HasServerResult reports whether the export holds an initialize or
+	// server/discover result, the only place instructions can come from.
+	HasServerResult bool
 }
 
 // envelope holds the only outer fields that matter. Every other field is
@@ -44,9 +58,15 @@ type envelope struct {
 	JSONRPC    jsontext.Value `json:"jsonrpc"`
 	ResultType jsontext.Value `json:"resultType"`
 	NextCursor jsontext.Value `json:"nextCursor"`
+	// An initialize result has protocolVersion and a server/discover result
+	// has supportedVersions.
+	ProtocolVersion   jsontext.Value `json:"protocolVersion"`
+	SupportedVersions jsontext.Value `json:"supportedVersions"`
+	Instructions      jsontext.Value `json:"instructions"`
 }
 
-// Parse reads an exported tools/list result.
+// Parse reads an export: a tools/list result and, optionally, the initialize
+// or server/discover result that holds the server's instructions.
 func Parse(data []byte) (*Catalog, error) {
 	if len(data) > MaxExportBytes {
 		return nil, fmt.Errorf("export is larger than %d MiB", MaxExportBytes>>20)
@@ -55,42 +75,58 @@ func Parse(data []byte) (*Catalog, error) {
 		return nil, err
 	}
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	read := fromJSON
 	if isEventStream(data) {
-		var err error
-		if data, err = fromEventStream(data); err != nil {
-			return nil, err
-		}
+		read = fromEventStream
 	}
-	if err := CheckDepth(data, MaxDepth); err != nil {
-		return nil, err
-	}
-
-	outer, err := readEnvelope(data, "the export")
+	responses, err := read(data)
 	if err != nil {
 		return nil, err
 	}
-	if outer.Error != nil {
-		return nil, errors.New("the export is an error response, not a tool list" + errorDetail(outer.Error))
+	return fromResponses(responses)
+}
+
+// fromResponses tells the tool list from the result that holds instructions by
+// their content, since the exporter picks the ids.
+func fromResponses(responses []jsontext.Value) (*Catalog, error) {
+	if len(responses) > maxResponses {
+		return nil, errTooMany
 	}
-	if outer.JSONRPC != nil && string(outer.JSONRPC) != `"2.0"` {
-		return nil, errors.New("jsonrpc must be \"2.0\" when present")
-	}
-	list := outer
-	if outer.Result != nil {
-		if outer.Tools != nil {
-			return nil, errors.New("ambiguous export: it has both tools and result")
+	var list, server *envelope
+	for i, response := range responses {
+		what := "the export"
+		if len(responses) > 1 {
+			what = fmt.Sprintf("response %d", i+1)
 		}
-		if list, err = readEnvelope(outer.Result, "result"); err != nil {
+		result, err := readResult(response, what)
+		if err != nil {
 			return nil, err
 		}
+		hasTools := !isNull(result.Tools)
+		hasVersion := !isNull(result.ProtocolVersion) || !isNull(result.SupportedVersions)
+		switch {
+		case hasTools && hasVersion:
+			return nil, fmt.Errorf("%s has both tools and a protocol version, so it is unclear what it answers", what)
+		case hasTools:
+			if list != nil {
+				return nil, errors.New("the export holds two tools/list results")
+			}
+			list = &result
+		case hasVersion:
+			if server != nil {
+				return nil, errors.New("the export holds two initialize or server/discover results")
+			}
+			server = &result
+		case len(responses) > 1:
+			return nil, fmt.Errorf("%s is neither a tools/list result nor an initialize or server/discover result", what)
+		}
 	}
-	if isNull(list.Tools) {
+	switch {
+	case list == nil && server != nil:
+		return nil, errors.New("the export holds an initialize or server/discover result but no tools/list result")
+	case list == nil:
 		return nil, errors.New("no tools array at the top level or under result")
-	}
-	if list.ResultType != nil && string(list.ResultType) != `"complete"` {
-		return nil, errors.New("resultType is not \"complete\"")
-	}
-	if !isNull(list.NextCursor) {
+	case !isNull(list.NextCursor):
 		return nil, errors.New("the export is one page of a longer list (it has nextCursor); combine all pages first")
 	}
 
@@ -98,7 +134,128 @@ func Parse(data []byte) (*Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
-	return New(definitions)
+	c, err := New(definitions)
+	if err != nil {
+		return nil, err
+	}
+	if server != nil {
+		c.HasServerResult = true
+		if c.Instructions, err = ReadInstructions(server.Instructions); err != nil {
+			return nil, err
+		}
+	}
+	return c, nil
+}
+
+// readResult checks the envelope of one response and returns its result. what
+// names the response in errors.
+func readResult(response jsontext.Value, what string) (envelope, error) {
+	prefix := ""
+	if what != "the export" {
+		prefix = what + ": "
+	}
+	outer, err := readEnvelope(response, what)
+	if err != nil {
+		return outer, err
+	}
+	if outer.Error != nil {
+		if prefix == "" {
+			return outer, errors.New("the export is an error response, not a tool list" + errorDetail(outer.Error))
+		}
+		return outer, errors.New(what + " is an error response" + errorDetail(outer.Error))
+	}
+	if outer.JSONRPC != nil && string(outer.JSONRPC) != `"2.0"` {
+		return outer, errors.New(prefix + "jsonrpc must be \"2.0\" when present")
+	}
+	result := outer
+	if outer.Result != nil {
+		// A reader could take any of these for a bare result.
+		for _, field := range []struct {
+			name  string
+			value jsontext.Value
+		}{
+			{"tools", outer.Tools},
+			{"protocolVersion", outer.ProtocolVersion},
+			{"supportedVersions", outer.SupportedVersions},
+			{"instructions", outer.Instructions},
+		} {
+			if field.value != nil {
+				return outer, fmt.Errorf("%sambiguous export: it has both %s and result", prefix, field.name)
+			}
+		}
+		if result, err = readEnvelope(outer.Result, prefix+"result"); err != nil {
+			return outer, err
+		}
+	}
+	if result.ResultType != nil && string(result.ResultType) != `"complete"` {
+		return outer, errors.New(prefix + "resultType is not \"complete\"")
+	}
+	return result, nil
+}
+
+// ReadInstructions checks the instructions field of an initialize or
+// server/discover result and returns it in encoding v1. Absent and null both
+// mean the server sent none.
+func ReadInstructions(v jsontext.Value) (jsontext.Value, error) {
+	if isNull(v) {
+		return nil, nil
+	}
+	if v.Kind() != '"' {
+		return nil, errors.New("instructions is not a string")
+	}
+	return Encode(v)
+}
+
+// fromJSON returns the JSON values in data, leaving out requests and
+// notifications. Values may follow each other with or without spacing.
+func fromJSON(data []byte) ([]jsontext.Value, error) {
+	d := jsontext.NewDecoder(bytes.NewReader(data))
+	var responses []jsontext.Value
+	for n := 1; ; n++ {
+		start := d.InputOffset()
+		if start > 0 && isEventStream(data[start:]) {
+			return nil, errors.New("the export holds JSON followed by an event stream; MCPstet reads one or the other")
+		}
+		value, err := readValue(d, data)
+		if err == io.EOF {
+			return responses, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		kind, err := classify(value)
+		if err != nil {
+			return nil, fmt.Errorf("JSON value %d: %w", n, err)
+		}
+		if kind == request {
+			continue
+		}
+		if len(responses) == maxResponses {
+			return nil, errTooMany
+		}
+		responses = append(responses, value)
+	}
+}
+
+// readValue reads the next value of data, stopping at the first level past
+// MaxDepth. It returns io.EOF when nothing but spacing is left.
+func readValue(d *jsontext.Decoder, data []byte) (jsontext.Value, error) {
+	start := d.InputOffset()
+	for {
+		if _, err := d.ReadToken(); err != nil {
+			if err == io.EOF && d.StackDepth() == 0 {
+				return nil, io.EOF
+			}
+			return nil, fmt.Errorf("invalid JSON: %w", noEOF(err))
+		}
+		depth := d.StackDepth()
+		if depth > MaxDepth {
+			return nil, fmt.Errorf("JSON nests deeper than %d levels", MaxDepth)
+		}
+		if depth == 0 {
+			return bytes.TrimLeft(data[start:d.InputOffset()], " \t\r\n"), nil
+		}
+	}
 }
 
 // New validates tool definitions and builds a catalog from them.
@@ -124,8 +281,16 @@ func New(definitions []jsontext.Value) (*Catalog, error) {
 }
 
 // Digest identifies the whole list: the SHA-256 of the encoded array of tools.
+// With instructions, it is the SHA-256 of the encoded object
+// {"instructions":...,"tools":[...]}, which can never have the same bytes as
+// an array.
 func (c *Catalog) Digest() string {
 	h := sha256.New()
+	if c.Instructions != nil {
+		h.Write([]byte(`{"instructions":`))
+		h.Write(c.Instructions)
+		h.Write([]byte(`,"tools":`))
+	}
 	h.Write([]byte{'['})
 	for i, tool := range c.Tools {
 		if i > 0 {
@@ -134,6 +299,9 @@ func (c *Catalog) Digest() string {
 		h.Write(tool.Definition)
 	}
 	h.Write([]byte{']'})
+	if c.Instructions != nil {
+		h.Write([]byte{'}'})
+	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }
 

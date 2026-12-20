@@ -42,7 +42,7 @@ type project struct {
 
 func newProject(t *testing.T) project {
 	p := project{t, t.TempDir()}
-	for _, name := range []string{"before.json", "after.json"} {
+	for _, name := range []string{"before.json", "after.json", "instructions.json"} {
 		data, err := os.ReadFile("../../testdata/" + name)
 		if err != nil {
 			t.Fatal(err)
@@ -290,4 +290,64 @@ func TestPullRequestFlow(t *testing.T) {
 	p.expect(1, p.run(reviewer{absent: true}, "", "verify", "after.json"))
 	p.expect(0, p.run(yes, "", "approve", "after.json"))
 	p.expect(0, p.run(reviewer{absent: true}, "", "verify", "after.json"))
+}
+
+// A v0.1 baseline meets an export that carries instructions, and a later
+// export that lost the initialize result.
+func TestInstructions(t *testing.T) {
+	p := newProject(t)
+	nobody := reviewer{absent: true}
+	p.expect(0, p.run(yes, "", "snapshot", "before.json"))
+	v1 := p.baseline()
+
+	// An initialize result without instructions leaves a v0.1 baseline alone.
+	p.write("silent.json", `{"result":{"protocolVersion":"2025-11-25"}}`+"\n"+readFixture(t, "before.json"))
+	p.expect(0, p.run(nobody, "", "verify", "silent.json"))
+	p.expect(0, p.run(nobody, "", "approve", "silent.json"))
+	if p.baseline() != v1 {
+		t.Error("nothing to approve must not rewrite the baseline")
+	}
+
+	// Nobody has reviewed the instructions yet, so they count as added.
+	got := p.expect(1, p.run(nobody, "", "verify", "instructions.json"))
+	if !strings.Contains(got.stdout, "  added      instructions\n") || strings.Contains(got.stdout, "Use read_ticket") {
+		t.Errorf("verify names the change but never the text:\n%s", got.stdout)
+	}
+	got = p.expect(1, p.run(nobody, "", "verify", "instructions.json", "--json"))
+	if !strings.Contains(got.stdout, `"formatVersion": 2,`) || strings.Contains(got.stdout, "Use read_ticket") {
+		t.Errorf("verify --json:\n%s", got.stdout)
+	}
+	got = p.expect(1, p.run(nobody, "", "diff", "instructions.json"))
+	if !strings.Contains(got.stdout, "\nadded instructions\n    + \"Use read_ticket to look up") {
+		t.Errorf("diff shows the text:\n%s", got.stdout)
+	}
+
+	got = p.expect(0, p.run(yes, "", "approve", "instructions.json"))
+	if !strings.Contains(got.stdout, "sha256:89c2d83f02c7") {
+		t.Errorf("the review must show the digest that covers the instructions:\n%s", got.stdout)
+	}
+	if b := p.baseline(); !strings.Contains(b, `"formatVersion": 2,`) || !strings.Contains(b, `"instructions": "Use read_ticket to look up`) {
+		t.Errorf("the baseline must record the instructions:\n%s", b)
+	}
+	p.expect(0, p.run(nobody, "", "verify", "instructions.json"))
+
+	// An export without the initialize result can no longer pass.
+	got = p.expect(1, p.run(nobody, "", "verify", "before.json"))
+	if !strings.Contains(got.stdout, "  removed    instructions, not in the export\n") {
+		t.Errorf("verify must say the export has no instructions:\n%s", got.stdout)
+	}
+	got = p.expect(1, p.run(nobody, "", "diff", "before.json", "--json"))
+	if !strings.Contains(got.stdout, `"kind": "removed",
+    "before": "Use read_ticket to look up`) {
+		t.Errorf("diff --json:\n%s", got.stdout)
+	}
+}
+
+func readFixture(t *testing.T, name string) string {
+	t.Helper()
+	data, err := os.ReadFile("../../testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
 }

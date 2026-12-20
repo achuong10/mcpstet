@@ -20,33 +20,30 @@ func isEventStream(data []byte) bool {
 	return false
 }
 
-// fromEventStream returns the one JSON-RPC response in an event stream, which
-// is how most HTTP servers answer. It follows the WHATWG rules for reading the
+// fromEventStream returns the JSON-RPC responses in an event stream, which is
+// how most HTTP servers answer. It follows the WHATWG rules for reading the
 // stream and, like MCP clients, reads only "message" events. Requests and
-// notifications in the stream are not part of the tool list, so they are
+// notifications in the stream are not part of the export, so they are
 // skipped.
-func fromEventStream(stream []byte) ([]byte, error) {
+func fromEventStream(stream []byte) ([]jsontext.Value, error) {
 	messages, err := streamMessages(stream)
 	if err != nil {
 		return nil, err
 	}
-	var responses [][]byte
+	var responses []jsontext.Value
 	for i, message := range messages {
-		isResponse, err := classify(message)
+		kind, err := classifyMessage(message)
 		if err != nil {
 			return nil, fmt.Errorf("event stream message %d: %w", i+1, err)
 		}
-		if isResponse {
+		if kind == response {
 			responses = append(responses, message)
 		}
 	}
-	switch len(responses) {
-	case 0:
+	if len(responses) == 0 {
 		return nil, errors.New("the event stream holds no JSON-RPC response; the server may not have answered")
-	case 1:
-		return responses[0], nil
 	}
-	return nil, fmt.Errorf("the event stream holds %d JSON-RPC responses; save the answer to one tools/list request", len(responses))
+	return responses, nil
 }
 
 // streamMessages returns the data of each "message" event. An event is only
@@ -63,6 +60,10 @@ func streamMessages(stream []byte) ([][]byte, error) {
 			return nil, errors.New("the event stream stops in the middle of a line; it may be cut off")
 		}
 		switch {
+		case len(line) > 0 && line[0] == '{':
+			// The WHATWG rules would skip it as an unknown field, and with it
+			// whatever it holds.
+			return nil, errors.New("a line in the event stream starts with {, like JSON saved after the stream; event streams skip such lines, so the export is refused")
 		case len(line) == 0:
 			if len(data) > 0 && (event == "" || event == "message") {
 				messages = append(messages, bytes.TrimSuffix(data, []byte("\n")))
@@ -101,29 +102,55 @@ func cutLine(s []byte) (line, rest []byte, ended bool) {
 	return s[:i], s[next:], true
 }
 
-// classify reports whether a message is a response. It must be a request, a
-// notification or a response, and nothing in between.
-func classify(message []byte) (bool, error) {
+// messageKind tells a response from a request or notification.
+type messageKind int
+
+const (
+	// bare is a result without a JSON-RPC envelope, as Inspector saves it.
+	bare messageKind = iota
+	response
+	// request is a request or a notification.
+	request
+)
+
+// classifyMessage checks one event-stream message. It must be a JSON-RPC
+// request, notification or response, and nothing in between.
+func classifyMessage(message []byte) (messageKind, error) {
 	if err := CheckDepth(message, MaxDepth); err != nil {
-		return false, err
+		return 0, err
 	}
 	if jsontext.Value(message).Kind() != '{' {
-		return false, errors.New("not a JSON object")
+		return 0, errors.New("not a JSON object")
+	}
+	kind, err := classify(message)
+	if err == nil && kind == bare {
+		err = errors.New("has no method, result or error")
+	}
+	return kind, err
+}
+
+// classify reports what kind of message a JSON value is. A value that is not
+// an object counts as bare, for the caller to reject.
+func classify(v jsontext.Value) (messageKind, error) {
+	if v.Kind() != '{' {
+		return bare, nil
 	}
 	var m struct {
 		Method jsontext.Value `json:"method"`
 		Result jsontext.Value `json:"result"`
 		Error  jsontext.Value `json:"error"`
 	}
-	if err := jsonv2.Unmarshal(message, &m); err != nil {
-		return false, fmt.Errorf("invalid JSON: %w", err)
+	if err := jsonv2.Unmarshal(v, &m); err != nil {
+		return 0, fmt.Errorf("invalid JSON: %w", err)
 	}
-	response := m.Result != nil || m.Error != nil
+	isResponse := m.Result != nil || m.Error != nil
 	switch {
-	case m.Method != nil && response:
-		return false, errors.New("has both a method and a result or error")
-	case m.Method == nil && !response:
-		return false, errors.New("has no method, result or error")
+	case m.Method != nil && isResponse:
+		return 0, errors.New("has both a method and a result or error")
+	case m.Method != nil:
+		return request, nil
+	case isResponse:
+		return response, nil
 	}
-	return response, nil
+	return bare, nil
 }

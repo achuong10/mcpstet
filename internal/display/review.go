@@ -76,6 +76,14 @@ func (c Comparison) printSummary(w io.Writer) {
 	fmt.Fprintf(w, "  tools      %d added, %d removed, %d modified, %d unchanged\n", n.Added, n.Removed, n.Modified, n.Unchanged)
 	fmt.Fprintf(w, "  baseline   %s\n", c.BaselineDigest)
 	fmt.Fprintf(w, "  candidate  %s\n", c.CandidateDigest)
+	if change := c.Result.Instructions; change != nil {
+		// Unquoted, unlike a tool name, so no tool can pose as it.
+		note := ""
+		if change.After == nil && !c.ExportHasServerResult {
+			note = ", not in the export"
+		}
+		fmt.Fprintf(w, "  %-9s  instructions%s\n", change.Kind, note)
+	}
 	for tool := range c.byTool() {
 		fmt.Fprintf(w, "  %-9s  %s\n", tool[0].toolKind(), Quote(tool[0].Tool))
 	}
@@ -83,6 +91,7 @@ func (c Comparison) printSummary(w io.Writer) {
 
 func (c Comparison) printReview(w io.Writer) {
 	c.printSummary(w)
+	c.printInstructions(w)
 	for tool := range c.byTool() {
 		fmt.Fprintf(w, "\n%s tool %s\n", tool[0].toolKind(), Quote(tool[0].Tool))
 		slices.SortStableFunc(tool, func(a, b change) int {
@@ -94,10 +103,36 @@ func (c Comparison) printReview(w io.Writer) {
 	}
 }
 
+// printInstructions shows the instructions as a tool description is shown.
+func (c Comparison) printInstructions(w io.Writer) {
+	change := c.Result.Instructions
+	if change == nil {
+		return
+	}
+	fmt.Fprintf(w, "\n%s instructions\n", change.Kind)
+	switch {
+	case change.Before == nil:
+		printLeaves(w, "  +", "", change.After)
+	case change.After == nil:
+		printLeaves(w, "  -", "", change.Before)
+		if !c.ExportHasServerResult {
+			fmt.Fprintln(w, "    the export has no initialize or server/discover result; check how it was made")
+		}
+	default:
+		printText(w, catalog.Text(change.Before), catalog.Text(change.After))
+	}
+}
+
 func (c Comparison) printTotals(w io.Writer) {
 	n := c.Result.Counts
 	text := 0
 	var hidden places
+	if change := c.Result.Instructions; change != nil {
+		text++
+		if change.After != nil {
+			hidden.addText("instructions", change.After)
+		}
+	}
 	for _, ch := range c.Result.Changes {
 		if ch.ModelText {
 			text++
@@ -111,6 +146,9 @@ func (c Comparison) printTotals(w io.Writer) {
 	}
 	fmt.Fprintf(w, "\nSummary for %s\n", c.Server)
 	fmt.Fprintf(w, "  tools              %d added, %d removed, %d modified, %d unchanged\n", n.Added, n.Removed, n.Modified, n.Unchanged)
+	if change := c.Result.Instructions; change != nil {
+		fmt.Fprintf(w, "  instructions       %s\n", change.Kind)
+	}
 	fmt.Fprintf(w, "  text changes       %d\n", text)
 	hidden.printHidden(w)
 }
@@ -118,6 +156,17 @@ func (c Comparison) printTotals(w io.Writer) {
 func printInventory(w io.Writer, server string, c *catalog.Catalog) {
 	fmt.Fprintf(w, "%s: new baseline\n", server)
 	var hidden places
+	instructions := "none"
+	switch {
+	case c.Instructions != nil:
+		text := catalog.Text(c.Instructions)
+		instructions = plural(utf8.RuneCountInString(text), "character")
+		fmt.Fprintf(w, "\ninstructions\n")
+		printLines(w, " ", "", quoteLines(text))
+		hidden.addText("instructions", c.Instructions)
+	case !c.HasServerResult:
+		instructions = "not in the export, so they will not be checked"
+	}
 	for _, tool := range c.Tools {
 		fmt.Fprintf(w, "\ntool %s\n", Quote(tool.Name))
 		printLeaves(w, " ", "", tool.Definition)
@@ -125,6 +174,7 @@ func printInventory(w io.Writer, server string, c *catalog.Catalog) {
 	}
 	fmt.Fprintf(w, "\nSummary for %s\n", server)
 	fmt.Fprintf(w, "  tools              %d\n", len(c.Tools))
+	fmt.Fprintf(w, "  instructions       %s\n", instructions)
 	hidden.printHidden(w)
 }
 
@@ -359,10 +409,23 @@ type places struct {
 }
 
 func (p *places) add(tool string, path []string, count int) {
+	p.note(count, func() string { return clip(Quote(tool)) + " at " + clip(pathText(catalog.Pointer(path))) })
+}
+
+// addText counts hidden characters in a string outside any tool.
+func (p *places) addText(where string, v jsontext.Value) {
+	if count := CountHidden(catalog.Text(v)); count > 0 {
+		p.note(count, func() string { return where })
+	}
+}
+
+// note builds a location only when it will be listed. Keys can be megabytes
+// long.
+func (p *places) note(count int, where func() string) {
 	p.found++
 	p.total += count
 	if len(p.first) < maxPlaces {
-		p.first = append(p.first, clip(Quote(tool))+" at "+clip(pathText(catalog.Pointer(path))))
+		p.first = append(p.first, where())
 	}
 }
 
