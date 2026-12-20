@@ -37,6 +37,10 @@ jobs:
       - name: Formatting
         run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
       - run: go mod tidy -diff
+      - name: Windows resources match winres.json
+        run: |
+          go generate ./cmd/mcpstet
+          test -z "$(git status --porcelain -- cmd/mcpstet)" || { git status --short; echo "::error::run go generate ./cmd/mcpstet and commit the result"; exit 1; }
       - run: go test -race ./...
       - run: go test ./internal/catalog -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s
       - run: go test ./internal/diff -run '^$' -fuzz '^FuzzCompare$' -fuzztime 20s
@@ -54,6 +58,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Unchanged export passes
+        id: unchanged
         uses: ./
         with:
           export: testdata/before.json
@@ -67,10 +72,35 @@ jobs:
           export: testdata/after.json
           name: tickets
           dir: testdata/action
-      - name: Check that the changed export failed
-        if: steps.changed.outcome != 'failure'
+      - name: Check the exit codes
         shell: bash
-        run: echo "::error::verify passed although the export changed"; exit 1
+        env:
+          UNCHANGED: ${{ steps.unchanged.outputs.exit-code }}
+          CHANGED: ${{ steps.changed.outputs.exit-code }}
+        run: |
+          test "$UNCHANGED" = 0 || { echo "::error::the unchanged export exited '$UNCHANGED', want 0"; exit 1; }
+          test "$CHANGED" = 1 || { echo "::error::the changed export exited '$CHANGED', want 1"; exit 1; }
+
+  # Runs the action in a container job, where the action's path differs from the host's.
+  action-container:
+    runs-on: ubuntu-latest
+    container: golang:1.27
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unchanged export passes
+        id: unchanged
+        uses: ./
+        with:
+          export: testdata/before.json
+          name: tickets
+          dir: testdata/action
+      - name: Check the exit code
+        shell: bash
+        env:
+          UNCHANGED: ${{ steps.unchanged.outputs.exit-code }}
+        run: test "$UNCHANGED" = 0 || { echo "::error::the unchanged export exited '$UNCHANGED', want 0"; exit 1; }
 
   # Builds every release archive without publishing, to check .goreleaser.yaml.
   release-dry-run:

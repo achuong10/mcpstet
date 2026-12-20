@@ -17,23 +17,41 @@ inputs:
     required: false
     default: "."
 
+outputs:
+  exit-code:
+    description: The exit code of mcpstet verify. 0 is a match and 1 a change; see the README for the rest.
+    value: ${{ steps.verify.outputs.exit-code }}
+
 runs:
   using: composite
   steps:
     # Builds MCPstet from the version of this action that the workflow pinned,
     # so the binary always matches the action. This sets up Go for the rest of
     # the job too: run the action in a job of its own.
+    #
+    # GITHUB_ACTION_PATH, unlike github.action_path, is also right inside a
+    # container job.
+    - name: Find the action's go.mod
+      id: gomod
+      shell: bash
+      run: echo "path=$GITHUB_ACTION_PATH/go.mod" >> "$GITHUB_OUTPUT"
     - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version-file: ${{ github.action_path }}/go.mod
+        go-version-file: ${{ steps.gomod.outputs.path }}
         cache: false
     - name: Build MCPstet
       shell: bash
-      run: go build -C "$GITHUB_ACTION_PATH" -trimpath -o "$RUNNER_TEMP/mcpstet-action/mcpstet$(go env GOEXE)" ./cmd/mcpstet
+      run: go build -C "$GITHUB_ACTION_PATH" -trimpath -buildvcs=false -o "$RUNNER_TEMP/mcpstet-action/mcpstet$(go env GOEXE)" ./cmd/mcpstet
     - name: Verify ${{ inputs.name }}
+      id: verify
       shell: bash
       env:
         EXPORT: ${{ inputs.export }}
         NAME: ${{ inputs.name }}
         DIR: ${{ inputs.dir }}
-      run: '"$RUNNER_TEMP/mcpstet-action/mcpstet" verify "$EXPORT" --name "$NAME" --dir "$DIR"'
+      run: |
+        set +e
+        "$RUNNER_TEMP/mcpstet-action/mcpstet" verify "$EXPORT" --name "$NAME" --dir "$DIR"
+        code=$?
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        exit "$code"
