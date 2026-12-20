@@ -161,7 +161,7 @@ Report for the fixture above:
 6. **Hashes.** A tool fingerprint is the SHA-256 of the encoded tool. The catalog digest is the SHA-256 of the encoded array of tools, sorted by the UTF-8 bytes of their names. With instructions, it also covers them, as described in [Server instructions](#server-instructions). Write both as `sha256:` and 64 lowercase hexadecimal digits.
 7. **Comparison.** Compare differing tools recursively by sorted object keys. Compare arrays of equal length item by item, with paths such as `/inputSchema/properties/q/anyOf/1/description`. Report arrays of different lengths as one whole value. List changes by tool name, then by path, with object fields in key order and array items in index order. Report changes without inferring intent.
 
-Golden vectors for the fixture, to pin before release:
+Golden vectors for the fixture, which `internal/catalog` tests check:
 
 | Input | SHA-256 |
 | --- | --- |
@@ -278,7 +278,7 @@ No connections, subprocesses, credentials, tool execution, schema compatibility 
 
 ## Server instructions
 
-**Status: released in v0.1.0.** Planned for v0.2 and agreed on 2026-12-19, with the event-stream rules added after the event-stream reader landed. It was finished before the first release, so v0.1.0 includes it. In this section, v0.1 means the earlier, unreleased build without it.
+**Status: released in v0.1.0.** Planned for v0.2 and agreed on 2026-12-19, with the event-stream rules added after the event-stream reader landed. It was finished before the first release, so v0.1.0 includes it. In this section, v0.1 means the earlier, unreleased build without it. No release lacks instructions, so the notes on v0.1 matter only for what they define: a one-response export and a version 1 baseline, which still work.
 
 A server can send `instructions`: guidance the client passes to the model, outside any tool. Four of the seven public HTTP servers tested send it (Context7, DeepWiki, Hugging Face and Microsoft Learn), from 304 to 3,752 characters. v0.1 ignores it, so a server could change what it tells the model without failing CI.
 
@@ -369,7 +369,7 @@ Still open:
 - [ ] Follow the export recipes from scratch on Linux and macOS.
 - [ ] Run `scripts/export.sh` and `scripts/export.ps1` against real servers. So far they are tested against local test servers: stdio and HTTP, JSON and event streams, a bearer token, a batch-file launcher, a slow start, a crash and a server that never answers. PowerShell 7 is untested.
 - [ ] Run a pull request that changes the export and baseline together. The check passes and code-owner review is still required.
-- [ ] Publish a tagged binary with checksums.
+- [x] Publish a tagged binary with checksums.
 - [ ] Record a 60-second demo showing a failed check, the exact changed words and a deliberate approval.
 
 ## References

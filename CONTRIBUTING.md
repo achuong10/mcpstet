@@ -29,6 +29,7 @@ CI also runs these, so run them before you push:
 ```sh
 gofmt -l .                # must print nothing
 go mod tidy -diff         # must print nothing
+go generate ./cmd/mcpstet # must leave git status clean
 go test -race ./...
 go test ./internal/catalog -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s
 go test ./internal/diff -run '^$' -fuzz '^FuzzCompare$' -fuzztime 20s
@@ -53,6 +54,8 @@ go test ./internal/display -run '^$' -fuzz '^FuzzWordEdits$' -fuzztime 20s
 - Add a test for every bug fix, and a fixture under `testdata` when the bug needs a
   real export.
 - New dependencies need a strong reason. Today there are two, both from `golang.org/x`.
+  A new one also needs its license in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt),
+  which ships with the binaries.
 
 ## Pull requests
 
@@ -61,6 +64,21 @@ go test ./internal/display -run '^$' -fuzz '^FuzzWordEdits$' -fuzztime 20s
   as `fix: escape U+2066 in JSON reports`.
 - Add a line to the Unreleased section of [CHANGELOG.md](CHANGELOG.md) when users will
   notice the change.
+
+## Releasing
+
+For maintainers, with `0.2.0` standing for the new version:
+
+1. In [CHANGELOG.md](CHANGELOG.md), move the Unreleased entries under `0.2.0` and the
+   date, and update the links at the bottom.
+2. Set the four version fields in `cmd/mcpstet/winres/winres.json` (`0.2.0.0` under
+   `fixed`, `0.2.0` under `info`), then run `go generate ./cmd/mcpstet`.
+3. Replace `0.1.0` in the README's install and CI examples.
+4. Merge, then tag the merge commit: `git tag v0.2.0 && git push origin v0.2.0`.
+
+The release workflow checks that the binary and the Windows version resource carry the
+tag's version, builds the archives into a draft release, attests them and then
+publishes the release.
 
 By contributing, you agree that your work is licensed under the
 [Apache License 2.0](LICENSE).

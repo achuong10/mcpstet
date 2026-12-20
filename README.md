@@ -34,9 +34,18 @@ sha256sum --check --ignore-missing checksums.txt
 gh attestation verify mcpstet_0.1.0_linux_amd64.tar.gz --repo achuong10/mcpstet
 ```
 
-On macOS, use `shasum -a 256` in place of `sha256sum`. The second command uses the
-[GitHub CLI](https://cli.github.com/) to prove that this repository's release workflow
-built the archive.
+The second command uses the [GitHub CLI](https://cli.github.com/) to prove that this
+repository's release workflow built the archive.
+
+On macOS, use `shasum -a 256` in place of `sha256sum`. The binary is not notarized, so
+if macOS refuses to open it after a browser download, run
+`xattr -d com.apple.quarantine mcpstet` once the checks pass. On Windows, this prints
+`True` in PowerShell when the checksum matches:
+
+```powershell
+$f = 'mcpstet_0.1.0_windows_amd64.zip'
+(Get-FileHash $f).Hash -eq (-split (Select-String -SimpleMatch $f checksums.txt).Line)[0]
+```
 
 Or build it with [Go 1.27](https://go.dev/dl/) or later:
 
@@ -220,7 +229,17 @@ jobs:
 The action builds MCPstet from the version you pin, with the Go version in its
 `go.mod`, and runs `verify`. It sets up Go for the rest of the job, so give it a job of
 its own. Pin a tag as above, or a full commit SHA as for any other action. This
-repository's CI runs it on Linux, macOS and Windows.
+repository's CI runs it on Linux, macOS and Windows, and in a container job.
+
+| Input | Meaning |
+| --- | --- |
+| `export` | Path to the export. Required |
+| `name` | Server name that selects the baseline. Required |
+| `dir` | Project folder that holds `.mcpstet`. Default: `.` |
+
+The `exit-code` output is the exit code of `verify`, as listed under [Use](#use). To act on
+it, give the step an `id` and `continue-on-error: true`, then read
+`steps.<id>.outputs.exit-code`.
 
 Without the action, install and run it yourself:
 

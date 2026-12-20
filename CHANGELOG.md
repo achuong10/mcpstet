@@ -27,9 +27,9 @@ First release.
 - Baseline files with stable bytes, written through `os.Root` and replaced only after
   the reviewer types the server name.
 - `scripts/export.sh` and `scripts/export.ps1` to save a server's responses.
-- GitHub Action that runs `verify` in a workflow.
+- GitHub Action that runs `verify` in a workflow and returns its exit code.
 - Release archives for Linux, macOS and Windows on amd64 and arm64, with checksums and
-  build provenance.
+  build provenance. Windows executables carry version information and a manifest.
 
 [Unreleased]: https://github.com/achuong10/mcpstet/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/achuong10/mcpstet/releases/tag/v0.1.0
