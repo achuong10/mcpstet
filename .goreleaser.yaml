@@ -1,5 +1,5 @@
 # Builds the release archives. Run by .github/workflows/release.yml when a
-# v* tag is pushed, and as a snapshot in CI to check this file.
+# version tag is pushed, and as a snapshot in CI to check this file.
 version: 2
 
 project_name: mcpstet
@@ -27,6 +27,7 @@ archives:
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
       - LICENSE
+      - THIRD-PARTY-NOTICES.txt
       - README.md
 
 checksum:
@@ -36,6 +37,14 @@ changelog:
   use: github-native
 
 release:
+  # The release workflow publishes the draft after it attests the build.
+  draft: true
+  replace_existing_draft: true
+  prerelease: auto
   footer: |
-    Check a download: `sha256sum --check --ignore-missing checksums.txt`, or verify where it was built with
-    `gh attestation verify <archive> --repo achuong10/mcpstet`.
+    Check a download, then verify that this repository's release workflow built it:
+
+    ```sh
+    sha256sum --check --ignore-missing checksums.txt
+    gh attestation verify <archive> --repo achuong10/mcpstet
+    ```
