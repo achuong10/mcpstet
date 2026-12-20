@@ -372,9 +372,11 @@ func TestNextSteps(t *testing.T) {
 	p.expect(0, p.run(yes, "", "snapshot", "before.json"))
 	nobody := reviewer{absent: true}
 	got := p.expect(1, p.run(nobody, "", "verify", "after.json"))
+	// The temporary folder may need quotes, as RUNNER~1 does in CI.
+	after := shellWord(p.path("after.json"))
 	for _, want := range []string{
-		"\nNext:\n  mcpstet diff " + p.path("after.json"), "      shows every change\n",
-		"  mcpstet approve " + p.path("after.json"), "reviews and accepts the changes\n",
+		"\nNext:\n  mcpstet diff " + after, "      shows every change\n",
+		"  mcpstet approve " + after, "reviews and accepts the changes\n",
 	} {
 		if !strings.Contains(got.stderr, want) {
 			t.Errorf("missing %q in\n%s", want, got.stderr)
@@ -406,7 +408,7 @@ func TestNextSteps(t *testing.T) {
 func TestMissingBaselineSaysHowToCreateIt(t *testing.T) {
 	p := newProject(t)
 	got := p.expect(3, p.run(reviewer{absent: true}, "", "verify", "before.json"))
-	want := "no baseline at .mcpstet/tickets.json yet; create it with mcpstet snapshot " + p.path("before.json") + " --name tickets --dir " + p.dir
+	want := "no baseline at .mcpstet/tickets.json yet; create it with mcpstet snapshot " + shellWord(p.path("before.json")) + " --name tickets --dir " + shellWord(p.dir)
 	if !strings.Contains(got.stderr, want) {
 		t.Errorf("got %s\nwant %s", got.stderr, want)
 	}
