@@ -6,8 +6,13 @@ import (
 )
 
 const (
-	// maxCells bounds the word comparison. Larger edits become one change.
+	// maxCells bounds the word comparison of one string. Larger edits become
+	// one change.
 	maxCells = 4_000_000
+	// maxReviewCells bounds it for a whole review, so an export full of long
+	// strings cannot stall the review. Once it is spent, every further changed
+	// string shows as one change.
+	maxReviewCells = 64_000_000
 	// joinGap is how many unchanged tokens may sit between two edits that are
 	// still easier to read as one: a space, a word and a space.
 	joinGap = 3
@@ -37,8 +42,10 @@ func tokens(s string) []string {
 	return out
 }
 
-// wordEdits finds the changed stretches between two token lists.
-func wordEdits(before, after []string) []edit {
+// wordEdits finds the changed stretches between two token lists. The
+// comparison takes its cells from *cells, and the whole changed stretch
+// becomes one edit when they would run out.
+func wordEdits(before, after []string, cells *int) []edit {
 	start := 0
 	for start < len(before) && start < len(after) && before[start] == after[start] {
 		start++
@@ -52,9 +59,12 @@ func wordEdits(before, after []string) []edit {
 		return nil
 	}
 	rows, cols := oldEnd-start, newEnd-start
-	if rows == 0 || cols == 0 || (rows+1)*(cols+1) > maxCells {
+	// In 64 bits, because the product overflows a 32-bit int.
+	need := int64(rows+1) * int64(cols+1)
+	if rows == 0 || cols == 0 || need > maxCells || need > int64(*cells) {
 		return []edit{{start, oldEnd, start, newEnd}}
 	}
+	*cells -= int(need)
 
 	// common[i][j] is the longest common subsequence of before[i:] and after[j:].
 	width := cols + 1

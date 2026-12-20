@@ -90,21 +90,23 @@ func (c Comparison) printSummary(w io.Writer) {
 }
 
 func (c Comparison) printReview(w io.Writer) {
+	cells := maxReviewCells
 	c.printSummary(w)
-	c.printInstructions(w)
+	c.printInstructions(w, &cells)
 	for tool := range c.byTool() {
 		fmt.Fprintf(w, "\n%s tool %s\n", tool[0].toolKind(), Quote(tool[0].Tool))
 		slices.SortStableFunc(tool, func(a, b change) int {
 			return boolRank(b.ModelText) - boolRank(a.ModelText)
 		})
 		for _, ch := range tool {
-			ch.print(w)
+			ch.print(w, &cells)
 		}
 	}
 }
 
 // printInstructions shows the instructions as a tool description is shown.
-func (c Comparison) printInstructions(w io.Writer) {
+// cells is what is left for word comparison in this review.
+func (c Comparison) printInstructions(w io.Writer, cells *int) {
 	change := c.Result.Instructions
 	if change == nil {
 		return
@@ -119,7 +121,7 @@ func (c Comparison) printInstructions(w io.Writer) {
 			fmt.Fprintln(w, "    the export has no initialize or server/discover result; check how it was made")
 		}
 	default:
-		printText(w, catalog.Text(change.Before), catalog.Text(change.After))
+		printText(w, catalog.Text(change.Before), catalog.Text(change.After), cells)
 	}
 }
 
@@ -206,7 +208,9 @@ func (c Comparison) byTool() func(yield func([]change) bool) {
 	}
 }
 
-func (c change) print(w io.Writer) {
+// print shows one change. cells is what is left for word comparison in this
+// review.
+func (c change) print(w io.Writer, cells *int) {
 	if c.Path == "" {
 		if c.Before != nil {
 			printLeaves(w, "-", "", c.Before)
@@ -222,7 +226,7 @@ func (c change) print(w io.Writer) {
 	case c.After == nil:
 		printLeaves(w, "  -", "", c.Before)
 	case c.Before.Kind() == '"' && c.After.Kind() == '"':
-		printText(w, catalog.Text(c.Before), catalog.Text(c.After))
+		printText(w, catalog.Text(c.Before), catalog.Text(c.After), cells)
 	case c.Before.Kind() == '[' && c.After.Kind() == '[':
 		printItems(w, catalog.Items(c.Before), catalog.Items(c.After))
 	default:
@@ -232,7 +236,8 @@ func (c change) print(w io.Writer) {
 }
 
 // printText shows the changed words of a string. Short strings are shown whole.
-func printText(w io.Writer, before, after string) {
+// The word comparison takes its cells from *cells.
+func printText(w io.Writer, before, after string, cells *int) {
 	oldRunes, newRunes := utf8.RuneCountInString(before), utf8.RuneCountInString(after)
 	fmt.Fprintf(w, "    was %s, now %d\n", plural(oldRunes, "character"), newRunes)
 	if isShort(before) && isShort(after) {
@@ -241,7 +246,7 @@ func printText(w io.Writer, before, after string) {
 		return
 	}
 	old, new := tokens(before), tokens(after)
-	groups := hunks(wordEdits(old, new), new)
+	groups := hunks(wordEdits(old, new, cells), new)
 	for i, group := range groups {
 		first, last := group[0], group[len(group)-1]
 		fmt.Fprintf(w, "    change %d of %d, at character %d\n", i+1, len(groups), runes(new[:first.newStart])+1)

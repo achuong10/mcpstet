@@ -2,7 +2,8 @@ package display
 
 import (
 	"encoding/json/jsontext"
-	jsonv2 "encoding/json/v2"
+	"errors"
+	"fmt"
 
 	"github.com/achuong10/mcpstet/internal/diff"
 )
@@ -86,9 +87,9 @@ func (c Comparison) JSON(withValues bool) ([]byte, error) {
 		}
 		r.Changes = append(r.Changes, out)
 	}
-	data, err := jsonv2.Marshal(r, jsontext.WithIndent("  "))
-	if err != nil {
-		return nil, err
+	data, err := marshalIndent(r, maxReviewBytes, true)
+	if errors.Is(err, ErrTooLarge) {
+		return nil, fmt.Errorf("the report would be larger than %d MiB", maxReviewBytes>>20)
 	}
-	return append(EscapeJSON(data), '\n'), nil
+	return data, err
 }

@@ -192,9 +192,9 @@ These rules apply to the review screen. They are the main reason to use this too
 - Collapse runs of more than 20 blank characters to a count outside the quotes, so padding cannot push text off screen.
 - End with a summary next to the prompt: tool counts, text changes and hidden characters with their locations.
 
-**Size.** Stop with exit 2 if a review would pass 64 MiB. Every value is listed with its full path, so one megabyte-long key with many children can turn a 5 MB export into terabytes of output.
+**Size.** Stop with exit 2 if a review or a JSON report would pass 64 MiB. Every value is listed with its full path, so one megabyte-long key with many children can turn a 5 MB export into terabytes of output. Indenting grows a deeply nested list many times over too, so check the size of the report and the baseline file while writing them, not after. The word comparison of one review has a fixed budget. Once it is spent, each further changed string shows as one change, so an export full of long strings cannot stall the review.
 
-**Logs.** Tool names are untrusted. Print them quoted and after a prefix, never at the start of a line. GitHub Actions reads lines starting with `::` as commands.
+**Logs.** Tool names are untrusted. Print them quoted and after a prefix, never at the start of a line. GitHub Actions reads lines starting with `::` as commands, and `##[` followed by a command anywhere in a line. Human output writes the `[` of every `##[` as `\u{5b}`, and JSON reports as `\u005b`.
 
 ## Baseline file
 

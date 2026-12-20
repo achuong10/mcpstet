@@ -75,15 +75,11 @@ func Encode(server string, c *catalog.Catalog) ([]byte, error) {
 	for _, tool := range c.Tools {
 		doc.Tools = append(doc.Tools, record{tool.Name, tool.Fingerprint, tool.Definition})
 	}
-	data, err := jsonv2.Marshal(doc, jsontext.WithIndent("  "))
-	if err != nil {
-		return nil, err
-	}
-	data = append(display.EscapeJSON(data), '\n')
-	if len(data) > MaxBytes {
+	data, err := display.MarshalIndent(doc, MaxBytes)
+	if errors.Is(err, display.ErrTooLarge) {
 		return nil, fmt.Errorf("baseline would be larger than %d MiB", MaxBytes>>20)
 	}
-	return data, nil
+	return data, err
 }
 
 // Decode checks file contents and rebuilds the catalog from the definitions.

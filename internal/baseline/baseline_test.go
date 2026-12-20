@@ -88,6 +88,17 @@ func TestEncodeLayout(t *testing.T) {
 	}
 }
 
+// A deeply nested list grows many times its size once indented. A file that
+// would pass the limit is refused while it is written, not after.
+func TestEncodeRefusesOversizedFiles(t *testing.T) {
+	n := 600_000
+	deep := strings.Repeat("[", 60) + strings.Repeat("0,", n-1) + "0" + strings.Repeat("]", 60)
+	c := parse(t, `{"tools":[{"name":"a","inputSchema":{},"x":`+deep+`}]}`)
+	if _, err := Encode("tickets", c); err == nil || !strings.Contains(err.Error(), "larger than 64 MiB") {
+		t.Errorf("got %v", err)
+	}
+}
+
 func TestRoundTrip(t *testing.T) {
 	deep := strings.Repeat("[", catalog.MaxDepth-3) + strings.Repeat("]", catalog.MaxDepth-3)
 	upgrade, err := os.ReadFile("../../testdata/chrome-devtools-mcp/1.14.0.json")

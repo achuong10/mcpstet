@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -48,18 +49,22 @@ func TestQuote(t *testing.T) {
 		"\U000e0041":       `"\u{e0041}"`,
 		"say \"hi\"\n\t\r": `"say \"hi\"\n\t\r"`,
 		"漢 🙂":              `"漢 🙂"`,
+		// GitHub Actions runs ##[command] anywhere in a line of a log.
+		"x##[set-output name=a]b": `"x##\u{5b}set-output name=a]b"`,
+		"###[[":                   `"###\u{5b}["`,
+		"#[ # [":                  `"#[ # ["`,
 	} {
 		if got := Quote(in); got != want {
 			t.Errorf("Quote(%+q) = %s, want %s", in, got, want)
 		}
 	}
-	if got := Line("a\nb\x1b[2J"); got != `a\nb\u{1b}[2J` {
+	if got := Line("a\nb\x1b[2J ##[error]x"); got != `a\nb\u{1b}[2J ##\u{5b}error]x` {
 		t.Errorf("Line: got %s", got)
 	}
 }
 
 func TestEscapeJSONKeepsTheValue(t *testing.T) {
-	text := string(hiddenSamples) + " <plain> 漢🙂"
+	text := string(hiddenSamples) + " <plain> 漢🙂 ##[error]x"
 	raw, err := jsontext.AppendQuote(nil, text)
 	if err != nil {
 		t.Fatal(err)
@@ -69,15 +74,20 @@ func TestEscapeJSONKeepsTheValue(t *testing.T) {
 	if err := value.Indent(); err != nil {
 		t.Fatal(err)
 	}
-	escaped := EscapeJSON(value)
-	for _, r := range string(escaped) {
-		if Hidden(r) && !isBlank(r) {
-			t.Errorf("U+%04X is still raw", r)
+	for _, forLogs := range []bool{false, true} {
+		escaped := escapeJSON(value, forLogs)
+		for _, r := range string(escaped) {
+			if Hidden(r) && !isBlank(r) {
+				t.Errorf("U+%04X is still raw", r)
+			}
 		}
-	}
-	after, err := catalog.Encode(escaped)
-	if err != nil || !bytes.Equal(before, after) {
-		t.Errorf("value changed: %v\n%+q\n%+q", err, before, after)
+		if bytes.Contains(escaped, []byte("##[")) == forLogs {
+			t.Errorf("forLogs %v: ##[ %s", forLogs, escaped)
+		}
+		after, err := catalog.Encode(escaped)
+		if err != nil || !bytes.Equal(before, after) {
+			t.Errorf("value changed: %v\n%+q\n%+q", err, before, after)
+		}
 	}
 }
 
@@ -92,6 +102,8 @@ func TestQuoteLines(t *testing.T) {
 		{"a" + strings.Repeat(" ", 20) + "b", []string{`"a` + strings.Repeat(" ", 20) + `b"`}},
 		{"a" + strings.Repeat(" ", 5000) + "b", []string{`"a"`, "[5000 spaces]", `"b"`}},
 		{"a" + strings.Repeat("\n", 300), []string{`"a"`, "[300 line breaks]"}},
+		{"a" + strings.Repeat("\r\n", 30), []string{`"a"`, "[30 line breaks]"}},
+		{"a" + strings.Repeat("\r", 25), []string{`"a"`, "[25 line breaks]"}},
 		{strings.Repeat(" \n", 50) + "é", []string{"[100 blank characters]", `"é"`}},
 		// Text that looks like a label stays inside quotes.
 		{"[5000 spaces]", []string{`"[5000 spaces]"`}},
@@ -105,7 +117,8 @@ func TestQuoteLines(t *testing.T) {
 func applyEdits(before, after []string) string {
 	var out strings.Builder
 	at := 0
-	for _, e := range wordEdits(before, after) {
+	cells := maxReviewCells
+	for _, e := range wordEdits(before, after, &cells) {
 		out.WriteString(strings.Join(before[at:e.oldStart], ""))
 		out.WriteString(strings.Join(after[e.newStart:e.newEnd], ""))
 		at = e.oldEnd
@@ -129,7 +142,8 @@ func FuzzWordEdits(f *testing.F) {
 		if got := applyEdits(old, new); got != after {
 			t.Fatalf("edits give %q, want %q", got, after)
 		}
-		edits := wordEdits(old, new)
+		cells := maxReviewCells
+		edits := wordEdits(old, new, &cells)
 		if (len(edits) == 0) != (before == after) {
 			t.Fatal("edits and equality disagree")
 		}
@@ -140,20 +154,167 @@ func FuzzWordEdits(f *testing.F) {
 		if !slices.Equal(grouped, edits) {
 			t.Fatal("hunks lost or reordered edits")
 		}
-		printText(io.Discard, before, after)
+		cells = maxReviewCells
+		printText(io.Discard, before, after, &cells)
 	})
 }
 
 func TestWordEditsFallBackOnHugeText(t *testing.T) {
-	words := func(prefix string) []string {
-		return tokens("start " + strings.Repeat(prefix+" ", 3000) + "end")
+	// With 32,770 words, 65,540 x 65,540 cells wrap to a small number in a
+	// 32-bit int.
+	for _, count := range []int{3000, 32_770} {
+		words := func(prefix string) []string {
+			return tokens("start " + strings.Repeat(prefix+" ", count) + "end")
+		}
+		old, new := words("a"), words("b")
+		cells := maxReviewCells
+		if n := len(wordEdits(old, new, &cells)); n != 1 {
+			t.Errorf("%d words: got %d edits, want 1", count, n)
+		}
+		if applyEdits(old, new) != strings.Join(new, "") {
+			t.Errorf("%d words: the single edit does not give the new text", count)
+		}
 	}
-	old, new := words("a"), words("b")
-	if n := len(wordEdits(old, new)); n != 1 {
-		t.Errorf("got %d edits, want 1", n)
+}
+
+func TestWordEditsShareABudget(t *testing.T) {
+	old, new := tokens("a b c d e f g"), tokens("a x c d e f y")
+	cells := 0
+	if n := len(wordEdits(old, new, &cells)); n != 1 {
+		t.Errorf("with no cells left: got %d edits, want 1", n)
 	}
-	if applyEdits(old, new) != strings.Join(new, "") {
-		t.Error("the single edit does not give the new text")
+	// After the shared "a ", 11 tokens on each side need 12 x 12 cells.
+	cells = 1000
+	if n := len(wordEdits(old, new, &cells)); n != 2 || cells != 1000-144 {
+		t.Errorf("got %d edits and %d cells left, want 2 and %d", n, cells, 1000-144)
+	}
+}
+
+// An export full of long strings must not stall the review: past the budget,
+// each changed string shows as one change.
+func TestReviewSharesTheWordBudget(t *testing.T) {
+	// 1,999 tokens on each side take exactly maxCells.
+	body := strings.Repeat("x ", 997) + "x"
+	export := func(edge string) string {
+		var b strings.Builder
+		b.WriteString(`{"tools":[{"name":"t","inputSchema":{"properties":{`)
+		for i := range 20 {
+			if i > 0 {
+				b.WriteString(",")
+			}
+			fmt.Fprintf(&b, `"p%02d":{"description":"%s %s %s"}`, i, edge, body, edge)
+		}
+		b.WriteString(`}}}]}`)
+		return b.String()
+	}
+	out := review(t, comparison(t, export("A"), export("B")))
+	compared := maxReviewCells / maxCells
+	if got := strings.Count(out, "change 1 of 2,"); got != compared {
+		t.Errorf("%d strings compared word by word, want %d", got, compared)
+	}
+	if got := strings.Count(out, "change 1 of 1,"); got != 20-compared {
+		t.Errorf("%d strings shown whole, want %d", got, 20-compared)
+	}
+}
+
+// Writing raw values token by token must give the bytes the encoder gives
+// when it writes each value in one piece.
+func TestMarshalIndentMatchesOnePiece(t *testing.T) {
+	var values []jsontext.Value
+	for _, name := range []string{"chrome-devtools-mcp/1.13.0.json", "chrome-devtools-mcp/1.14.0.json"} {
+		c, err := catalog.Parse([]byte(read(t, name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tool := range c.Tools {
+			values = append(values, tool.Definition)
+		}
+	}
+	tricky, err := catalog.Encode(jsontext.Value(`{"a":[],"b":{},"c":[1.0,1e2,-0,12345678901234567890],"d":"<\u202e>\u0000\/","e":[{"f":null}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := struct {
+		Values []jsontext.Value `json:"values"`
+		Empty  jsontext.Value   `json:"empty,omitzero"`
+	}{Values: append(values, tricky)}
+	want, err := jsonv2.Marshal(v, jsontext.WithIndent("  "))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = append(escapeJSON(want, false), '\n')
+	got, err := MarshalIndent(v, len(want))
+	if err != nil || !bytes.Equal(got, want) {
+		t.Errorf("token by token differs from one piece: %v", err)
+	}
+	if _, err := MarshalIndent(v, len(want)-1); err != ErrTooLarge {
+		t.Errorf("one byte over the limit: got %v", err)
+	}
+}
+
+// deepList is a list of n zeros 60 levels deep. Indented, each zero takes a
+// line of more than 120 bytes.
+func deepList(n int) string {
+	return strings.Repeat("[", 60) + strings.Repeat("0,", n-1) + "0" + strings.Repeat("]", 60)
+}
+
+// The limit must stop the text before it fills memory, not after.
+func TestMarshalIndentStopsEarly(t *testing.T) {
+	v := struct {
+		V jsontext.Value `json:"v"`
+	}{jsontext.Value(deepList(500_000))}
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	_, err := MarshalIndent(v, 1<<20)
+	runtime.ReadMemStats(&after)
+	if err != ErrTooLarge {
+		t.Errorf("got %v, want %v", err, ErrTooLarge)
+	}
+	// Indented in one piece, the value alone would be over 60 MB.
+	if n := after.TotalAlloc - before.TotalAlloc; n > 16<<20 {
+		t.Errorf("allocated %d MiB before stopping", n>>20)
+	}
+}
+
+func TestOversizedReportIsRefused(t *testing.T) {
+	c := comparison(t, `{"tools":[]}`, `{"tools":[{"name":"t","inputSchema":{},"x":`+deepList(600_000)+`}]}`)
+	if _, err := c.JSON(true); err == nil || !strings.Contains(err.Error(), "report would be larger than 64 MiB") {
+		t.Errorf("got %v", err)
+	}
+	if _, err := c.JSON(false); err != nil {
+		t.Errorf("verify --json has no values to grow: %v", err)
+	}
+}
+
+// Tool text must not reach a CI log as a workflow command.
+func TestOutputHasNoWorkflowCommands(t *testing.T) {
+	name := "x##[set-output name=a]b"
+	c := comparison(t, `{"tools":[]}`,
+		`{"tools":[{"name":"`+name+`","description":"##[error]boom","inputSchema":{"##[group]":{}}}]}`)
+	for what, out := range map[string]func() ([]byte, error){
+		"summary":       c.Summary,
+		"review":        c.Approval,
+		"verify --json": func() ([]byte, error) { return c.JSON(false) },
+		"diff --json":   func() ([]byte, error) { return c.JSON(true) },
+	} {
+		got, err := out()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(got, []byte("##[")) {
+			t.Errorf("%s holds ##[:\n%s", what, got)
+		}
+	}
+	// The report still parses to the same text.
+	full, _ := c.JSON(true)
+	var report struct {
+		Changes []struct {
+			Tool string `json:"tool"`
+		} `json:"changes"`
+	}
+	if err := jsonv2.Unmarshal(full, &report); err != nil || len(report.Changes) != 1 || report.Changes[0].Tool != name {
+		t.Errorf("report: %+v, %v", report, err)
 	}
 }
 

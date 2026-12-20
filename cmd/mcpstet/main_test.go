@@ -216,7 +216,7 @@ func TestSnapshotNeverReplaces(t *testing.T) {
 
 func TestFailuresKeepStdoutEmpty(t *testing.T) {
 	p := newProject(t)
-	p.write("bad.json", `{"tools":[{"name":"a\u202e\n::error::x","inputSchema":1}]}`)
+	p.write("bad.json", `{"tools":[{"name":"a\u202e\n::error::x ##[error]y","inputSchema":1}]}`)
 	p.write("big.json", strings.Repeat(" ", catalog.MaxExportBytes+1))
 	p.expect(0, p.run(yes, "", "snapshot", "before.json"))
 	check := func(want int, got outcome) {
@@ -225,7 +225,7 @@ func TestFailuresKeepStdoutEmpty(t *testing.T) {
 		if got.stdout != "" {
 			t.Errorf("stdout: %q", got.stdout)
 		}
-		if strings.Count(got.stderr, "\n") != 1 || strings.Contains(got.stderr, "\u202e") {
+		if strings.Count(got.stderr, "\n") != 1 || strings.Contains(got.stderr, "\u202e") || strings.Contains(got.stderr, "##[") {
 			t.Errorf("stderr must be one safe line: %q", got.stderr)
 		}
 	}
