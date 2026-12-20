@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to MCPstet are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/). Until 1.0, a minor version may change the
+command line or the report format; the baseline format changes only with a new
+`formatVersion`.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-20
+
+First release.
+
+### Added
+
+- `snapshot`, `verify`, `diff` and `approve` commands, with exit codes for CI.
+- Recursive comparison of every tool field, with the changed words of long text and
+  JSON Pointer paths deep inside schemas.
+- `modelText` flag for descriptions and titles anywhere in a tool, listed first.
+- Server instructions, read from the `initialize` or `server/discover` response.
+- Hidden characters escaped in the terminal, JSON reports and the baseline file, and
+  named in the summary before approval.
+- Reviews shown a screen at a time, with colors in a terminal unless `NO_COLOR` is set.
+- JSON report (`--json`) for `verify` and `diff`.
+- Exports read as JSON or as a captured server-sent event stream.
+- Baseline files with stable bytes, written through `os.Root` and replaced only after
+  the reviewer types the server name.
+- `scripts/export.sh` and `scripts/export.ps1` to save a server's responses.
+- GitHub Action that runs `verify` in a workflow.
+- Release archives for Linux, macOS and Windows on amd64 and arm64, with checksums and
+  build provenance.
+
+[Unreleased]: https://github.com/achuong10/mcpstet/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/achuong10/mcpstet/releases/tag/v0.1.0

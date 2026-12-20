@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest a change to what MCPstet checks or shows.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        MCPstet's rules live in [docs/DESIGN.md](https://github.com/achuong10/mcpstet/blob/main/docs/DESIGN.md). It never starts or contacts a server, and it has no flag that skips the confirmation. Requests that need either are out of scope.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What did you need to see or block, and why could you not do it?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should MCPstet do? Example output helps.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: What you do today instead.
