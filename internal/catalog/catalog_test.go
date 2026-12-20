@@ -47,6 +47,17 @@ func TestGoldenVectors(t *testing.T) {
 	if got := mustParse(t, list()).Digest(); got != "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945" {
 		t.Errorf("empty list: got %s", got)
 	}
+
+	// The same tool with instructions, which baseline format 2 records.
+	data, err := os.ReadFile("../../testdata/instructions.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := mustParse(t, string(data))
+	if c.Tools[0].Fingerprint != "sha256:eb760f5ad338a87a55ed38d3ad9d9dd00ac3a30b992f999d6f04c3d0f72baa36" ||
+		c.Digest() != "sha256:89c2d83f02c71b68ca4c2cd7f0c5a891d8d305ebfd20b3e1b053867355f0d9a4" {
+		t.Errorf("instructions.json: got %s and %s", c.Tools[0].Fingerprint, c.Digest())
+	}
 }
 
 func TestEncode(t *testing.T) {
@@ -65,6 +76,7 @@ func TestEncode(t *testing.T) {
 
 func TestParseAccepts(t *testing.T) {
 	a, b := tool("a", ""), tool("b", "")
+	rpc := `{"jsonrpc":"2.0","id":2,"result":` + list(a, b) + `}`
 	for name, in := range map[string]string{
 		"bare":                 list(a, b),
 		"reordered tools":      list(b, a),
@@ -77,6 +89,19 @@ func TestParseAccepts(t *testing.T) {
 		"trailing spacing":     list(a, b) + "\r\n",
 		// A decoy must not replace the list that a strict client sees.
 		"decoy Tools key": `{"tools":[` + a + "," + b + `],"Tools":[]}`,
+		// HTTP servers often answer with an event stream.
+		"event stream":      "event: message\ndata: " + rpc + "\n\n",
+		"stream with CRLF":  "event: message\r\ndata: " + rpc + "\r\n\r\n",
+		"stream with CR":    "data:" + rpc + "\r\r",
+		"stream, split":     "data: {\"jsonrpc\":\"2.0\",\"id\":2,\ndata: \"result\":" + list(a, b) + "}\n\n",
+		"stream after mark": "\xef\xbb\xbf\n\ndata: " + rpc + "\n\n",
+		// Comments, other fields, other event types, notifications and server
+		// requests are not part of the list.
+		"stream with extras": ": comment\nretry: 1000\nid: 7\nevent: message\n" +
+			"data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/message\",\"params\":{}}\n\n" +
+			"event: ping\ndata: not JSON\n\n" +
+			"data: {\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ping\"}\n\n" +
+			"id: 8\ndata: " + rpc + "\n\n",
 	} {
 		c, err := Parse([]byte(in))
 		if err != nil {
@@ -100,44 +125,152 @@ func TestParseAccepts(t *testing.T) {
 
 func TestParseRejects(t *testing.T) {
 	a := tool("a", "")
+	rpc := `{"jsonrpc":"2.0","id":2,"result":` + list(a) + `}`
 	for name, tc := range map[string]struct{ in, want string }{
-		"empty file":          {"", "empty"},
-		"only spacing":        {" \n", "empty"},
-		"not an object":       {"[]", "not a JSON object"},
-		"null":                {"null", "not a JSON object"},
-		"no tools":            {"{}", "no tools array"},
-		"null tools":          {`{"tools":null}`, "no tools array"},
-		"only a decoy":        {`{"Tools":[]}`, "no tools array"},
-		"tools not an array":  {`{"tools":{}}`, "not an array"},
-		"tools and result":    {`{"tools":[],"result":{"tools":[]}}`, "ambiguous"},
-		"null result":         {`{"result":null}`, "not a JSON object"},
-		"error response":      {`{"jsonrpc":"2.0","id":1,"error":{"code":1}}`, "JSON-RPC error"},
-		"error and result":    {`{"error":{},"result":{"tools":[]}}`, "JSON-RPC error"},
-		"wrong jsonrpc":       {`{"jsonrpc":"1.0","result":{"tools":[]}}`, "jsonrpc"},
-		"paged":               {`{"tools":[],"nextCursor":"x"}`, "nextCursor"},
-		"empty cursor":        {`{"result":{"tools":[],"nextCursor":""}}`, "nextCursor"},
-		"input required":      {`{"resultType":"input_required","tools":[]}`, "resultType"},
-		"trailing value":      {list(a) + "{}", "after the first value"},
-		"trailing junk":       {list(a) + "x", "after the first value"},
-		"cut off":             {`{"tools":[` + a, "unexpected EOF"},
-		"duplicate key":       {list(`{"name":"a","name":"a","inputSchema":{}}`), "duplicate"},
-		"deep duplicate":      {list(tool("a", `,"x":[{"k":1,"\u006b":2}]`)), "duplicate"},
-		"duplicate tools key": {`{"tools":[],"tools":[]}`, "duplicate"},
-		"invalid UTF-8":       {list(tool("a", ",\"x\":\"\xff\"")), "UTF-8"},
-		"lone surrogate":      {list(tool("a", `,"x":"\ud800"`)), "surrogate"},
-		"tool not an object":  {`{"tools":[1]}`, "not an object"},
-		"no name":             {`{"tools":[{"inputSchema":{}}]}`, "name is missing"},
-		"decoy Name key":      {`{"tools":[{"Name":"a","inputSchema":{}}]}`, "name is missing"},
-		"name not a string":   {`{"tools":[{"name":1,"inputSchema":{}}]}`, "name is missing"},
-		"empty name":          {list(tool("", "")), "name is empty"},
-		"same name twice":     {list(a, a), "duplicate tool name"},
-		"no input schema":     {`{"tools":[{"name":"a"}]}`, "inputSchema"},
-		"null input schema":   {`{"tools":[{"name":"a","inputSchema":null}]}`, "inputSchema"},
-		"array input schema":  {`{"tools":[{"name":"a","inputSchema":[]}]}`, "inputSchema"},
-		"array output schema": {list(tool("a", `,"outputSchema":[]`)), "outputSchema"},
-		"UTF-16 with mark":    {"\xff\xfe{\x00}\x00", "UTF-16"},
-		"UTF-16 without mark": {"{\x00}\x00", "UTF-16"},
-		"event stream":        {"event: message\ndata: " + list(a), "event stream"},
+		"empty file":           {"", "empty"},
+		"only spacing":         {" \n", "empty"},
+		"not an object":        {"[]", "not a JSON object"},
+		"null":                 {"null", "not a JSON object"},
+		"no tools":             {"{}", "no tools array"},
+		"null tools":           {`{"tools":null}`, "no tools array"},
+		"only a decoy":         {`{"Tools":[]}`, "no tools array"},
+		"tools not an array":   {`{"tools":{}}`, "not an array"},
+		"tools and result":     {`{"tools":[],"result":{"tools":[]}}`, "ambiguous"},
+		"null result":          {`{"result":null}`, "not a JSON object"},
+		"error response":       {`{"jsonrpc":"2.0","id":1,"error":{"code":1}}`, "error response, not a tool list"},
+		"error and result":     {`{"error":{},"result":{"tools":[]}}`, "error response, not a tool list"},
+		"error message":        {`{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found"}}`, `list: "Method not found" (code -32601)`},
+		"error string":         {`{"error":"invalid_token","error_description":"Authentication required"}`, `list: "invalid_token"`},
+		"long error":           {`{"error":"` + strings.Repeat("x", 300) + `"}`, `"` + strings.Repeat("x", 200) + `" (shortened)`},
+		"wrong jsonrpc":        {`{"jsonrpc":"1.0","result":{"tools":[]}}`, "jsonrpc"},
+		"paged":                {`{"tools":[],"nextCursor":"x"}`, "nextCursor"},
+		"empty cursor":         {`{"result":{"tools":[],"nextCursor":""}}`, "nextCursor"},
+		"input required":       {`{"resultType":"input_required","tools":[]}`, "resultType"},
+		"trailing value":       {list(a) + "{}", "response 2 is neither a tools/list result"},
+		"trailing junk":        {list(a) + "x", "invalid character 'x'"},
+		"cut off":              {`{"tools":[` + a, "unexpected EOF"},
+		"duplicate key":        {list(`{"name":"a","name":"a","inputSchema":{}}`), "duplicate"},
+		"deep duplicate":       {list(tool("a", `,"x":[{"k":1,"\u006b":2}]`)), "duplicate"},
+		"duplicate tools key":  {`{"tools":[],"tools":[]}`, "duplicate"},
+		"invalid UTF-8":        {list(tool("a", ",\"x\":\"\xff\"")), "UTF-8"},
+		"lone surrogate":       {list(tool("a", `,"x":"\ud800"`)), "surrogate"},
+		"tool not an object":   {`{"tools":[1]}`, "not an object"},
+		"no name":              {`{"tools":[{"inputSchema":{}}]}`, "name is missing"},
+		"decoy Name key":       {`{"tools":[{"Name":"a","inputSchema":{}}]}`, "name is missing"},
+		"name not a string":    {`{"tools":[{"name":1,"inputSchema":{}}]}`, "name is missing"},
+		"empty name":           {list(tool("", "")), "name is empty"},
+		"same name twice":      {list(a, a), "duplicate tool name"},
+		"no input schema":      {`{"tools":[{"name":"a"}]}`, "inputSchema"},
+		"null input schema":    {`{"tools":[{"name":"a","inputSchema":null}]}`, "inputSchema"},
+		"array input schema":   {`{"tools":[{"name":"a","inputSchema":[]}]}`, "inputSchema"},
+		"array output schema":  {list(tool("a", `,"outputSchema":[]`)), "outputSchema"},
+		"UTF-16 with mark":     {"\xff\xfe{\x00}\x00", "UTF-16"},
+		"UTF-16 without mark":  {"{\x00}\x00", "UTF-16"},
+		"stream, bare list":    {"event: message\ndata: " + list(a) + "\n\n", "message 1: has no method, result or error"},
+		"stream, no response":  {"data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/message\"}\n\n", "no JSON-RPC response"},
+		"stream, other events": {"event: ping\ndata: " + rpc + "\n\n", "no JSON-RPC response"},
+		"stream, two answers":  {"data: " + rpc + "\n\ndata: " + rpc + "\n\n", "two tools/list results"},
+		"stream, not JSON":     {"data: x\n\n", "message 1: invalid JSON"},
+		"stream, empty data":   {"data:\n\n", "message 1: invalid JSON"},
+		"stream, array":        {"data: [" + rpc + "]\n\n", "not a JSON object"},
+		"stream, both kinds":   {"data: {\"method\":\"a\",\"result\":{}}\n\n", "both a method"},
+		"stream, cut off":      {"data: " + rpc, "middle of a line"},
+		"stream, unfinished":   {"data: " + rpc + "\n", "before the blank line"},
+		"stream, error":        {"data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n\n", `"Method not found"`},
+		"stream, paged":        {"data: {\"result\":{\"tools\":[],\"nextCursor\":\"x\"}}\n\n", "nextCursor"},
+		"stream, duplicate":    {"data: {\"result\":{},\"result\":{}}\n\n", "duplicate"},
+		"stream, deep":         {"data: {\"result\":" + strings.Repeat("[", MaxDepth) + strings.Repeat("]", MaxDepth) + "}\n\n", "deeper"},
+	} {
+		_, err := Parse([]byte(tc.in))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: got %v; want an error about %q", name, err, tc.want)
+		}
+	}
+}
+
+// initialize and discover return the result that holds instructions, as an
+// MCP 2025-11-25 and a 2026-07-28 server send it.
+func initialize(instructions string) string {
+	return `{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{},` +
+		`"serverInfo":{"name":"s","version":"1"}` + instructions + `}}`
+}
+
+func discover(instructions string) string {
+	return `{"jsonrpc":"2.0","id":1,"result":{"supportedVersions":["2026-07-28"],"capabilities":{},` +
+		`"resultType":"complete","ttlMs":0` + instructions + `}}`
+}
+
+func TestParseInstructions(t *testing.T) {
+	a := tool("a", "")
+	text := `,"instructions":"Use a.\nNever b."`
+	rpc := `{"jsonrpc":"2.0","id":2,"result":` + list(a) + `}`
+	for name, tc := range map[string]struct {
+		in   string
+		want string // the instructions in encoding v1, or "" for none
+	}{
+		"initialize":           {initialize(text) + "\n" + rpc + "\n", `"Use a.\nNever b."`},
+		"discover":             {discover(text) + "\n" + rpc, `"Use a.\nNever b."`},
+		"list first":           {rpc + "\r\n" + initialize(text), `"Use a.\nNever b."`},
+		"no line break":        {initialize(text) + rpc, `"Use a.\nNever b."`},
+		"bare results":         {`{"protocolVersion":"1","instructions":"x"}` + list(a), `"x"`},
+		"after a mark":         {"\xef\xbb\xbf" + initialize(text) + "\n" + rpc, `"Use a.\nNever b."`},
+		"canonical escapes":    {initialize(`,"instructions":"\u0041\u003c\/"`) + rpc, `"A</"`},
+		"empty text":           {initialize(`,"instructions":""`) + rpc, `""`},
+		"no instructions":      {initialize("") + rpc, ""},
+		"null instructions":    {initialize(`,"instructions":null`) + rpc, ""},
+		"notification skipped": {`{"jsonrpc":"2.0","method":"notifications/message","params":{"id":1}}` + "\n" + initialize(text) + rpc, `"Use a.\nNever b."`},
+		"event streams":        {"event: message\ndata: " + initialize(text) + "\n\nevent: message\ndata: " + rpc + "\n\n", `"Use a.\nNever b."`},
+		"streams with CRLF":    {"data: " + discover(text) + "\r\n\r\n\r\ndata: " + rpc + "\r\n\r\n", `"Use a.\nNever b."`},
+	} {
+		c, err := Parse([]byte(tc.in))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if string(c.Instructions) != tc.want || !c.HasServerResult || len(c.Tools) != 1 {
+			t.Errorf("%s: got %s, %v, %d tools; want %s", name, c.Instructions, c.HasServerResult, len(c.Tools), tc.want)
+		}
+	}
+	if c := mustParse(t, rpc); c.Instructions != nil || c.HasServerResult {
+		t.Error("a tool list alone has no instructions")
+	}
+
+	// The digest covers the instructions, and stays the same without them.
+	plain := mustParse(t, list(a)).Digest()
+	if mustParse(t, initialize("")+rpc).Digest() != plain {
+		t.Error("a result without instructions must not change the digest")
+	}
+	one, two := mustParse(t, initialize(`,"instructions":"x"`)+rpc), mustParse(t, initialize(`,"instructions":"y"`)+rpc)
+	if one.Digest() == plain || one.Digest() == two.Digest() {
+		t.Error("the digest must change with the instructions")
+	}
+}
+
+func TestParseRejectsTwoResponses(t *testing.T) {
+	a := tool("a", "")
+	rpc := `{"jsonrpc":"2.0","id":2,"result":` + list(a) + `}`
+	init := initialize(`,"instructions":"x"`)
+	for name, tc := range map[string]struct{ in, want string }{
+		"three responses":        {init + rpc + discover(""), "more than two responses"},
+		"three in a stream":      {"data: " + init + "\n\ndata: " + rpc + "\n\ndata: " + discover("") + "\n\n", "more than two responses"},
+		"two tool lists":         {rpc + "\n" + rpc, "two tools/list results"},
+		"two server results":     {init + "\n" + discover(""), "two initialize or server/discover results"},
+		"only initialize":        {init, "no tools/list result"},
+		"neither kind":           {init + "{}", "response 2 is neither"},
+		"both kinds":             {`{"protocolVersion":"1","tools":[]}`, "both tools and a protocol version"},
+		"instructions number":    {initialize(`,"instructions":1`) + rpc, "instructions is not a string"},
+		"instructions object":    {initialize(`,"instructions":{"text":"x"}`) + rpc, "instructions is not a string"},
+		"initialize error":       {`{"jsonrpc":"2.0","id":1,"error":{"code":-32001,"message":"Unauthorized"}}` + rpc, `response 1 is an error response: "Unauthorized" (code -32001)`},
+		"wrong jsonrpc":          {init + `{"jsonrpc":"1.0","result":` + list(a) + `}`, `response 2: jsonrpc`},
+		"incomplete result":      {`{"result":{"supportedVersions":[],"resultType":"input_required"}}` + rpc, "response 1: resultType"},
+		"version beside":         {`{"result":` + list(a) + `,"protocolVersion":"1"}`, "both protocolVersion and result"},
+		"instructions beside":    {`{"result":` + list(a) + `,"instructions":"x"}`, "both instructions and result"},
+		"second not an object":   {init + "\n[]", "response 2 is not a JSON object"},
+		"second cut off":         {init + "\n" + rpc[:20], "unexpected EOF"},
+		"second too deep":        {init + strings.Repeat("[", MaxDepth+1), "deeper"},
+		"both method and result": {`{"method":"x","result":{}}` + rpc, "JSON value 1: has both a method"},
+		"JSON then stream":       {init + "\nevent: message\ndata: " + rpc + "\n\n", "JSON followed by an event stream"},
+		"stream then JSON":       {"event: message\ndata: " + rpc + "\n\n" + init + "\n", "starts with {"},
 	} {
 		_, err := Parse([]byte(tc.in))
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -183,6 +316,10 @@ func FuzzParse(f *testing.F) {
 		f.Add(data)
 	}
 	f.Add([]byte(`{"result":{"tools":[{"name":"\u202e","inputSchema":{"a":1.0,"b":[null,true]}}]}}`))
+	f.Add([]byte("event: message\r\ndata: {\"method\":\"x\"}\r\n\r\ndata: {\"id\":2,\n" +
+		"data: \"result\":{\"tools\":[{\"name\":\"a\",\"inputSchema\":{}}]}}\n\n"))
+	f.Add([]byte(`{"result":{"protocolVersion":"1","instructions":"a\u202eb"}}{"tools":[]}`))
+	f.Add([]byte("data: {\"result\":{\"supportedVersions\":[],\"instructions\":\"\\u0041\"}}\n\ndata: {\"result\":{\"tools\":[]}}\n\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		c, err := Parse(data)
 		if err != nil {
@@ -198,6 +335,17 @@ func FuzzParse(f *testing.F) {
 			tools = append(tools, string(tool.Definition))
 		}
 		out := list(tools...)
+		if c.HasServerResult {
+			field := ""
+			if c.Instructions != nil {
+				again, err := Encode(c.Instructions)
+				if err != nil || string(again) != string(c.Instructions) {
+					t.Fatalf("encoding is not stable: %s, %v", c.Instructions, err)
+				}
+				field = `,"instructions":` + string(c.Instructions)
+			}
+			out = `{"protocolVersion":"1"` + field + "}\n" + out
+		}
 		if len(out) <= MaxExportBytes && mustParse(t, out).Digest() != c.Digest() {
 			t.Fatal("digest changed after a round trip")
 		}

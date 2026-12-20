@@ -33,26 +33,38 @@ func CountHidden(s string) int {
 	return n
 }
 
-// EscapeJSON makes hidden characters visible in valid JSON text as \uXXXX. The
+// escapeJSON makes hidden characters visible in valid JSON text as \uXXXX. The
 // parsed value does not change. Raw spacing can only sit between values there,
-// so it is kept.
-func EscapeJSON(data []byte) []byte {
+// so it is kept. For text that can end up in a CI log, it also escapes the [
+// of every ##[, which can only sit inside a string.
+func escapeJSON(data []byte, forLogs bool) []byte {
 	var out bytes.Buffer
 	out.Grow(len(data))
-	for _, r := range string(data) {
-		if isBlank(r) || !Hidden(r) {
+	for i, r := range string(data) {
+		switch {
+		case forLogs && startsCommand(string(data[:i]), r):
+			out.WriteString(`\u005b`)
+		case isBlank(r) || !Hidden(r):
 			out.WriteRune(r)
-			continue
-		}
-		for _, unit := range utf16.Encode([]rune{r}) {
-			fmt.Fprintf(&out, `\u%04x`, unit)
+		default:
+			for _, unit := range utf16.Encode([]rune{r}) {
+				fmt.Fprintf(&out, `\u%04x`, unit)
+			}
 		}
 	}
 	return out.Bytes()
 }
 
+// startsCommand reports whether r after text would form ##[. GitHub Actions
+// runs "##[command]" wherever it appears in a line of a log, unlike "::",
+// which it runs only at the start of a line.
+func startsCommand(text string, r rune) bool {
+	return r == '[' && strings.HasSuffix(text, "##")
+}
+
 // Quote returns s in double quotes on one line with hidden characters as
 // \u{...}. A literal backslash is doubled, so text cannot imitate an escape.
+// The [ of ##[ is escaped too, so a CI log cannot read it as a command.
 func Quote(s string) string {
 	return `"` + escape(s, true) + `"`
 }
@@ -64,11 +76,13 @@ func Line(s string) string {
 
 func escape(s string, quoted bool) string {
 	var out strings.Builder
-	for _, r := range s {
+	for i, r := range s {
 		switch {
 		case quoted && (r == '"' || r == '\\'):
 			out.WriteByte('\\')
 			out.WriteRune(r)
+		case startsCommand(s[:i], r):
+			out.WriteString(`\u{5b}`)
 		case r == '\n':
 			out.WriteString(`\n`)
 		case r == '\r':
@@ -137,7 +151,9 @@ func blankLabel(s string) string {
 	case strings.Trim(s, " ") == "":
 		return fmt.Sprintf("[%d spaces]", len(s))
 	case strings.Trim(s, "\r\n") == "":
-		return fmt.Sprintf("[%d line breaks]", strings.Count(s, "\n"))
+		// A line ends with CRLF, LF or CR.
+		breaks := strings.Count(s, "\n") + strings.Count(s, "\r") - strings.Count(s, "\r\n")
+		return fmt.Sprintf("[%d line breaks]", breaks)
 	}
 	return fmt.Sprintf("[%d blank characters]", len(s))
 }

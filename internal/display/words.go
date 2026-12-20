@@ -6,8 +6,13 @@ import (
 )
 
 const (
-	// maxCells bounds the word comparison. Larger edits become one change.
+	// maxCells bounds the word comparison of one string. Larger edits become
+	// one change.
 	maxCells = 4_000_000
+	// maxReviewCells bounds it for a whole review, so an export full of long
+	// strings cannot stall the review. Once it is spent, every further changed
+	// string shows as one change.
+	maxReviewCells = 64_000_000
 	// joinGap is how many unchanged tokens may sit between two edits that are
 	// still easier to read as one: a space, a word and a space.
 	joinGap = 3
@@ -37,8 +42,10 @@ func tokens(s string) []string {
 	return out
 }
 
-// wordEdits finds the changed stretches between two token lists.
-func wordEdits(before, after []string) []edit {
+// wordEdits finds the changed stretches between two token lists. The
+// comparison takes its cells from *cells, and the whole changed stretch
+// becomes one edit when they would run out.
+func wordEdits(before, after []string, cells *int) []edit {
 	start := 0
 	for start < len(before) && start < len(after) && before[start] == after[start] {
 		start++
@@ -52,9 +59,12 @@ func wordEdits(before, after []string) []edit {
 		return nil
 	}
 	rows, cols := oldEnd-start, newEnd-start
-	if rows == 0 || cols == 0 || (rows+1)*(cols+1) > maxCells {
+	// In 64 bits, because the product overflows a 32-bit int.
+	need := int64(rows+1) * int64(cols+1)
+	if rows == 0 || cols == 0 || need > maxCells || need > int64(*cells) {
 		return []edit{{start, oldEnd, start, newEnd}}
 	}
+	*cells -= int(need)
 
 	// common[i][j] is the longest common subsequence of before[i:] and after[j:].
 	width := cols + 1
@@ -97,22 +107,47 @@ func wordEdits(before, after []string) []edit {
 	return edits
 }
 
-// textBefore returns whole tokens ending at end, and whether more text precedes.
-func textBefore(list []string, end int) (text string, more bool) {
-	i, runes := end, 0
-	for i > 0 && runes < contextRunes {
+// hunks groups edits whose unchanged text in between is short enough to show
+// in full. Context then never runs into a neighboring edit, so text shown as
+// unchanged is always unchanged.
+func hunks(edits []edit, after []string) [][]edit {
+	var out [][]edit
+	for i, e := range edits {
+		if i > 0 && runes(after[edits[i-1].newEnd:e.newStart]) <= 2*contextRunes {
+			out[len(out)-1] = append(out[len(out)-1], e)
+			continue
+		}
+		out = append(out, []edit{e})
+	}
+	return out
+}
+
+// textBefore returns whole tokens ending at end and starting no earlier than
+// limit, and whether more text precedes.
+func textBefore(list []string, limit, end int) (text string, more bool) {
+	i, n := end, 0
+	for i > limit && n < contextRunes {
 		i--
-		runes += utf8.RuneCountInString(list[i])
+		n += utf8.RuneCountInString(list[i])
 	}
 	return strings.Join(list[i:end], ""), i > 0
 }
 
-// textAfter returns whole tokens from start, and whether more text follows.
-func textAfter(list []string, start int) (text string, more bool) {
-	i, runes := start, 0
-	for i < len(list) && runes < contextRunes {
-		runes += utf8.RuneCountInString(list[i])
+// textAfter returns whole tokens from start and ending no later than limit,
+// and whether more text follows.
+func textAfter(list []string, start, limit int) (text string, more bool) {
+	i, n := start, 0
+	for i < limit && n < contextRunes {
+		n += utf8.RuneCountInString(list[i])
 		i++
 	}
 	return strings.Join(list[start:i], ""), i < len(list)
+}
+
+func runes(list []string) int {
+	n := 0
+	for _, s := range list {
+		n += utf8.RuneCountInString(s)
+	}
+	return n
 }

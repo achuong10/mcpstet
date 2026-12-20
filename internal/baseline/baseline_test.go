@@ -61,12 +61,41 @@ func encode(t *testing.T, s string) []byte {
 	return data
 }
 
+// withInstructions puts an initialize result before an export.
+func withInstructions(instructions, export string) string {
+	return `{"result":{"protocolVersion":"2025-11-25","instructions":` + instructions + `}}` + "\n" + export
+}
+
 // People review this file in pull requests, so its layout is part of the format.
 func TestEncodeLayout(t *testing.T) {
 	c := parse(t, twoTools)
 	want := strings.NewReplacer("sha256:FP_A", c.Tools[0].Fingerprint, "sha256:FP_B", c.Tools[1].Fingerprint).Replace(twoToolsFile)
 	if got := string(encode(t, twoTools)); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	// An initialize result without instructions changes nothing.
+	if got := string(encode(t, withInstructions("null", twoTools))); got != want {
+		t.Errorf("without instructions, got\n%s\nwant\n%s", got, want)
+	}
+
+	// Instructions need format 2 and come before the tools, on one line.
+	want = strings.Replace(want, `"formatVersion": 1,
+  "server": "tickets",`, `"formatVersion": 2,
+  "server": "tickets",
+  "instructions": "Use a.\nNever \u202eb\\.",`, 1)
+	if got := string(encode(t, withInstructions(`"Use a.\nNever \u202eb\\."`, twoTools))); got != want {
+		t.Errorf("with instructions, got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// A deeply nested list grows many times its size once indented. A file that
+// would pass the limit is refused while it is written, not after.
+func TestEncodeRefusesOversizedFiles(t *testing.T) {
+	n := 600_000
+	deep := strings.Repeat("[", 60) + strings.Repeat("0,", n-1) + "0" + strings.Repeat("]", 60)
+	c := parse(t, `{"tools":[{"name":"a","inputSchema":{},"x":`+deep+`}]}`)
+	if _, err := Encode("tickets", c); err == nil || !strings.Contains(err.Error(), "larger than 64 MiB") {
+		t.Errorf("got %v", err)
 	}
 }
 
@@ -77,10 +106,12 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, in := range map[string]string{
-		"two tools":   twoTools,
-		"empty":       `{"tools":[]}`,
-		"deepest":     `{"tools":[{"name":"a","inputSchema":{},"x":` + deep + `}]}`,
-		"real server": string(upgrade),
+		"two tools":          twoTools,
+		"empty":              `{"tools":[]}`,
+		"deepest":            `{"tools":[{"name":"a","inputSchema":{},"x":` + deep + `}]}`,
+		"real server":        string(upgrade),
+		"instructions":       withInstructions(`"Use a.\r\n\u202e"`, twoTools),
+		"empty instructions": withInstructions(`""`, `{"tools":[]}`),
 	} {
 		c := parse(t, in)
 		data := encode(t, in)
@@ -89,7 +120,7 @@ func TestRoundTrip(t *testing.T) {
 			back, err := Decode("tickets", file)
 			if err != nil {
 				t.Errorf("%s: %v", name, err)
-			} else if back.Digest() != c.Digest() {
+			} else if back.Digest() != c.Digest() || string(back.Instructions) != string(c.Instructions) {
 				t.Errorf("%s: digest changed", name)
 			}
 		}
@@ -104,22 +135,29 @@ func TestDecodeRejects(t *testing.T) {
 		}
 		return strings.Replace(good, old, new, 1)
 	}
+	version2 := func(field string) string {
+		return strings.Replace(swap(`"formatVersion": 1`, `"formatVersion": 2`), `"server": "tickets",`, `"server": "tickets", `+field, 1)
+	}
 	for name, tc := range map[string]struct{ in, want string }{
-		"empty":              {"", "invalid JSON"},
-		"cut off":            {good[:len(good)/2], "invalid JSON"},
-		"merge conflict":     {"<<<<<<< HEAD\n" + good, "invalid JSON"},
-		"edited definition":  {swap(`"z": 1.0`, `"z": 2.0`), "fingerprint"},
-		"edited fingerprint": {swap("sha256:", "sha256:0"), "fingerprint"},
-		"edited name":        {swap(`"name": "a",`, `"name": "c",`), "another name"},
-		"later version":      {swap(`"formatVersion": 1`, `"formatVersion": 2`), "formatVersion"},
-		"version as text":    {swap(`"formatVersion": 1`, `"formatVersion": "1"`), "formatVersion"},
-		"other server":       {swap(`"server": "tickets"`, `"server": "other"`), "belongs to"},
-		"unknown field":      {swap(`"server"`, `"note": 1, "server"`), "unknown"},
-		"duplicate field":    {swap(`"server"`, `"server": "x", "server"`), "duplicate"},
-		"no tools":           {`{"formatVersion":1,"server":"tickets"}`, "tools is missing"},
-		"null tools":         {`{"formatVersion":1,"server":"tickets","tools":null}`, "tools is missing"},
-		"no definition":      {`{"formatVersion":1,"server":"tickets","tools":[{"name":"a"}]}`, "not an object"},
-		"trailing data":      {good + "{}", "after the first value"},
+		"empty":               {"", "invalid JSON"},
+		"cut off":             {good[:len(good)/2], "invalid JSON"},
+		"merge conflict":      {"<<<<<<< HEAD\n" + good, "invalid JSON"},
+		"edited definition":   {swap(`"z": 1.0`, `"z": 2.0`), "fingerprint"},
+		"edited fingerprint":  {swap("sha256:", "sha256:0"), "fingerprint"},
+		"edited name":         {swap(`"name": "a",`, `"name": "c",`), "another name"},
+		"later version":       {swap(`"formatVersion": 1`, `"formatVersion": 3`), "unsupported formatVersion"},
+		"version 2, no text":  {swap(`"formatVersion": 1`, `"formatVersion": 2`), "formatVersion 2 needs instructions"},
+		"version 2, null":     {version2(`"instructions": null,`), "formatVersion 2 needs instructions"},
+		"version 1 with text": {swap(`"server": "tickets",`, `"server": "tickets", "instructions": "x",`), "formatVersion 1 cannot hold instructions"},
+		"text not a string":   {version2(`"instructions": ["x"],`), "instructions is not a string"},
+		"version as text":     {swap(`"formatVersion": 1`, `"formatVersion": "1"`), "formatVersion"},
+		"other server":        {swap(`"server": "tickets"`, `"server": "other"`), "belongs to"},
+		"unknown field":       {swap(`"server"`, `"note": 1, "server"`), "unknown"},
+		"duplicate field":     {swap(`"server"`, `"server": "x", "server"`), "duplicate"},
+		"no tools":            {`{"formatVersion":1,"server":"tickets"}`, "tools is missing"},
+		"null tools":          {`{"formatVersion":1,"server":"tickets","tools":null}`, "tools is missing"},
+		"no definition":       {`{"formatVersion":1,"server":"tickets","tools":[{"name":"a"}]}`, "not an object"},
+		"trailing data":       {good + "{}", "after the first value"},
 	} {
 		_, err := Decode("tickets", []byte(tc.in))
 		if !errors.Is(err, ErrCorrupt) || !strings.Contains(err.Error(), tc.want) {

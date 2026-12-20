@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"tickets","version":"1.0.0"},"instructions":"Use read_ticket to look up a ticket before you answer questions about it."}}
+{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"read_ticket","description":"Read a ticket","inputSchema":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}}]}}

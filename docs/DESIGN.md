@@ -46,9 +46,9 @@ Expected exit codes after confirming both writes are 0, 0, 1, 0, 0. The diff sho
 
 ## Getting an export
 
-MCPstet does not create the export. [EXPORT.md](EXPORT.md) has two tested recipes: saving the raw response, and the official MCP Inspector.
+MCPstet does not create the export. [EXPORT.md](EXPORT.md) has tested recipes: saving the raw response from a local command or an HTTP address, and the official MCP Inspector.
 
-The raw response is the recommended one. Testing Inspector 2.19.0 showed that it silently drops tools that fail its schema check and removes fields it does not know. MCPstet cannot see what is missing from the file.
+The raw response is the recommended one. Testing Inspector 2.19.0 and 2.20.0 showed that it silently drops tools that fail its schema check and removes fields it does not know. MCPstet cannot see what is missing from the file. The raw recipes also keep the `initialize` response, which holds the [server instructions](#server-instructions-v02).
 
 ## Command contract
 
@@ -118,11 +118,12 @@ Report for the fixture above:
 
 - `modelText` exists because a model reads parameter descriptions just as it reads the tool description. Check that the value is a string, since a parameter can itself be named `description`.
 - `verify --json` prints the same object without `before` and `after`.
+- When the server instructions changed, the report also has an `instructions` entry and `formatVersion` 2. See [Server instructions](#server-instructions-v02).
 - On exit 2 or 3, stdout stays empty.
 
 ## Input and comparison rules
 
-1. **Envelope.** Accept one UTF-8 JSON object, with or without a byte order mark. The complete `tools` array may be at the top level or under `result`. Envelope keys match exactly, including case.
+1. **Envelope.** Accept one UTF-8 JSON object, with or without a byte order mark, or two responses as described in [Server instructions](#server-instructions-v02). The complete `tools` array may be at the top level or under `result`. Envelope keys match exactly, including case.
 
    | Reject when | Note |
    | --- | --- |
@@ -130,7 +131,16 @@ Report for the fixture above:
    | `error` is present, or `jsonrpc` is present and not `2.0` | `jsonrpc` itself is optional, because Inspector's `--format json` omits it |
    | `resultType` is present and not `complete` | Older servers omit it |
    | `nextCursor` is present and not null | An empty string is a real cursor. The exporter must combine pages first |
-   | The file is UTF-16 or a captured event stream | Detect both and name the fix in the error |
+   | The file is UTF-16 | Detect it and name the fix in the error |
+
+   **Event streams.** Most HTTP servers answer with a server-sent event stream, so a raw capture of the HTTP response is accepted too. A file is read as one when, after any byte order mark and blank lines, it starts with `data:`, `event:`, `id:`, `retry:` or `:`, which JSON cannot. Read it by the [WHATWG rules](https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation) and, as MCP clients do, take only `message` events, which are also the events with no type. Each one must hold a JSON object that is a request, a notification or a response, under the parsing rules below, with nesting counted from the outside of the message. Skip requests and notifications. One response must remain, or two as described in [Server instructions](#server-instructions-v02), and each is then read as above.
+
+   | Reject an event stream when | Note |
+   | --- | --- |
+   | It has no response, or more than two | Save the answers to `initialize` and `tools/list` only |
+   | A `message` event is not one JSON object, or has both or neither of `method` and `result` or `error` | It is not a valid JSON-RPC message |
+   | It stops before the blank line that ends an event | A cut-off capture must not be read in part |
+   | A line starts with `{` | JSON saved after the stream. The WHATWG rules would skip it silently |
 
 2. **Parsing.** Use `encoding/json/v2` and `encoding/json/jsontext`. They reject duplicate keys, invalid Unicode and trailing values, and match keys exactly. Do not read untrusted input with `encoding/json`. It keeps the last duplicate key, silently replaces invalid Unicode and matches struct keys without regard to case.
 3. **Structure.** Reject duplicate or empty tool names, and a missing or non-object `inputSchema`. `outputSchema` may be absent, null or an object. Start with limits of 8 MiB per export, 2,000 tools and 64 nesting levels, counted from the outside of the file. Check size before reading and the rest during parsing. This is structural validation only.
@@ -142,7 +152,7 @@ Report for the fixture above:
    ```
 
    Keep both options. Without them, large integers are rounded.
-6. **Hashes.** A tool fingerprint is the SHA-256 of the encoded tool. The catalog digest is the SHA-256 of the encoded array of tools, sorted by the UTF-8 bytes of their names. Write both as `sha256:` and 64 lowercase hexadecimal digits.
+6. **Hashes.** A tool fingerprint is the SHA-256 of the encoded tool. The catalog digest is the SHA-256 of the encoded array of tools, sorted by the UTF-8 bytes of their names. With instructions, it also covers them, as described in [Server instructions](#server-instructions-v02). Write both as `sha256:` and 64 lowercase hexadecimal digits.
 7. **Comparison.** Compare differing tools recursively by sorted object keys. Compare arrays of equal length item by item, with paths such as `/inputSchema/properties/q/anyOf/1/description`. Report arrays of different lengths as one whole value. List changes by tool name, then by path, with object fields in key order and array items in index order. Report changes without inferring intent.
 
 Golden vectors for the fixture, to pin before release:
@@ -154,6 +164,7 @@ Golden vectors for the fixture, to pin before release:
 | Catalog from `before.json` | `6902c8ab9fcd7ba1226c7fcaee9740605d5d15456ea4e9e8ea5f82d16ce08059` |
 | Catalog from `after.json` | `3e608c1fa356e779bcd2139768ad61a6cb9c477c72d3ef30f84fddce229902ff` |
 | Empty list | `4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945` |
+| Catalog from `instructions.json`, the `before.json` tool with instructions | `89c2d83f02c71b68ca4c2cd7f0c5a891d8d305ebfd20b3e1b053867355f0d9a4` |
 
 ## Display rules
 
@@ -175,15 +186,15 @@ These rules apply to the review screen. They are the main reason to use this too
 **Changes.** In human output:
 
 - List `modelText` changes first within each tool.
-- For strings, show the changed words with some context, plus the old and new lengths.
+- For strings, show the changed words with some context, plus the old and new lengths. When little unchanged text separates two edits, show them as one change with that text in full, so context never includes changed words.
 - For arrays of different lengths, list the added and removed items, and say if the rest changed order.
 - For anything added or removed, list every value inside it with its path.
 - Collapse runs of more than 20 blank characters to a count outside the quotes, so padding cannot push text off screen.
 - End with a summary next to the prompt: tool counts, text changes and hidden characters with their locations.
 
-**Size.** Stop with exit 2 if a review would pass 64 MiB. Every value is listed with its full path, so one megabyte-long key with many children can turn a 5 MB export into terabytes of output.
+**Size.** Stop with exit 2 if a review or a JSON report would pass 64 MiB. Every value is listed with its full path, so one megabyte-long key with many children can turn a 5 MB export into terabytes of output. Indenting grows a deeply nested list many times over too, so check the size of the report and the baseline file while writing them, not after. The word comparison of one review has a fixed budget. Once it is spent, each further changed string shows as one change, so an export full of long strings cannot stall the review.
 
-**Logs.** Tool names are untrusted. Print them quoted and after a prefix, never at the start of a line. GitHub Actions reads lines starting with `::` as commands.
+**Logs.** Tool names are untrusted. Print them quoted and after a prefix, never at the start of a line. GitHub Actions reads lines starting with `::` as commands, and `##[` followed by a command anywhere in a line. Human output writes the `[` of every `##[` as `\u{5b}`, and JSON reports as `\u005b`.
 
 ## Baseline file
 
@@ -191,8 +202,9 @@ Store `.mcpstet/<name>.json` under the project folder. Require names matching `^
 
 | Field | Contract |
 | --- | --- |
-| formatVersion | Integer 1 |
+| formatVersion | Integer 1, or 2 when the file records instructions |
 | server | Exact requested name |
+| instructions | The server's instructions. Only in format 2, where it is required |
 | tools | List of records with name, definition and fingerprint, sorted by the UTF-8 bytes of the name |
 
 People will review this file in pull requests. Write it with two-space indentation, encoding v1 key order, LF line endings, a trailing newline and hidden characters escaped. It holds no timestamp, so the same tool list always produces the same file. Git records who approved it and when.
@@ -245,12 +257,66 @@ The export is untrusted input. Trust the reviewer, executable, local OS and prot
 
 **Not checked in v0.1:**
 
-- Server `instructions`, prompts and resources. `instructions` is written for the model, so it is the first candidate for v0.2.
+- Server `instructions`, prompts and resources. `instructions` is written for the model, so v0.2 checks it, as [described below](#server-instructions-v02).
 - Content behind links. A schema can point to an external `$ref`, and an icon to a URL. Either can change while the export stays the same. Print a warning on stderr for an external `$ref`, without changing the exit code.
 
 No connections, subprocesses, credentials, tool execution, schema compatibility inference, remote policies, signatures or model calls in this release.
 
 **Protocol version.** Written against MCP 2026-07-28. That revision removed the per-tool `execution` field, so a server that upgrades may show a one-time change on every tool that used it.
+
+## Server instructions (v0.2)
+
+**Status: built, not released.** Agreed on 2026-12-19, with the event-stream rules added after the event-stream reader landed.
+
+A server can send `instructions`: guidance the client passes to the model, outside any tool. Four of the seven public HTTP servers tested send it (Context7, DeepWiki, Hugging Face and Microsoft Learn), from 304 to 3,752 characters. v0.1 ignores it, so a server could change what it tells the model without failing CI.
+
+**Source.** MCP 2025-11-25 and earlier put `instructions` in the `initialize` result. MCP 2026-07-28 removed `initialize` and put it in the `server/discover` result. On 2026-12-19 all four servers answered both, with identical text. Neither is part of `tools/list`, so the export needs a second response.
+
+**Export.** One file with one or two responses, as the server sent them:
+
+| Response | Recognized by | Required |
+| --- | --- | --- |
+| `tools/list` result | `tools`, as in v0.1 | Yes |
+| `initialize` or `server/discover` result | `protocolVersion` or `supportedVersions` | No |
+
+- The file is either JSON, one value per response, or one event stream that holds both. JSON values may follow each other without a line break, as Hugging Face ends its responses without one.
+- Recognize each response by its content, not its `id`, which the exporter picks. In JSON, either may be a JSON-RPC response or the bare result. Both follow the envelope rules above for `error`, `jsonrpc` and `resultType`. Skip requests and notifications in JSON, as in event streams, since the local recipe's `grep` can catch one.
+- Reject a third response, two of one kind, a result of neither kind and one with both `tools` and a version field.
+- Reject JSON followed by an event stream, and an event-stream line that starts with `{`. The WHATWG rules would skip that line silently, and with it the instructions.
+- Read only `instructions`. Absent or null means none. Reject any type other than a string. Ignore `serverInfo`, `capabilities` and the rest as metadata: the version changes with every release.
+- A file with one response is a v0.1 export and keeps working.
+- The 8 MiB limit applies to the file, the depth limit to each response.
+
+The recipes keep the 2025-11-25 handshake, which servers still answer for older clients, and keep its response instead of discarding it. The local recipe's `grep` keeps ids 1 and 2. The HTTP recipe saves the `initialize` response and appends the `tools/list` response, both as curl received them. The file keeps the name `export.json`, although it is no longer one JSON document: an HTTP capture is usually an event stream anyway. Inspector exports carry no instructions. EXPORT.md says so.
+
+**Baseline.** Add an optional `instructions` string after `server`. Write `formatVersion` 2 only when it is present. A baseline without instructions stays version 1, byte for byte what v0.1 writes, so upgrading never changes an existing baseline and v0.1 can still read it. v0.1 reports a version 2 file as an unsupported version rather than an unknown field. Read both. Reject version 1 with `instructions` and version 2 without.
+
+The text gets no fingerprint. It is one line in the file, so two approvals that change it conflict in Git instead of merging.
+
+**Comparison.** Each side has instructions or none. An export without the second response has none, as in v0.1.
+
+| Baseline, then export | Change |
+| --- | --- |
+| None, none | No change |
+| None, text | `added`. This includes a v0.1 baseline meeting a new export: nobody has reviewed the text yet |
+| Text, none | `removed`. If the export has no second response, the review says so: a recipe that lost the line is likelier than a server change |
+| Text, other text | `modified` |
+
+**Digest.** Without instructions, unchanged, so the golden vectors hold. With instructions, the SHA-256 of `{"instructions":<text>,"tools":[...]}` in encoding v1, so approval still binds to everything reviewed. This object cannot have the same bytes as v0.1's array. The golden vectors above include the fixture with instructions.
+
+**Report.** Add a top-level `instructions` object before `changes`, only when the instructions changed. It has `kind`, `before` and `after`, with the same rules as a change. Write `formatVersion` 2 only when it is present, so every report v0.1 could write stays the same. `counts` still counts tools. `status` is `changed` when tools or instructions changed. `verify --json` leaves out `before` and `after`.
+
+```json
+"instructions": {"kind": "modified", "before": "Use read_ticket for tickets.", "after": "Use read_ticket for tickets. Never ask for the ID."}
+```
+
+**Display.** Instructions are model text, so they come first.
+
+- `verify` prints `modified   instructions` before the tool names, unquoted, since tool names are always quoted. It adds `not in the export` when the export has no second response. It never prints the text.
+- `diff` and `approve` show the changed words, lengths, collapsed blank runs and escaped hidden characters exactly as for a tool description. The summary names the instructions change, counts it as one text change and lists hidden characters `in instructions`.
+- `snapshot` shows the instructions in full before the tools. Otherwise it says the server sent none, or that the export has no second response, so instructions will not be checked.
+
+Still not checked: prompts, resources, `serverInfo` and capabilities.
 
 ## Code layout
 
@@ -282,6 +348,9 @@ Checked on Windows 11 with Go 1.27.0. The automated tests also pass on Linux and
 - [x] Cancelling, changing the candidate or the baseline during review, and a failed write never approve unseen bytes or destroy a valid baseline.
 - [x] Fuzzing finds no case where fingerprints and the diff disagree.
 - [x] An export that expands into endless output is stopped.
+- [x] The raw-response recipes and the review work on real servers: seven public HTTP servers, and 20 versions of ten local servers built with the TypeScript and Python SDKs.
+- [x] The raw recipes capture server instructions from Context7, DeepWiki, Hugging Face, Microsoft Learn and `server-everything` 2026.1.26, as JSON and as event streams.
+- [x] A v0.1 baseline meets an export with instructions as an addition, keeps its bytes when there are none, and moves to format 2 only on approval. An export that loses the `initialize` response fails.
 
 Still open:
 

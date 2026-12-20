@@ -23,7 +23,10 @@ const (
 	// MaxBytes limits one baseline file.
 	MaxBytes = 64 << 20
 
-	formatVersion = 1
+	// A baseline is format 1 unless it records instructions, which need
+	// format 2. Every file v0.1 wrote stays the same.
+	formatVersion             = 1
+	formatVersionInstructions = 2
 	// A definition sits at most this much deeper here than in an export.
 	extraDepth = 1
 )
@@ -39,9 +42,10 @@ var (
 )
 
 type document struct {
-	FormatVersion int      `json:"formatVersion"`
-	Server        string   `json:"server"`
-	Tools         []record `json:"tools"`
+	FormatVersion int            `json:"formatVersion"`
+	Server        string         `json:"server"`
+	Instructions  jsontext.Value `json:"instructions,omitzero"`
+	Tools         []record       `json:"tools"`
 }
 
 type record struct {
@@ -65,18 +69,17 @@ func CheckName(name string) error {
 // the same bytes, so a baseline only changes when the tools do.
 func Encode(server string, c *catalog.Catalog) ([]byte, error) {
 	doc := document{FormatVersion: formatVersion, Server: server, Tools: make([]record, 0, len(c.Tools))}
+	if c.Instructions != nil {
+		doc.FormatVersion, doc.Instructions = formatVersionInstructions, c.Instructions
+	}
 	for _, tool := range c.Tools {
 		doc.Tools = append(doc.Tools, record{tool.Name, tool.Fingerprint, tool.Definition})
 	}
-	data, err := jsonv2.Marshal(doc, jsontext.WithIndent("  "))
-	if err != nil {
-		return nil, err
-	}
-	data = append(display.EscapeJSON(data), '\n')
-	if len(data) > MaxBytes {
+	data, err := display.MarshalIndent(doc, MaxBytes)
+	if errors.Is(err, display.ErrTooLarge) {
 		return nil, fmt.Errorf("baseline would be larger than %d MiB", MaxBytes>>20)
 	}
-	return data, nil
+	return data, err
 }
 
 // Decode checks file contents and rebuilds the catalog from the definitions.
@@ -99,12 +102,21 @@ func decode(server string, data []byte) (*catalog.Catalog, error) {
 	if err := jsonv2.Unmarshal(data, &version); err != nil {
 		return nil, err
 	}
-	if string(version.FormatVersion) != "1" {
+	if v := string(version.FormatVersion); v != "1" && v != "2" {
 		return nil, errors.New("unsupported formatVersion")
 	}
 	var doc document
 	if err := jsonv2.Unmarshal(data, &doc, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return nil, err
+	}
+	instructions, err := catalog.ReadInstructions(doc.Instructions)
+	switch {
+	case err != nil:
+		return nil, err
+	case doc.FormatVersion == formatVersion && doc.Instructions != nil:
+		return nil, errors.New("formatVersion 1 cannot hold instructions")
+	case doc.FormatVersion == formatVersionInstructions && instructions == nil:
+		return nil, errors.New("formatVersion 2 needs instructions")
 	}
 	if doc.Server != server {
 		return nil, fmt.Errorf("it belongs to server %q", doc.Server)
@@ -122,6 +134,7 @@ func decode(server string, data []byte) (*catalog.Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
+	c.Instructions = instructions
 	for _, tool := range c.Tools {
 		fingerprint, ok := recorded[tool.Name]
 		if !ok {

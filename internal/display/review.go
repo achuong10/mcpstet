@@ -76,21 +76,52 @@ func (c Comparison) printSummary(w io.Writer) {
 	fmt.Fprintf(w, "  tools      %d added, %d removed, %d modified, %d unchanged\n", n.Added, n.Removed, n.Modified, n.Unchanged)
 	fmt.Fprintf(w, "  baseline   %s\n", c.BaselineDigest)
 	fmt.Fprintf(w, "  candidate  %s\n", c.CandidateDigest)
+	if change := c.Result.Instructions; change != nil {
+		// Unquoted, unlike a tool name, so no tool can pose as it.
+		note := ""
+		if change.After == nil && !c.ExportHasServerResult {
+			note = ", not in the export"
+		}
+		fmt.Fprintf(w, "  %-9s  instructions%s\n", change.Kind, note)
+	}
 	for tool := range c.byTool() {
 		fmt.Fprintf(w, "  %-9s  %s\n", tool[0].toolKind(), Quote(tool[0].Tool))
 	}
 }
 
 func (c Comparison) printReview(w io.Writer) {
+	cells := maxReviewCells
 	c.printSummary(w)
+	c.printInstructions(w, &cells)
 	for tool := range c.byTool() {
 		fmt.Fprintf(w, "\n%s tool %s\n", tool[0].toolKind(), Quote(tool[0].Tool))
 		slices.SortStableFunc(tool, func(a, b change) int {
 			return boolRank(b.ModelText) - boolRank(a.ModelText)
 		})
 		for _, ch := range tool {
-			ch.print(w)
+			ch.print(w, &cells)
 		}
+	}
+}
+
+// printInstructions shows the instructions as a tool description is shown.
+// cells is what is left for word comparison in this review.
+func (c Comparison) printInstructions(w io.Writer, cells *int) {
+	change := c.Result.Instructions
+	if change == nil {
+		return
+	}
+	fmt.Fprintf(w, "\n%s instructions\n", change.Kind)
+	switch {
+	case change.Before == nil:
+		printLeaves(w, "  +", "", change.After)
+	case change.After == nil:
+		printLeaves(w, "  -", "", change.Before)
+		if !c.ExportHasServerResult {
+			fmt.Fprintln(w, "    the export has no initialize or server/discover result; check how it was made")
+		}
+	default:
+		printText(w, catalog.Text(change.Before), catalog.Text(change.After), cells)
 	}
 }
 
@@ -98,6 +129,12 @@ func (c Comparison) printTotals(w io.Writer) {
 	n := c.Result.Counts
 	text := 0
 	var hidden places
+	if change := c.Result.Instructions; change != nil {
+		text++
+		if change.After != nil {
+			hidden.addText("instructions", change.After)
+		}
+	}
 	for _, ch := range c.Result.Changes {
 		if ch.ModelText {
 			text++
@@ -111,6 +148,9 @@ func (c Comparison) printTotals(w io.Writer) {
 	}
 	fmt.Fprintf(w, "\nSummary for %s\n", c.Server)
 	fmt.Fprintf(w, "  tools              %d added, %d removed, %d modified, %d unchanged\n", n.Added, n.Removed, n.Modified, n.Unchanged)
+	if change := c.Result.Instructions; change != nil {
+		fmt.Fprintf(w, "  instructions       %s\n", change.Kind)
+	}
 	fmt.Fprintf(w, "  text changes       %d\n", text)
 	hidden.printHidden(w)
 }
@@ -118,6 +158,17 @@ func (c Comparison) printTotals(w io.Writer) {
 func printInventory(w io.Writer, server string, c *catalog.Catalog) {
 	fmt.Fprintf(w, "%s: new baseline\n", server)
 	var hidden places
+	instructions := "none"
+	switch {
+	case c.Instructions != nil:
+		text := catalog.Text(c.Instructions)
+		instructions = plural(utf8.RuneCountInString(text), "character")
+		fmt.Fprintf(w, "\ninstructions\n")
+		printLines(w, " ", "", quoteLines(text))
+		hidden.addText("instructions", c.Instructions)
+	case !c.HasServerResult:
+		instructions = "not in the export, so they will not be checked"
+	}
 	for _, tool := range c.Tools {
 		fmt.Fprintf(w, "\ntool %s\n", Quote(tool.Name))
 		printLeaves(w, " ", "", tool.Definition)
@@ -125,6 +176,7 @@ func printInventory(w io.Writer, server string, c *catalog.Catalog) {
 	}
 	fmt.Fprintf(w, "\nSummary for %s\n", server)
 	fmt.Fprintf(w, "  tools              %d\n", len(c.Tools))
+	fmt.Fprintf(w, "  instructions       %s\n", instructions)
 	hidden.printHidden(w)
 }
 
@@ -156,7 +208,9 @@ func (c Comparison) byTool() func(yield func([]change) bool) {
 	}
 }
 
-func (c change) print(w io.Writer) {
+// print shows one change. cells is what is left for word comparison in this
+// review.
+func (c change) print(w io.Writer, cells *int) {
 	if c.Path == "" {
 		if c.Before != nil {
 			printLeaves(w, "-", "", c.Before)
@@ -172,7 +226,7 @@ func (c change) print(w io.Writer) {
 	case c.After == nil:
 		printLeaves(w, "  -", "", c.Before)
 	case c.Before.Kind() == '"' && c.After.Kind() == '"':
-		printText(w, catalog.Text(c.Before), catalog.Text(c.After))
+		printText(w, catalog.Text(c.Before), catalog.Text(c.After), cells)
 	case c.Before.Kind() == '[' && c.After.Kind() == '[':
 		printItems(w, catalog.Items(c.Before), catalog.Items(c.After))
 	default:
@@ -182,7 +236,8 @@ func (c change) print(w io.Writer) {
 }
 
 // printText shows the changed words of a string. Short strings are shown whole.
-func printText(w io.Writer, before, after string) {
+// The word comparison takes its cells from *cells.
+func printText(w io.Writer, before, after string, cells *int) {
 	oldRunes, newRunes := utf8.RuneCountInString(before), utf8.RuneCountInString(after)
 	fmt.Fprintf(w, "    was %s, now %d\n", plural(oldRunes, "character"), newRunes)
 	if isShort(before) && isShort(after) {
@@ -191,20 +246,33 @@ func printText(w io.Writer, before, after string) {
 		return
 	}
 	old, new := tokens(before), tokens(after)
-	edits := wordEdits(old, new)
-	for i, e := range edits {
-		position := utf8.RuneCountInString(strings.Join(new[:e.newStart], "")) + 1
-		fmt.Fprintf(w, "    change %d of %d, at character %d\n", i+1, len(edits), position)
-		if text, more := textBefore(new, e.newStart); text != "" {
+	groups := hunks(wordEdits(old, new, cells), new)
+	for i, group := range groups {
+		first, last := group[0], group[len(group)-1]
+		fmt.Fprintf(w, "    change %d of %d, at character %d\n", i+1, len(groups), runes(new[:first.newStart])+1)
+		limit := 0
+		if i > 0 {
+			limit = groups[i-1][len(groups[i-1])-1].newEnd
+		}
+		if text, more := textBefore(new, limit, first.newStart); text != "" {
 			printContext(w, text, more, false)
 		}
-		if e.oldStart < e.oldEnd {
-			printLines(w, "  -", "", quoteLines(strings.Join(old[e.oldStart:e.oldEnd], "")))
+		for j, e := range group {
+			if j > 0 {
+				printContext(w, strings.Join(new[group[j-1].newEnd:e.newStart], ""), false, false)
+			}
+			if e.oldStart < e.oldEnd {
+				printLines(w, "  -", "", quoteLines(strings.Join(old[e.oldStart:e.oldEnd], "")))
+			}
+			if e.newStart < e.newEnd {
+				printLines(w, "  +", "", quoteLines(strings.Join(new[e.newStart:e.newEnd], "")))
+			}
 		}
-		if e.newStart < e.newEnd {
-			printLines(w, "  +", "", quoteLines(strings.Join(new[e.newStart:e.newEnd], "")))
+		limit = len(new)
+		if i+1 < len(groups) {
+			limit = groups[i+1][0].newStart
 		}
-		if text, more := textAfter(new, e.newEnd); text != "" {
+		if text, more := textAfter(new, last.newEnd, limit); text != "" {
 			printContext(w, text, false, more)
 		}
 	}
@@ -346,10 +414,23 @@ type places struct {
 }
 
 func (p *places) add(tool string, path []string, count int) {
+	p.note(count, func() string { return clip(Quote(tool)) + " at " + clip(pathText(catalog.Pointer(path))) })
+}
+
+// addText counts hidden characters in a string outside any tool.
+func (p *places) addText(where string, v jsontext.Value) {
+	if count := CountHidden(catalog.Text(v)); count > 0 {
+		p.note(count, func() string { return where })
+	}
+}
+
+// note builds a location only when it will be listed. Keys can be megabytes
+// long.
+func (p *places) note(count int, where func() string) {
 	p.found++
 	p.total += count
 	if len(p.first) < maxPlaces {
-		p.first = append(p.first, clip(Quote(tool))+" at "+clip(pathText(catalog.Pointer(path))))
+		p.first = append(p.first, where())
 	}
 }
 

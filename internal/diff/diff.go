@@ -1,5 +1,5 @@
-// Package diff compares two tool lists. It does no I/O and draws no
-// conclusions about why something changed.
+// Package diff compares two tool lists and the instructions that come with
+// them. It does no I/O and draws no conclusions about why something changed.
 package diff
 
 import (
@@ -30,6 +30,13 @@ type Change struct {
 	Before, After jsontext.Value
 }
 
+// TextChange is a change to text outside any tool. Before or After is nil
+// when that side has none.
+type TextChange struct {
+	Kind          Kind
+	Before, After jsontext.Value
+}
+
 // Counts are in tools, however many fields changed in each.
 type Counts struct {
 	Added     int `json:"added"`
@@ -39,18 +46,24 @@ type Counts struct {
 }
 
 // Result lists changes by tool name, then by path. Object fields are in key
-// order and array items in index order.
+// order and array items in index order. Instructions is nil when the server's
+// instructions are the same.
 type Result struct {
-	Counts  Counts
-	Changes []Change
+	Counts       Counts
+	Instructions *TextChange
+	Changes      []Change
 }
 
-// Match reports whether the two lists are the same.
-func (r Result) Match() bool { return len(r.Changes) == 0 }
+// Match reports whether the two lists and their instructions are the same.
+func (r Result) Match() bool { return r.Instructions == nil && len(r.Changes) == 0 }
 
-// Compare finds every difference between two tool lists.
+// Compare finds every difference between two tool lists and their
+// instructions.
 func Compare(before, after *catalog.Catalog) Result {
 	var r Result
+	if !bytes.Equal(before.Instructions, after.Instructions) {
+		r.Instructions = &TextChange{kindOf(before.Instructions, after.Instructions), before.Instructions, after.Instructions}
+	}
 	merge(before.Tools, after.Tools, func(t catalog.Tool) string { return t.Name },
 		func(name string, old, new *catalog.Tool) {
 			switch {
@@ -101,22 +114,27 @@ func (r *Result) compare(tool string, path jsontext.Pointer, before, after jsont
 }
 
 func (r *Result) add(tool string, path jsontext.Pointer, before, after jsontext.Value) {
-	kind := Modified
-	if before == nil {
-		kind = Added
-	} else if after == nil {
-		kind = Removed
-	}
 	key := path.LastToken()
 	r.Changes = append(r.Changes, Change{
 		Tool:      tool,
-		Kind:      kind,
+		Kind:      kindOf(before, after),
 		Path:      path,
 		Category:  category(path),
 		ModelText: hasText(key, before) || hasText(key, after),
 		Before:    before,
 		After:     after,
 	})
+}
+
+// kindOf names what happened between two sides that differ.
+func kindOf(before, after jsontext.Value) Kind {
+	switch {
+	case before == nil:
+		return Added
+	case after == nil:
+		return Removed
+	}
+	return Modified
 }
 
 func category(path jsontext.Pointer) string {

@@ -1,6 +1,7 @@
 package diff
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"fmt"
 	"os"
@@ -143,6 +144,69 @@ func FuzzCompare(f *testing.F) {
 		}
 		if back := Compare(after, before); len(back.Changes) != len(r.Changes) {
 			t.Fatalf("%d changes one way, %d the other", len(r.Changes), len(back.Changes))
+		}
+	})
+}
+
+// withInstructions returns a one-tool list whose export had an initialize
+// result with the given instructions field, or none at all for "-".
+func withInstructions(t testing.TB, field string) *catalog.Catalog {
+	t.Helper()
+	export := `{"tools":[{"name":"t","inputSchema":{}}]}`
+	if field != "-" {
+		export = `{"protocolVersion":"1"` + field + `}` + export
+	}
+	return parse(t, export)
+}
+
+func TestCompareInstructions(t *testing.T) {
+	for _, tc := range []struct{ name, before, after, want string }{
+		{"none, none", "-", `,"instructions":null`, ""},
+		{"same text", `,"instructions":"a"`, `,"instructions":"\u0061"`, ""},
+		{"text added", "-", `,"instructions":"a"`, "added"},
+		{"empty text added", "", `,"instructions":""`, "added"},
+		{"text removed", `,"instructions":"a"`, "", "removed"},
+		{"result left out", `,"instructions":"a"`, "-", "removed"},
+		{"text changed", `,"instructions":"a"`, `,"instructions":"b"`, "modified"},
+	} {
+		before, after := withInstructions(t, tc.before), withInstructions(t, tc.after)
+		r := Compare(before, after)
+		got := ""
+		if r.Instructions != nil {
+			got = string(r.Instructions.Kind)
+			if !bytes.Equal(r.Instructions.Before, before.Instructions) || !bytes.Equal(r.Instructions.After, after.Instructions) {
+				t.Errorf("%s: values are not the two sides", tc.name)
+			}
+		}
+		if got != tc.want || len(r.Changes) != 0 || r.Counts.Unchanged != 1 {
+			t.Errorf("%s: got %q, %d tool changes, %+v; want %q", tc.name, got, len(r.Changes), r.Counts, tc.want)
+		}
+		if r.Match() != (before.Digest() == after.Digest()) {
+			t.Errorf("%s: match is %v, but the digests say otherwise", tc.name, r.Match())
+		}
+	}
+}
+
+// The digest differs exactly when the comparison has something to show.
+func FuzzCompareInstructions(f *testing.F) {
+	f.Add(`"a"`, `"b"`)
+	f.Add(`null`, `""`)
+	f.Add(`"\u0041"`, `"A"`)
+	f.Fuzz(func(t *testing.T, a, b string) {
+		wrap := func(v string) (*catalog.Catalog, error) {
+			return catalog.Parse([]byte(`{"protocolVersion":"1","instructions":` + v + `}{"tools":[]}`))
+		}
+		before, err := wrap(a)
+		if err != nil {
+			return
+		}
+		after, err := wrap(b)
+		if err != nil {
+			return
+		}
+		r := Compare(before, after)
+		if r.Match() != (before.Digest() == after.Digest()) {
+			t.Fatalf("match %v for %s and %s", r.Match(), before.Instructions, after.Instructions)
 		}
 	})
 }

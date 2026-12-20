@@ -1,5 +1,5 @@
-// Command mcpstet shows what changed in an MCP server's tool list since a
-// person last approved it.
+// Command mcpstet shows what changed in an MCP server's tool list and
+// instructions since a person last approved them.
 package main
 
 import (
@@ -25,7 +25,8 @@ const (
 	exitFailed  = 3
 )
 
-const usage = `mcpstet shows what changed in an MCP server's tool list since you approved it.
+const usage = `mcpstet shows what changed in an MCP server's tool list and instructions
+since you approved them.
 
 Usage:
   mcpstet snapshot <export.json> --name <server> [--dir <project>]
@@ -48,7 +49,7 @@ verify and diff read standard input when the file is "-".
 
 Exit codes:
   0  match, or the write is complete
-  1  the tool list changed
+  1  the tool list or instructions changed
   2  invalid arguments, export or baseline
   3  missing file, I/O failure, conflicting write or no confirmation
 `
@@ -257,10 +258,11 @@ func load(store *baseline.Store, server string, candidate *catalog.Catalog) (dis
 		return none, nil, invalid(fmt.Errorf("%s: %w", baseline.Path(server), err))
 	}
 	return display.Comparison{
-		Server:          server,
-		BaselineDigest:  approved.Digest(),
-		CandidateDigest: candidate.Digest(),
-		Result:          diff.Compare(approved, candidate),
+		Server:                server,
+		BaselineDigest:        approved.Digest(),
+		CandidateDigest:       candidate.Digest(),
+		Result:                diff.Compare(approved, candidate),
+		ExportHasServerResult: candidate.HasServerResult,
 	}, raw, nil
 }
 

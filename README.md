@@ -1,9 +1,10 @@
 # MCPstet
 
-Shows exactly what changed in an MCP server's tool list since you last approved it.
+Shows exactly what changed in an MCP server's tool list and instructions since you last
+approved them.
 
-AI agents follow the tool descriptions a server sends them. A server can change those
-descriptions at any time. MCPstet compares the current list with one that a person
+AI agents follow the tool descriptions and instructions a server sends them. A server
+can change that text at any time. MCPstet compares the current list with one that a person
 reviewed, shows the changed words, and fails CI until someone accepts them.
 
 ```text
@@ -40,8 +41,8 @@ go install ./cmd/mcpstet
 
 ## Use
 
-First save the server's tool list to a file. [docs/EXPORT.md](docs/EXPORT.md) has two
-tested recipes and what each one can miss.
+First save the server's tool list to a file. [docs/EXPORT.md](docs/EXPORT.md) has tested
+recipes for local and HTTP servers, and what each one can miss.
 
 ```sh
 mcpstet snapshot export.json --name tickets   # review and record the first list
@@ -63,7 +64,7 @@ resulting `.mcpstet/tickets.json`.
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Match, or the write is complete |
-| 1 | The tool list changed |
+| 1 | The tool list or instructions changed |
 | 2 | Invalid arguments, export or baseline |
 | 3 | Missing file, I/O failure, conflicting write or no confirmation |
 
@@ -76,7 +77,7 @@ request:
 - run: mcpstet verify mcp/tickets.json --name tickets
 ```
 
-`verify` prints tool names but no descriptions, so it is safe for logs.
+`verify` prints tool names but no descriptions or instructions, so it is safe for logs.
 
 The check proves that the export matches the baseline. It does not prove that a person
 agreed. For that, add code owners in `.github/CODEOWNERS`:
@@ -93,7 +94,9 @@ owners, and dismiss approvals when new commits arrive.
 
 - A match is not a security verdict. The same tool list can sit in front of different
   behavior.
-- Only tools are compared. Server instructions, prompts and resources are not.
+- Only tools and server instructions are compared. Prompts and resources are not.
+  Instructions need an export that includes the `initialize` response, as the raw
+  recipes in [docs/EXPORT.md](docs/EXPORT.md) do.
 - MCPstet sees only what is in the export.
 - GitHub does not let authors approve their own pull requests. If you work alone, the
   baseline records what you accepted but is not an independent check.
