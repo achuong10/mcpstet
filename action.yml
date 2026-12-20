@@ -29,15 +29,21 @@ runs:
     # so the binary always matches the action. This sets up Go for the rest of
     # the job too: run the action in a job of its own.
     #
-    # GITHUB_ACTION_PATH, unlike github.action_path, is also right inside a
-    # container job.
-    - name: Find the action's go.mod
-      id: gomod
+    # The version comes from go.mod's toolchain line, read here because
+    # setup-go ignores that line when GOTOOLCHAIN=local, which an earlier
+    # setup-go or a golang container image sets. GITHUB_ACTION_PATH, unlike
+    # github.action_path, is also right inside a container job.
+    - name: Read the Go version
+      id: go
       shell: bash
-      run: echo "path=$GITHUB_ACTION_PATH/go.mod" >> "$GITHUB_OUTPUT"
+      run: |
+        mod="$GITHUB_ACTION_PATH/go.mod"
+        v="$(sed -n 's/^toolchain go\([0-9.]*\).*/\1/p' "$mod")"
+        test -n "$v" || v="$(sed -n 's/^go \([0-9.]*\).*/\1/p' "$mod")"
+        echo "version=$v" >> "$GITHUB_OUTPUT"
     - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version-file: ${{ steps.gomod.outputs.path }}
+        go-version: ${{ steps.go.outputs.version }}
         cache: false
     - name: Build MCPstet
       shell: bash

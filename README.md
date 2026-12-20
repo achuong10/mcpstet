@@ -247,6 +247,7 @@ Without the action, install and run it yourself:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27"
+          check-latest: true # newest patch release
       - run: go install github.com/achuong10/mcpstet/cmd/mcpstet@v0.1.0
       - run: mcpstet verify mcp/tickets.json --name tickets
 ```

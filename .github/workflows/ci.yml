@@ -80,6 +80,12 @@ jobs:
         run: |
           test "$UNCHANGED" = 0 || { echo "::error::the unchanged export exited '$UNCHANGED', want 0"; exit 1; }
           test "$CHANGED" = 1 || { echo "::error::the changed export exited '$CHANGED', want 1"; exit 1; }
+      - name: Check that the action used the toolchain in go.mod
+        shell: bash
+        run: |
+          want="$(sed -n 's/^toolchain \(go[0-9.]*\).*/\1/p' go.mod)"
+          got="$(go env GOVERSION)"
+          test "$got" = "$want" || { echo "::error::the action set up $got, want $want"; exit 1; }
 
   # Runs the action in a container job, where the action's path differs from the host's.
   action-container:
@@ -101,6 +107,12 @@ jobs:
         env:
           UNCHANGED: ${{ steps.unchanged.outputs.exit-code }}
         run: test "$UNCHANGED" = 0 || { echo "::error::the unchanged export exited '$UNCHANGED', want 0"; exit 1; }
+      - name: Check that the action used the toolchain in go.mod
+        shell: bash
+        run: |
+          want="$(sed -n 's/^toolchain \(go[0-9.]*\).*/\1/p' go.mod)"
+          got="$(go env GOVERSION)"
+          test "$got" = "$want" || { echo "::error::the action set up $got, want $want"; exit 1; }
 
   # Builds every release archive without publishing, to check .goreleaser.yaml.
   release-dry-run:
