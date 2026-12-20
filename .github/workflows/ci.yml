@@ -41,3 +41,55 @@ jobs:
       - run: go test ./internal/catalog -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s
       - run: go test ./internal/diff -run '^$' -fuzz '^FuzzCompare$' -fuzztime 20s
       - run: go test ./internal/display -run '^$' -fuzz '^FuzzWordEdits$' -fuzztime 20s
+
+  # Runs the action in action.yml the way the README shows it.
+  action:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unchanged export passes
+        uses: ./
+        with:
+          export: testdata/before.json
+          name: tickets
+          dir: testdata/action
+      - name: Changed export fails
+        id: changed
+        continue-on-error: true
+        uses: ./
+        with:
+          export: testdata/after.json
+          name: tickets
+          dir: testdata/action
+      - name: Check that the changed export failed
+        if: steps.changed.outcome != 'failure'
+        shell: bash
+        run: echo "::error::verify passed although the export changed"; exit 1
+
+  # Builds every release archive without publishing, to check .goreleaser.yaml.
+  release-dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.6
+          args: check
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.6
+          args: release --snapshot --clean

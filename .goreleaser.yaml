@@ -1,0 +1,41 @@
+# Builds the release archives. Run by .github/workflows/release.yml when a
+# v* tag is pushed, and as a snapshot in CI to check this file.
+version: 2
+
+project_name: mcpstet
+
+builds:
+  - id: mcpstet
+    main: ./cmd/mcpstet
+    binary: mcpstet
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+    # Same bytes for the same commit. Go stamps the version from the tag.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github-native
+
+release:
+  footer: |
+    Check a download: `sha256sum --check --ignore-missing checksums.txt`, or verify where it was built with
+    `gh attestation verify <archive> --repo achuong10/mcpstet`.

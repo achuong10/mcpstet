@@ -1,0 +1,25 @@
+{
+  "formatVersion": 1,
+  "server": "tickets",
+  "tools": [
+    {
+      "name": "read_ticket",
+      "fingerprint": "sha256:eb760f5ad338a87a55ed38d3ad9d9dd00ac3a30b992f999d6f04c3d0f72baa36",
+      "definition": {
+        "description": "Read a ticket",
+        "inputSchema": {
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "type": "object"
+        },
+        "name": "read_ticket"
+      }
+    }
+  ]
+}
