@@ -1,0 +1,36 @@
+{
+  "RT_MANIFEST": {
+    "#1": {
+      "0409": {
+        "minimum-os": "win10",
+        "execution-level": "as invoker",
+        "ui-access": false,
+        "auto-elevate": false,
+        "dpi-awareness": "system"
+      }
+    }
+  },
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "fixed": {
+          "file_version": "0.1.0.0",
+          "product_version": "0.1.0.0"
+        },
+        "info": {
+          "0409": {
+            "Comments": "Shows what changed in an MCP server's tool list and instructions since you last approved them. https://github.com/achuong10/mcpstet",
+            "CompanyName": "achuong10",
+            "FileDescription": "MCPstet",
+            "FileVersion": "0.1.0",
+            "InternalName": "mcpstet",
+            "LegalCopyright": "Copyright 2026 achuong10. Apache License 2.0.",
+            "OriginalFilename": "mcpstet.exe",
+            "ProductName": "MCPstet",
+            "ProductVersion": "0.1.0"
+          }
+        }
+      }
+    }
+  }
+}
