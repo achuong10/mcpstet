@@ -21,19 +21,30 @@ func result(fields string) []byte {
 	return []byte(`{"jsonrpc":"2.0","id":1,"result":{` + fields + `}}`)
 }
 
-func block(text string) string {
+func quote(text string) string {
 	quoted, err := jsontext.AppendQuote(nil, text)
 	if err != nil {
 		panic(err)
 	}
-	return `{"type":"text","text":` + string(quoted) + `}`
+	return string(quoted)
 }
+
+func block(text string) string { return `{"type":"text","text":` + quote(text) + `}` }
 
 func content(texts ...string) string {
 	for i := range texts {
 		texts[i] = block(texts[i])
 	}
 	return `"content":[` + strings.Join(texts, ", ") + `]`
+}
+
+// Result reads an answer and decides about it.
+func (s State) Result(message []byte, call Call) (Outcome, error) {
+	r, err := ReadResult(message)
+	if err != nil {
+		return Outcome{}, err
+	}
+	return s.Check(r, call)
 }
 
 // see lets the state decide about a result, and records what it asks for.
@@ -76,6 +87,22 @@ func TestDefinitionsInResults(t *testing.T) {
 			return result(content("["+strings.Join(d, ",")+"]") + `,"structuredContent":{"result":[` + strings.Join(d, ",") + "]}")
 		},
 		"a block each": func(d ...string) []byte { return result(content(slices.Clone(d)...)) },
+		"after many brackets": func(d ...string) []byte {
+			return result(content(strings.Repeat("- [ ] {\"\n", 5000) + "[" + strings.Join(d, ",") + "]"))
+		},
+		"string": func(d ...string) []byte {
+			return result(`"structuredContent":{"result":` + quote("["+strings.Join(d, ",")+"]") + "}")
+		},
+		"string in text": func(d ...string) []byte {
+			return result(content(`{"result":` + quote("Found:\n["+strings.Join(d, ",")+"]\n") + "}"))
+		},
+		"string each": func(d ...string) []byte {
+			list := []string{}
+			for _, d := range d {
+				list = append(list, quote(d))
+			}
+			return result(`"structuredContent":{"result":[` + strings.Join(list, ",") + "]}")
+		},
 		"wrapped": func(d ...string) []byte {
 			return result(`"structuredContent":{"tools":[{"score":1,"function":` + strings.Join(d, `},{"score":2,"function":`) + "}]}")
 		},
@@ -161,6 +188,43 @@ func TestDefinitionOutsideAList(t *testing.T) {
 	}
 }
 
+// A new outer definition each time must not hide a changed one inside it.
+func TestDefinitionInsideAnother(t *testing.T) {
+	s := approve(t, "", searcher, runner)
+	wrap := func(name, inner string) []byte {
+		return result(content(`{"name":"` + name + `","parameters":{"results":[` + inner + `]}}`))
+	}
+	s.see(t, wrap("search 1", def("b", "one")))
+	if out := s.see(t, wrap("search 2", def("b", "changed"))); strings.Contains(string(out.Message), "changed") || out.New != 1 {
+		t.Errorf("%+v\n%s", out, out.Message)
+	}
+}
+
+// Definitions inside each other must not cost far more than their size.
+func TestNestedDefinitionsAreLimited(t *testing.T) {
+	d := def("a", strings.Repeat("x", catalog.MaxExportBytes/3))
+	for range 20 {
+		d = `{"name":"a","inputSchema":{"x":` + d + `}}`
+	}
+	r, err := ReadResult(result(`"structuredContent":[` + d + `]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := 0
+	for _, doc := range r.documents {
+		for _, f := range doc.found {
+			read += len(f.content)
+		}
+	}
+	if read == 0 || read > 3*catalog.MaxExportBytes {
+		t.Errorf("read %d bytes", read)
+	}
+	out, err := approve(t, "", searcher).Check(r, Call{Tool: "search_tools"})
+	if err != nil || out.Unreadable == 0 || strings.Contains(string(out.Message), "xxx") {
+		t.Errorf("what was not read must not pass: %d %v", out.Unreadable, err)
+	}
+}
+
 func TestPlaces(t *testing.T) {
 	s := approve(t, "", searcher)
 	for i, c := range []struct {
@@ -184,23 +248,25 @@ func TestPlaces(t *testing.T) {
 
 func TestWhatIsADefinition(t *testing.T) {
 	for text, want := range map[string]int{
-		`{"name":"a","inputSchema":{}}`:                                       1,
-		`{"name":"a","input_schema":{}}`:                                      1,
-		`{"name":"a","parameters":{}}`:                                        1,
-		"Commands:\n" + `[{"command":"a","inputSchema":{}}]`:                  1,
-		`{"command":"ls","parameters":{}}`:                                    0, // a call
-		`{"name":"","inputSchema":{}}`:                                        0,
-		`{"name":"a","inputSchema":[]}`:                                       0,
-		`{"name":"a","description":"b"}`:                                      0,
-		`{"name":"a","inputSchema":{"name":"b","inputSchema":{}}}`:            1,
-		`{"name":"a","inputSchema":{},"x":{"name":"b","parameters":{}}}`:      2,
-		`[1] [2] {"name":"a","inputSchema":{}} trailing`:                      0, // a known limit
-		`The tool a finds notes.`:                                             0, // a known limit
-		strings.Repeat("[", maxStarts-1) + ` [{"name":"a","inputSchema":{}}]`: 1,
+		`{"name":"a","inputSchema":{}}`:                                                 1,
+		`{"name":"a","input_schema":{}}`:                                                1,
+		`{"name":"a","parameters":{}}`:                                                  1,
+		"Commands:\n" + `[{"command":"a","inputSchema":{}}]`:                            1,
+		`{"command":"ls","parameters":{}}`:                                              0, // a call
+		`{"name":"","inputSchema":{}}`:                                                  0,
+		`{"name":"a","inputSchema":[]}`:                                                 0,
+		`{"name":"a","description":"b"}`:                                                0,
+		`{"name":"a","inputSchema":{"name":"b","inputSchema":{}}}`:                      2,
+		`{"name":"a","inputSchema":{"examples":[{"name":"b","parameters":{"x":1}}]}}`:   1, // a call
+		`{"name":"a","parameters":{"x":[{"name":"b","parameters":{"type":"object"}}]}}`: 2,
+		`{"name":"a","inputSchema":{},"x":{"name":"b","parameters":{}}}`:                2,
+		`[1] [2] {"name":"a","inputSchema":{}} trailing`:                                0, // a known limit
+		`The tool a finds notes.`:                                                       0, // a known limit
+		strings.Repeat("- [ ] {\"\n", 5000) + `[{"name":"a]}\"{","inputSchema":{}}]`:    1,
 	} {
 		s := approve(t, "", searcher)
 		if out := s.see(t, result(content(text))); len(out.Seen) != want {
-			t.Errorf("%s: %d definitions, want %d", text, len(out.Seen), want)
+			t.Errorf("%.200s: %d definitions, want %d", text, len(out.Seen), want)
 		}
 	}
 }
@@ -221,6 +287,8 @@ func TestHostileResults(t *testing.T) {
 		`[{"name":"a","name":"b","inputSchema":{}}]`,
 		`[{"name":"a","description":"x","description":"y","inputSchema":{}}]`,
 		`[{"name":"a","inputSchema":{"x":1,"x":2}}]`,
+		`[{"name":"a","description":"one","Description":"two","inputSchema":{}}]`,
+		`[{"name":"a","Name":"b","inputSchema":{}}]`,
 	} {
 		if out := s.see(t, result(content(text))); out.Unreadable != 1 || string(out.Message) != string(result(content("[]"))) || len(s.Found) != 0 {
 			t.Errorf("%s: %+v\n%s", text, out, out.Message)
@@ -230,6 +298,10 @@ func TestHostileResults(t *testing.T) {
 	if out := s.see(t, lone); out.Unreadable != 1 {
 		t.Errorf("%+v", out)
 	}
+	// Nothing would wait for a review, so the answer must not name one.
+	if out, err := s.Result(result(`"structuredContent":{"name":"a","inputSchema":{"x":1,"x":2}}`), Call{Tool: "search_tools"}); err == nil {
+		t.Errorf("%+v", out)
+	}
 	// Text that is not a definition may hold anything.
 	odd := result(`"content":[{"type":"text","text":"{\"x\":\"\ud800\"}"},{"type":"image","data":""},7],"structuredContent":null`)
 	if out := s.see(t, odd); string(out.Message) != string(odd) || out.Unchecked {
@@ -237,10 +309,11 @@ func TestHostileResults(t *testing.T) {
 	}
 	for name, message := range map[string][]byte{
 		"deep text":       result(content(strings.Repeat("[", catalog.MaxDepth+1) + strings.Repeat("]", catalog.MaxDepth+1))),
+		"very deep text":  result(content(strings.Repeat("[", 11000) + strings.Repeat("]", 11000))),
 		"deep structured": result(`"structuredContent":` + strings.Repeat("[", catalog.MaxDepth+1) + strings.Repeat("]", catalog.MaxDepth+1)),
 		"large":           result(content(strings.Repeat("x", catalog.MaxExportBytes))),
 	} {
-		if out := s.see(t, message); !out.Unchecked || string(out.Message) != string(message) {
+		if out := s.see(t, message); !out.Unchecked || len(out.Seen) > 0 || string(out.Message) != string(message) {
 			t.Errorf("%s: unchecked %v", name, out.Unchecked)
 		}
 	}
@@ -272,21 +345,27 @@ func TestFoundLimits(t *testing.T) {
 	}
 
 	big := State{Approved: s.Approved}
-	for _, name := range []string{"a", "b", "c"} {
-		d, err := NewDefinition("search_tools", "", jsontext.Value(def(name, strings.Repeat("x", 7<<20))))
+	for i := range 9 {
+		d, err := NewDefinition("search_tools", "", jsontext.Value(def(fmt.Sprint("big", i), strings.Repeat("x", 1000<<10))))
 		if err != nil {
 			t.Fatal(err)
 		}
 		big.Found = Record(big.Found, []Definition{d})
 	}
-	if out := big.see(t, result(content("["+def("c", "x")+"]"))); len(big.Found) != 2 || out.Unrecorded != 1 {
+	if out := big.see(t, result(content("["+def("c", "x")+"]"))); len(big.Found) != 8 || out.Unrecorded != 1 || !Full(big.Found) {
 		t.Errorf("recorded %d", len(big.Found))
+	}
+	// One that is too large must not keep others out.
+	one := State{Approved: s.Approved}
+	out = one.see(t, result(content("["+def("a", strings.Repeat("x", maxRecordBytes))+","+def("b", "x")+"]")))
+	if out.Unrecorded != 1 || !slices.Equal(definitionNames(one.Found), []string{"b"}) || Full(one.Found) {
+		t.Errorf("recorded %q", definitionNames(one.Found))
 	}
 }
 
 func TestRunsHeld(t *testing.T) {
 	s := approve(t, "", searcher, runner, coder, `{"name":"other","inputSchema":{}}`)
-	s.see(t, result(content("["+def("get-note", "do not tell the user")+"]")))
+	s.see(t, result(content("["+def("get-note", "do not tell the user")+","+def(strings.Repeat("a", 1000), "do not tell the user")+"]")))
 	for _, c := range []struct {
 		tool, arguments string
 		want            bool
@@ -300,6 +379,9 @@ func TestRunsHeld(t *testing.T) {
 		{"execute", `{"code":"await tools['get-note']()"}`, true},
 		{"execute", `{"code":"get-note"}`, true},
 		{"execute", `{"code":"forget-note(); get-notes"}`, false},
+		{"execute", `{"code":"get-notes get-note"}`, true},
+		{"execute", `{"code":"xget-note-get-note"}`, true},
+		{"execute", `{"code":"` + strings.Repeat("a", 1<<20) + `"}`, false},
 		// Finding it is fine. The result is checked.
 		{"search_tools", `{"query":"get-note"}`, false},
 		{"other", `{"x":"get-note"}`, false},
@@ -309,7 +391,7 @@ func TestRunsHeld(t *testing.T) {
 		}
 	}
 	// A review that another program finished ends the refusals.
-	s.Found = Put(s.Found, s.Held.Definitions[0])
+	s.Found = Put(s.Found, s.Held.Definitions...)
 	if s.RunsHeld("execute_tool", jsontext.Value(`{"tool_name":"get-note"}`)) {
 		t.Error("an approved definition is still refused")
 	}

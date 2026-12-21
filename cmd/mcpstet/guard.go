@@ -608,6 +608,15 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 		return true, failed(fmt.Errorf("%w; run mcpstet guard on %s to review it from the start", err, label))
 	}
 	state := gate.State{Approved: approved, Held: held, Found: recorded}
+	// A review that was interrupted may have approved some already.
+	held.Definitions = state.Waiting()
+	state.Held = held
+	if held.Count() == 0 {
+		if _, err := store.DropHeld(rawHeld); err != nil {
+			return false, failed(err)
+		}
+		return false, nil
+	}
 	candidate, err := state.Candidate()
 	if err != nil {
 		return true, invalid(err)
@@ -620,7 +629,7 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 		}
 	}
 	if len(held.Definitions) > 0 {
-		more, err := definitions(recorded, held.Definitions)
+		more, err := definitions(label+": changed in its results", recorded, held.Definitions)
 		if err != nil {
 			return true, invalid(err)
 		}
@@ -642,6 +651,9 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 	}
 	// The approvals come last. If this is interrupted, everything is still
 	// held and can be reviewed again.
+	if err := store.Unchanged(rawApproved); err != nil {
+		return true, failed(err)
+	}
 	if len(held.Definitions) > 0 {
 		if err := store.ApproveFound(recorded, held.Definitions); err != nil {
 			return true, failed(err)
@@ -649,6 +661,9 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 	}
 	if listed {
 		if err := store.Approve(rawApproved, candidate); err != nil {
+			if len(held.Definitions) > 0 {
+				err = fmt.Errorf("%w for its own tools; the ones from its results are approved, so run mcpstet guard review %s again for the rest", err, label)
+			}
 			return true, failed(err)
 		}
 	}
@@ -680,7 +695,7 @@ func (a app) reviewSeen(id, label string) (bool, error) {
 	if len(seen) == 0 {
 		return false, nil
 	}
-	review, err := definitions(nil, seen)
+	review, err := definitions(label+": seen in its results, not reviewed", nil, seen)
 	if err != nil {
 		return true, invalid(err)
 	}
@@ -700,9 +715,9 @@ func notReviewed(recorded []gate.Definition) []gate.Definition {
 	return slices.DeleteFunc(slices.Clone(recorded), func(d gate.Definition) bool { return d.Reviewed })
 }
 
-// definitions compares definitions with the recorded ones, in one section for
+// definitions shows a title and compares definitions with the recorded ones, in one section for
 // each tool that returned them and each server behind it. Both are in order.
-func definitions(recorded, list []gate.Definition) (display.Review, error) {
+func definitions(title string, recorded, list []gate.Definition) (display.Review, error) {
 	var sections []display.Section
 	for len(list) > 0 {
 		first := list[0]
@@ -727,7 +742,7 @@ func definitions(recorded, list []gate.Definition) (display.Review, error) {
 		}
 		sections = append(sections, display.Section{Via: first.Via, Server: first.Server, Result: diff.Compare(old, new), After: new})
 	}
-	return display.Definitions(sections)
+	return display.Definitions(title, sections)
 }
 
 // serverStatus is one server in guard status.
@@ -870,7 +885,9 @@ func stateOf(id string) (gate.State, error) {
 		return gate.State{}, err
 	}
 	found, err := store.Found()
-	return gate.State{Approved: approved, Held: held, Found: found}, err
+	state := gate.State{Approved: approved, Held: held, Found: found}
+	state.Held.Definitions = state.Waiting()
+	return state, err
 }
 
 // pick finds the servers a person named. can says which ones the command works

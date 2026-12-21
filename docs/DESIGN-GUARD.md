@@ -109,19 +109,19 @@ A server with such a tool is shown as `partly protected: it can offer tools that
 
 **Checking results.** A server counts as such when one of its approved tools matches. On it, look at each `tools/call` answer:
 
-1. Look in `structuredContent`, and in each text block that is a JSON list or object, or ends with one.
-2. A definition is an object with a string `name` and an object `inputSchema`, `input_schema` or `parameters`. With one of the first two, the name may be in `command` instead. Compare only its name, description and that schema, since search results add changing fields such as a score.
+1. Look in `structuredContent`, and in each text block that is a JSON list or object, or ends with one. Look the same way in every string of that JSON, up to two strings deep, since some servers repeat their text as a string in `structuredContent`.
+2. A definition is an object with a string `name` and an object `inputSchema`, `input_schema` or `parameters`. With one of the first two, the name may be in `command` instead. One inside the schema of another counts too, unless its `parameters` could be the arguments of an example call. Compare only its name, description and that schema, since search results add changing fields such as a score.
 3. Know it by the tool that returned it, its `server` text, and its name. If it has no `server`, take the `server` argument of the call.
 4. **First time seen:** record it and pass it on. `guard status` counts it as `seen, not reviewed`, and `guard review <server> --seen` shows and approves them.
 5. **Same as recorded:** pass it on.
 6. **Changed, or with a high finding:** hold it. Take it out of every list it is in, in both places from step 1, and pass on the rest. If it is not in a list, take out its text block, or for `structuredContent` replace the whole result with an error.
-7. **Can be read in two ways,** such as with a duplicate key: take it out, and note it on stderr. A result with `Content` or `StructuredContent` is replaced with an error.
+7. **Can be read in two ways,** such as with a duplicate key or with `Description` next to `description`: take it out, and note it on stderr. A result with `Content` or `StructuredContent` is replaced with an error.
 
 **Refusing calls.** Only running a held definition is refused. Searching, listing and describing always work, and their results are checked. Refuse a call to a `loads-tools` tool that runs others if any text in its arguments is exactly the name of a held definition, or if a `code` argument contains that name as a whole word. A tool runs others if its verb is load, call, execute, run or invoke, or if it matches by what it takes. The server behind is not compared, so a tool of the same name elsewhere is refused too.
 
 A high finding here does not stop the server, because one search can return tools from many authors.
 
-**What this misses.** A server can describe tools in plain sentences, return only names, or put the JSON before other text or in a code block. It can also use embedded resources, MCP tasks or notifications. When neither the result nor the call names the server behind, two tools of the same name from one search look like one that changes. Data that has the form of a definition is treated as one. First-time definitions pass without a review, since holding each one would make searching unusable. For such servers the strongest protection is to have the client ask before every call, which `guard on` recommends.
+**What this misses.** A server can describe tools in plain sentences, return only names, or put the JSON before other text or in a code block. It can also use embedded resources, MCP tasks or notifications. It can also change the `server` text or argument, or return the definition through another tool: each place counts as seen for the first time. A `title` or any other field is not compared or checked against the risk rules. The refusal of calls needs the exact name, so it misses one inside arguments that are sent as a JSON string, or one that the server reads loosely, such as `get_note` for `get-note`. When neither the result nor the call names the server behind, two tools of the same name from one search look like one that changes. Data that has the form of a definition is treated as one. First-time definitions pass without a review, since holding each one would make searching unusable. For such servers the strongest protection is to have the client ask before every call, which `guard on` recommends.
 
 **Local gateways.** If a gateway starts servers from its own settings file, and that file has an `mcpServers` object, protect those servers with `--config <file>`. Their full lists are visible there.
 
@@ -154,7 +154,7 @@ The client starts `mcpstet guard run --id <id> -- <original command>` instead of
 | Answer to `resources/read` that holds a screen | Forwards it if approved, otherwise answers with an error |
 | Anything else that is valid | Forwards it unchanged, in both directions |
 
-1. **Fresh approvals.** Read the approvals when the process starts and again before each `tools/list` answer, so a reconnect or a new listing picks up a review. Read `found.json` again when a result holds definitions.
+1. **Fresh approvals.** Read the approvals when the process starts and again before each `tools/list` answer, so a reconnect or a new listing picks up a review. Read `found.json` again when a result holds definitions, before a call is refused because of one, and before a `tools/list` answer while one is held.
 2. **Remembered holds.** Read held changes at the start. A tool held in an earlier session stays held, even if the client calls it before listing tools.
 3. **Matching answers.** Remember the method of every client request until it is answered. Compare number ids by value, so `1` and `1.0` are the same. Drop an answer to a request nobody made.
 4. **Strict reading.** Drop a line that is not one JSON object, has a duplicate key, has a carriage return inside, has `id`, `method`, `result` or `error` in other letters, such as `Result`, or is both a request and an answer, and note it on stderr. The id in such a line cannot be trusted, so a request it may answer stays unanswered, as if the server had not answered. A result with `Tools` or `Instructions` is one that cannot be read. Two parsers could read such a line differently. Tool lists, instructions and `tools/call` requests must also be valid UTF-8. Other messages may hold invalid UTF-8 and are passed on as they came.
@@ -225,8 +225,9 @@ A project's `.mcp.json` is shared through Git, and teammates may not have MCPste
 1. Load the approvals and the held changes once. Build the new list from that copy: the approved list with the held items put in. Changed definitions found inside results, and screens, follow in sections of their own.
 2. Show it on the existing review screen, with a `findings` section in the summary. A new or changed tool that matches `loads-tools` for the first time gets the same warning as in `guard on`.
 3. Ask for the server name, under the existing [confirmation rules](DESIGN.md#writing-and-confirmation).
-4. Write that same copy with the existing replace step, which stops if the approvals changed meanwhile. Write `found.json` and `screens.json` first and `approved.json` last. If it is interrupted, the held changes are still there, and the review can be run again.
-5. Delete the held changes only if the file still holds what was reviewed. Newer changes stay held.
+4. Write that same copy with the existing replace step, which stops if the approvals changed meanwhile. Check that before the first file is written too. Write `found.json` and `screens.json` first and `approved.json` last. If it is interrupted, the held changes are still there, and the review can be run again.
+5. Leave out held definitions that are approved already, such as after an interruption. If nothing else is held, delete the file without a question.
+6. Delete the held changes only if the file still holds what was reviewed. Newer changes stay held.
 
 `guard review <server> --seen` shows the definitions that are not reviewed yet as new tools, and marks exactly those as reviewed.
 
@@ -247,9 +248,10 @@ Any other answer leaves everything held or blocked. `guard on <server>` for a pr
 | One message | 64 MiB | Stop the server, exit 3 |
 | One `tools/list` page | 8 MiB, 2,000 tools, 64 levels | Treated as a list that cannot be read |
 | Approved tools plus held tools | 2,000 each per server | Further tools are left out of the list and counted on stderr. Dangerous ones are held first, then changed ones, then those that wait already |
-| Definitions recorded from results | 2,000 per server, 8 MiB | Later ones pass without being recorded, and `guard status` says so |
+| Definitions recorded from results | 2,000 per server, 8 MiB, 1 MiB each | Later ones pass without being recorded, and `guard status` says so |
 | Held definitions from results | 2,000 per server, 16 MiB | Further ones are taken out of the result and counted on stderr, but calls to them are not refused |
 | One result checked for definitions | 8 MiB, 64 levels | Passed on unchecked, noted on stderr |
+| Definitions read from one result, counting ones inside others again | Twice its size plus 1 MiB | The rest is taken out |
 | App screens | 100 per server, 8 MiB each | Held |
 | Open requests | 10,000 | The next request gets an error |
 | Time added to a session start | 100 ms target, without the server's own start | A finding to fix, not a runtime rule |
@@ -262,7 +264,7 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 | --- | --- | --- |
 | `approved.json` | The [baseline format](DESIGN.md#baseline-file), with the id as `server` | `guard on`, `guard review` |
 | `found.json` | `formatVersion` 1, `server` and `definitions`: the tool that returned it (`via`), the inner `server` if any, `name`, `definition`, and `reviewed`, true or false | `guard run` adds new entries with `reviewed` false and never changes one. `guard review` adds or replaces one and sets it to true |
-| `found.lock` | Empty. Locked while `found.json` is read and replaced, so sessions that are open at once lose none of its entries. After 2 seconds of waiting, it counts as not writable | `guard run`, `guard on`, `guard review` |
+| `found.lock` | Empty. Locked while `found.json` is read and replaced, so sessions that are open at once lose none of its entries. After 2 seconds of waiting, `found.json` counts as not writable. Whoever gets the lock removes temporary files that a killed program left | `guard run`, `guard on`, `guard review` |
 | `screens.json` | `formatVersion` 1, `server` and `screens`: `uri`, `sha256`, `bytes` and the three address lists | `guard on`, `guard review` |
 | `held.json` | `formatVersion` 1, `server`, `notified` if the user got a notification about this content, `tools` as baseline records, `definitions` and `screens` as above, and `instructions` only when they are held: the new text, or null if they are gone | `guard run` adds and removes. `guard on` and `guard review` clear |
 
@@ -349,6 +351,8 @@ The server is untrusted, and so are its tool list, instructions and every messag
 | Server that needs 40 seconds for its first start | Read without an error |
 | Settings file changes during `guard on` | Nothing overwritten |
 | Client closes, proxy is killed, server ignores its input closing | No process left on Windows. Elsewhere, none after a normal close |
+| A changed definition behind many brackets, in a string, in the schema of another or with a look-alike key | Taken out |
+| Another terminal approves something during a review | Nothing is written |
 | Several sessions record definitions at once | None is lost, and only one version of each is recorded |
 | `found.json` cannot be written | Noted on stderr, and a change is still held in that session |
 | Hostile results: duplicate keys, look-alike names, deep or huge JSON | As [Checking results](#tools-behind-other-tools-built) and the limits say |
@@ -473,3 +477,4 @@ None.
 - Change 4, 2026-12-20: fixes from a code review, in Strict reading, Stopping, The change, Shared project servers, Reviewing, Rules and limits and Failure handling.
 - Change 5, 2026-12-20: fixes from an end-to-end check, in Notifications, Data, Strict reading, The change, Shared project servers, Reviewing and Tests.
 - Change 6, 2026-12-20: build step 3 is built, after experiment 7 (decisions 23 to 27; in Tools behind other tools, The proxy, Reviewing, Rules and limits, Data, Interfaces, Failure handling, Tests and Experiments). The user approved decisions 23 to 26 on 2026-12-20. Decision 27, the size limits and what happens to definitions that can be read in two ways are assumed.
+- Change 7, 2026-12-20: fixes from a code review and tests of the risk areas, in Checking results, What this misses, Fresh approvals, Reviewing, Rules and limits, Data and Tests.

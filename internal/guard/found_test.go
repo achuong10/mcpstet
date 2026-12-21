@@ -210,6 +210,54 @@ func TestApprovedDefinitionReachesRunningSession(t *testing.T) {
 	}
 }
 
+// A review while the session is open counts at once, and what it approved does
+// not come back when the session saves something else.
+func TestReviewDuringSession(t *testing.T) {
+	home(t)
+	approve(t, "", searchTools, executeTool)
+	c := connect(t, play(t, scenario{
+		Pages:   [][]string{{searchTools, executeTool, def("new", "x")}},
+		Results: map[string][]string{"search_tools": {catalogOf(def("a", "one")), catalogOf(def("a", "changed"))}},
+	}))
+	c.call("search_tools")
+	c.call("search_tools")
+	store, err := Open(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := errors.Join(store.ApproveFound(recorded(t), held(t).Definitions), store.ClearHeld()); err != nil {
+		t.Fatal(err)
+	}
+	c.ask("tools/list", "{}")
+	if h := held(t); len(h.Tools) != 1 || len(h.Definitions) != 0 {
+		t.Errorf("held %+v", h)
+	}
+	if got := c.run("a"); !strings.Contains(got, "done") {
+		t.Error(got)
+	}
+
+	// The same without a list in between.
+	if _, err := store.Record(nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ApproveFound(recorded(t), []gate.Definition{definition(t, "a", "third")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.call("search_tools"); strings.Contains(got, "changed") {
+		t.Error(got)
+	}
+	if got := c.run("a"); !strings.Contains(got, `"error"`) {
+		t.Error(got)
+	}
+	if err := store.ApproveFound(recorded(t), []gate.Definition{definition(t, "a", "changed")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.run("a"); !strings.Contains(got, "done") {
+		t.Error(got)
+	}
+}
+
 func TestFoundCannotBeWritten(t *testing.T) {
 	home(t)
 	approve(t, "", searchTools, executeTool)
@@ -373,6 +421,41 @@ func TestFoundStore(t *testing.T) {
 	}
 }
 
+// Large definitions, and what a killed session left, must not stop the guard
+// from recording others.
+func TestRecordStaysWritable(t *testing.T) {
+	home(t)
+	approve(t, "", searchTools)
+	left := filepath.Join(folder(t), foundFile+".ABC.tmp")
+	if err := os.WriteFile(left, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// In the file, each of these characters takes six bytes.
+	large := func(name string, size int) string {
+		return `{"name":"` + name + `","description":"` + strings.Repeat("\x7f", size) + `","inputSchema":{}}`
+	}
+	var most []string
+	for i := range 7 {
+		most = append(most, large(fmt.Sprint("m", i), 1000<<10))
+	}
+	c := connect(t, play(t, scenario{Results: map[string][]string{"search_tools": {
+		catalogOf(large("x", 3<<20)), `{"structuredContent":[` + strings.Join(most, ",") + `]}`, catalogOf(def("a", "one")),
+	}}}))
+	for range 3 {
+		c.call("search_tools")
+	}
+	c.close()
+	if found := recorded(t); len(found) != 8 || found[0].Name != "a" {
+		t.Errorf("recorded %d: %s", len(found), c.logs)
+	}
+	if !strings.Contains(c.logs.String(), "more or larger") {
+		t.Errorf("%s", c.logs)
+	}
+	if _, err := os.Stat(left); err == nil {
+		t.Error("the file of a killed session is still there")
+	}
+}
+
 // Held definitions that are too large to save must not cost a held tool.
 func TestFloodKeepsHeldTools(t *testing.T) {
 	home(t)
@@ -395,6 +478,11 @@ func TestFloodKeepsHeldTools(t *testing.T) {
 	s.save(false, true)
 	if h := held(t); len(h.Tools) != 1 || len(h.Definitions) != 0 {
 		t.Errorf("held %d tools and %d definitions", len(h.Tools), len(h.Definitions))
+	}
+	// Blocking keeps the others too, if they fit.
+	s.save(true, true)
+	if h := held(t); len(h.Tools) != 1 {
+		t.Errorf("held %d tools", len(h.Tools))
 	}
 	if !strings.Contains(c.logs.String(), "cannot save the held changes") {
 		t.Errorf("%s", c.logs)

@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/achuong10/mcpstet/internal/baseline"
 	"github.com/achuong10/mcpstet/internal/catalog"
@@ -129,6 +130,15 @@ func (s *Store) Approved() (*catalog.Catalog, []byte, error) {
 	}
 	c.HasServerResult = true
 	return c, raw, nil
+}
+
+// Unchanged returns ErrChanged if the approvals are not the reviewed ones.
+func (s *Store) Unchanged(reviewed []byte) error {
+	current, err := s.read(approvedFile)
+	if err == nil && !bytes.Equal(current, reviewed) {
+		return ErrChanged
+	}
+	return err
 }
 
 // Approve writes the approved list. reviewed is the file the review was based
@@ -421,19 +431,32 @@ func (s *Store) changeFound(change func([]gate.Definition) ([]gate.Definition, e
 	}
 	data, err := display.Marshal(foundDocument{foundFormat, s.id, encodeDefinitions(found)}, baseline.MaxBytes)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w; mcpstet guard on %s starts it over", foundFile, err, s.id)
 	}
 	return found, s.write(foundFile, data, nil)
 }
 
+// lockFound also removes what a killed program left while it had the lock.
 func (s *Store) lockFound() (unlock func() error, err error) {
-	f, err := s.root.OpenFile(foundLock, os.O_CREATE|os.O_RDWR, 0o600)
+	var f *os.File
+	for range 10 {
+		// When several programs create the file at once, macOS can answer that
+		// it does not exist.
+		if f, err = s.root.OpenFile(foundLock, os.O_CREATE|os.O_RDWR, 0o600); !errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	if err != nil {
 		return nil, err
 	}
 	if err := files.Lock(f); err != nil {
 		f.Close()
-		return nil, err
+		return nil, fmt.Errorf("%s: %w; try again", foundFile, err)
+	}
+	left, _ := fs.Glob(s.root.FS(), foundFile+".*.tmp")
+	for _, name := range left {
+		s.root.Remove(name)
 	}
 	return f.Close, nil
 }

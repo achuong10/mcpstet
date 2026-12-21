@@ -19,10 +19,11 @@ type Section struct {
 }
 
 // Definitions shows new and changed definitions found in results, in the way
-// the tools of a server are shown.
-func Definitions(sections []Section) (Review, error) {
+// the tools of a server are shown. The title names the server.
+func Definitions(title string, sections []Section) (Review, error) {
 	return renderReview(func(w io.Writer) {
 		cells := maxReviewCells
+		fmt.Fprintf(w, "\n%s\n", Line(title))
 		for _, s := range sections {
 			where := ""
 			if s.Server != "" {

@@ -224,7 +224,7 @@ func (s *session) admit(m message) bool {
 			if slices.ContainsFunc(s.state.Held.Tools, func(t catalog.Tool) bool { return t.Name == m.call.Tool }) {
 				reply = "MCPstet: this tool is not approved, so it was not called. Only the user can approve it, by running this in a terminal: mcpstet guard review " + s.ID
 			}
-		case m.method == "tools/call" && s.loads && s.state.RunsHeld(m.call.Tool, arguments):
+		case m.method == "tools/call" && s.loads && s.runsHeld(m.call.Tool, arguments):
 			pass, reply = false, "MCPstet: this call names a tool that changed or looks dangerous, so nothing was called. Only the user can approve that tool, by running this in a terminal: mcpstet guard review "+s.ID
 		default:
 			s.open[key] = message{id: m.id, method: m.method, call: m.call}
@@ -253,6 +253,16 @@ func (s *session) admit(m message) bool {
 		s.send(errorAnswer(m.id, refused, reply))
 	}
 	return pass
+}
+
+// runsHeld reports whether a call would run a tool whose definition is held. A
+// review may have approved it since. s.mu is held.
+func (s *session) runsHeld(tool string, arguments jsontext.Value) bool {
+	if !s.state.RunsHeld(tool, arguments) {
+		return false
+	}
+	s.refreshFound()
+	return s.state.RunsHeld(tool, arguments)
 }
 
 // fromServer passes on what the server sends, until it closes its output.
@@ -319,6 +329,10 @@ func (s *session) answered(m *message) bool {
 	if err == nil {
 		s.state.Approved = approved
 		s.loads = s.state.LoadsTools()
+		if len(s.state.Held.Definitions) > 0 {
+			// A review may have approved them.
+			s.refreshFound()
+		}
 		out, err = decide(m.raw)
 	}
 	if err != nil {
@@ -351,14 +365,18 @@ const uncheckable = "MCPstet: the server's answer could not be checked, so it wa
 // checkResult takes definitions that changed or look dangerous out of the
 // result of a tool call. s.mu is held.
 func (s *session) checkResult(m *message, asked message) {
-	out, err := s.state.Result(m.raw, asked.call)
-	if err == nil && out.Definitions > 0 {
-		// A review or another session may have changed what is recorded.
-		s.refreshFound()
-		if out, err = s.state.Result(m.raw, asked.call); err == nil && len(out.Seen) > 0 {
+	var out gate.Outcome
+	r, err := gate.ReadResult(m.raw)
+	if err == nil {
+		if r.HasDefinitions() {
+			// A review or another session may have changed what is recorded.
+			s.refreshFound()
+		}
+		out, err = s.state.Check(r, asked.call)
+		if err == nil && len(out.Seen) > 0 {
 			s.record(out.Seen)
 			// Another session may have been first, with another version.
-			out, err = s.state.Result(m.raw, asked.call)
+			out, err = s.state.Check(r, asked.call)
 		}
 	}
 	if err != nil {
@@ -374,7 +392,7 @@ func (s *session) checkResult(m *message, asked message) {
 	}
 	if out.Unrecorded > 0 && !s.full {
 		s.full = true
-		s.note("%s: its results hold more tool definitions than MCPstet records; later ones are not checked for changes", s.ID)
+		s.note("%s: its results hold more or larger tool definitions than MCPstet records; the others are not checked for changes", s.ID)
 	}
 	if out.Dropped > 0 {
 		s.note("%s: cannot remember %d more held tool definitions; too many are waiting for a review", s.ID, out.Dropped)
@@ -414,7 +432,7 @@ func (s *session) record(seen []gate.Definition) {
 	s.unsaved = append(s.unsaved, seen...)
 	found, err := s.store.Record(s.unsaved)
 	if err != nil {
-		s.note("%s: cannot save the tool definitions in its results: %v", s.ID, err)
+		s.note("%s: cannot save the tool definitions in its results, so later sessions may miss changes to them: %v", s.ID, err)
 		s.state.Found = gate.Record(s.state.Found, seen)
 		return
 	}
@@ -425,15 +443,21 @@ func (s *session) record(seen []gate.Definition) {
 // be notified about them. s.mu is held.
 func (s *session) save(blocked, isNew bool) {
 	err := s.store.SetHeld(s.state.Held, isNew)
-	if err != nil && len(s.state.Held.Definitions) > 0 {
-		// A flood of definitions must not cost the held tools.
-		rest := s.state.Held
-		rest.Definitions = nil
-		err = errors.Join(err, s.store.SetHeld(rest, isNew))
+	saved := err == nil
+	try := func(less gate.Held) {
+		again := s.store.SetHeld(less, isNew)
+		saved = again == nil
+		err = errors.Join(err, again)
 	}
-	if err != nil && blocked {
+	if !saved && len(s.state.Held.Definitions) > 0 {
+		// A flood of definitions must not cost the held tools.
+		less := s.state.Held
+		less.Definitions = nil
+		try(less)
+	}
+	if !saved && blocked {
 		// The server must not start again, even if the rest is lost.
-		err = errors.Join(err, s.store.SetHeld(s.state.Dangerous(), isNew))
+		try(s.state.Dangerous())
 	}
 	if err != nil {
 		s.note("%s: cannot save the held changes: %v", s.ID, err)

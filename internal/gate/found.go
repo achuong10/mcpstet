@@ -22,6 +22,9 @@ const (
 	// one server.
 	MaxFound      = 2000
 	maxFoundBytes = 8 << 20
+	// maxRecordBytes limits one recorded definition. The last mebibyte of the
+	// record stays free for one, so it is full before one does not fit.
+	maxRecordBytes = 1 << 20
 	// maxHeldBytes limits the held definitions, together with MaxHeld.
 	maxHeldBytes = 16 << 20
 )
@@ -102,7 +105,7 @@ func Record(list, seen []Definition) []Definition {
 	list = slices.Clone(list)
 	size := sizeOf(list)
 	for _, d := range seen {
-		if !isFull(len(list), size) && Lookup(list, d) == nil {
+		if fits(len(list), size, d) && Lookup(list, d) == nil {
 			list = put(list, d)
 			size += d.size()
 		}
@@ -113,7 +116,11 @@ func Record(list, seen []Definition) []Definition {
 // Full reports whether later definitions are no longer recorded.
 func Full(list []Definition) bool { return isFull(len(list), sizeOf(list)) }
 
-func isFull(count, size int) bool { return count >= MaxFound || size >= maxFoundBytes }
+func isFull(count, size int) bool { return count >= MaxFound || size > maxFoundBytes-maxRecordBytes }
+
+func fits(count, size int, d Definition) bool {
+	return !isFull(count, size) && d.size() <= maxRecordBytes
+}
 
 func sizeOf(list []Definition) int {
 	size := 0
@@ -125,8 +132,8 @@ func sizeOf(list []Definition) int {
 
 func (d Definition) size() int { return len(d.Via) + len(d.Server) + len(d.Name) + len(d.Content) }
 
-// waiting returns the held definitions that were not approved since.
-func (s State) waiting() []Definition {
+// Waiting returns the held definitions that were not approved since.
+func (s State) Waiting() []Definition {
 	var waiting []Definition
 	for _, d := range s.Held.Definitions {
 		if old := Lookup(s.Found, d); old == nil || !old.Equal(d) {
@@ -165,7 +172,7 @@ func (s State) RunsHeld(tool string, arguments jsontext.Value) bool {
 		return false
 	}
 	held := map[string]bool{}
-	for _, d := range s.waiting() {
+	for _, d := range s.Waiting() {
 		held[d.Name] = true
 	}
 	if len(held) == 0 {
@@ -191,6 +198,7 @@ func (s State) RunsHeld(tool string, arguments jsontext.Value) bool {
 // underscore next to it.
 func hasWord(text, word string) bool {
 	inWord := func(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
+	first, _ := utf8.DecodeRuneInString(word)
 	for at := 0; ; {
 		i := strings.Index(text[at:], word)
 		if i < 0 {
@@ -201,8 +209,15 @@ func hasWord(text, word string) bool {
 		if !inWord(before) && (size == 0 || !inWord(after)) {
 			return true
 		}
-		_, first := utf8.DecodeRuneInString(word)
-		at += i + first
+		// If it starts like a word, it cannot start again inside this one.
+		at += i
+		for {
+			r, size := utf8.DecodeRuneInString(text[at:])
+			at += size
+			if size == 0 || !inWord(first) || !inWord(r) {
+				break
+			}
+		}
 	}
 }
 
@@ -238,21 +253,13 @@ func ReadCall(message []byte) (call Call, arguments jsontext.Value) {
 	return call, arguments
 }
 
-// Result decides about an answer to tools/call on a server that loads tools.
+// Check decides about an answer to tools/call on a server that loads tools.
 // A definition passes when it is seen for the first time or is the recorded
-// one. An error means that readers could disagree about the whole answer.
-func (s State) Result(message []byte, call Call) (Outcome, error) {
-	out := Outcome{Message: message, Held: s.Held}
-	out.Held.Definitions = s.waiting()
-	if len(message) > catalog.MaxExportBytes {
-		out.Unchecked = true
-		return out, nil
-	}
-	r, err := readToolResult(message)
-	if err != nil {
-		return Outcome{}, err
-	}
-	out.Unchecked = r.unchecked
+// one. An error means that the whole answer must not pass, and that a review
+// would not help.
+func (s State) Check(r *ToolResult, call Call) (Outcome, error) {
+	out := Outcome{Held: s.Held, Unchecked: r.unchecked}
+	out.Held.Definitions = s.Waiting()
 
 	// Maps, because a hostile result can hold hundreds of thousands.
 	known := make(map[place]Definition, len(s.Found))
@@ -263,9 +270,9 @@ func (s State) Result(message []byte, call Call) (Outcome, error) {
 	held := out.Held.Definitions
 	matched, refused := map[place]bool{}, map[place]Definition{}
 	for _, doc := range r.documents {
-		out.Definitions += len(doc.found)
 		for i := range doc.found {
 			f := &doc.found[i]
+			f.drop = false
 			if f.content == nil {
 				f.drop = true
 				out.Unreadable++
@@ -278,14 +285,18 @@ func (s State) Result(message []byte, call Call) (Outcome, error) {
 				matched[at] = true
 				continue
 			}
-			var before *catalog.Tool
+			var dangerous bool
 			if recorded {
-				t := old.tool()
-				before = &t
+				before := old.tool()
+				dangerous = risk.High(risk.Tool(d.tool(), &before))
+			} else {
+				if f.dangerous == nil {
+					f.dangerous = new(risk.High(risk.Tool(d.tool(), nil)))
+				}
+				dangerous = *f.dangerous
 			}
-			dangerous := risk.High(risk.Tool(d.tool(), before))
 			if !recorded && !dangerous && Lookup(held, d) == nil {
-				if isFull(len(known), size) {
+				if !fits(len(known), size, d) {
 					out.Unrecorded++
 				} else {
 					known[at] = d
@@ -327,7 +338,9 @@ func (s State) Result(message []byte, call Call) (Outcome, error) {
 			out.New++
 		}
 	}
-	out.Message = r.without()
+	if out.Message = r.without(); out.Message == nil && len(refused) == 0 {
+		return Outcome{}, errors.New("a tool definition in it can be read in more than one way")
+	}
 	return out, nil
 }
 
@@ -349,22 +362,29 @@ func limitHeld(held []Definition, rank func(Definition) int) ([]Definition, int)
 	return ranked, len(held) - keep
 }
 
-// toolResult is an answer to tools/call with the JSON documents inside it.
-type toolResult struct {
-	message   []byte
-	blocks    []jsonedit.Span
+// ToolResult is an answer to tools/call with the definitions in it.
+type ToolResult struct {
+	// documents start with the message. One that is inside another comes after
+	// it.
 	documents []*document
 	unchecked bool
+	// left is how many bytes of definitions are still read. Ones inside each
+	// other would otherwise cost far more than the size of the answer.
+	left int
 }
 
-// document is structured content, or JSON in a text block.
+// document is a JSON text that can hold definitions: the message, a text block
+// or another string.
 type document struct {
 	data  []byte
 	found []found
-	// block is the index of the text block, or -1 for structured content.
-	block int
-	// text is the place of the text in the message.
-	text jsonedit.Span
+	// parent holds this document as a string at text, or is nil for the
+	// message. in and item are the nearest list around that string.
+	parent *document
+	text   jsonedit.Span
+	in     *array
+	item   int
+	depth  int
 }
 
 // found is a definition in a document.
@@ -374,16 +394,33 @@ type found struct {
 	server string
 	// content is nil if readers could disagree about it.
 	content jsontext.Value
+	// likeCall means that it could be a call with its arguments as well.
+	likeCall bool
 	// in is the nearest list around it, or nil. item is its place there.
 	in   *array
 	item int
 	drop bool
+	// dangerous is whether it is when nothing is recorded, once that is known.
+	dangerous *bool
 }
 
 type array struct{ items []jsonedit.Span }
 
-func readToolResult(message []byte) (*toolResult, error) {
-	r := &toolResult{message: message}
+// HasDefinitions reports whether anything in the answer depends on what is
+// recorded.
+func (r *ToolResult) HasDefinitions() bool {
+	return slices.ContainsFunc(r.documents, func(d *document) bool { return len(d.found) > 0 })
+}
+
+// ReadResult finds the definitions in an answer to tools/call. An error means
+// that readers could disagree about the whole answer.
+func ReadResult(message []byte) (*ToolResult, error) {
+	root := &document{data: message}
+	r := &ToolResult{documents: []*document{root}, left: 2*len(message) + 1<<20}
+	if len(message) > catalog.MaxExportBytes {
+		r.unchecked = true
+		return r, nil
+	}
 	result, ok, err := jsonedit.Find(message, "result")
 	if err != nil {
 		return nil, err
@@ -399,16 +436,18 @@ func readToolResult(message []byte) (*toolResult, error) {
 		return nil, err
 	}
 	if at, ok := jsonedit.Field(members, "structuredContent"); ok {
-		r.add(&document{data: message, block: -1}, at)
+		r.scan(root, at)
 	}
 	content, ok := jsonedit.Field(members, "content")
 	if !ok || content.Of(message).Kind() != '[' {
 		return r, nil
 	}
-	if r.blocks, err = jsonedit.Array(message, content); err != nil {
+	items, err := jsonedit.Array(message, content)
+	if err != nil {
 		return nil, err
 	}
-	for i, block := range r.blocks {
+	blocks := &array{items}
+	for i, block := range items {
 		if block.Of(message).Kind() != '{' {
 			continue
 		}
@@ -419,73 +458,84 @@ func readToolResult(message []byte) (*toolResult, error) {
 		if err := jsonedit.Lookalike(fields, "type", "text"); err != nil {
 			return nil, err
 		}
-		at, ok := jsonedit.Field(fields, "text")
-		if !ok || at.Of(message).Kind() != '"' {
-			continue
-		}
-		text := unquote(at.Of(message))
-		if start, ok := jsonAtEnd(text); ok {
-			r.add(&document{data: text, block: i, text: at}, jsonedit.Span{Start: start, End: len(text)})
+		if at, ok := jsonedit.Field(fields, "text"); ok && at.Of(message).Kind() == '"' {
+			r.text(root, at, blocks, i)
 		}
 	}
 	return r, nil
 }
 
-// add looks for definitions in a document.
-func (r *toolResult) add(doc *document, at jsonedit.Span) {
-	s := scanner{data: doc.data, base: at.Start, d: tolerant(doc.data[at.Start:at.End])}
+// text looks for definitions in a string of a document.
+func (r *ToolResult) text(parent *document, at jsonedit.Span, in *array, item int) {
+	data := unquote(at.Of(parent.data))
+	if start, ok := jsonAtEnd(data); ok {
+		doc := &document{data: data, parent: parent, text: at, in: in, item: item, depth: parent.depth + 1}
+		r.documents = append(r.documents, doc)
+		r.scan(doc, jsonedit.Span{Start: start, End: len(data)})
+	}
+}
+
+// scan looks for definitions in a value of a document, and in its strings.
+func (r *ToolResult) scan(doc *document, at jsonedit.Span) {
+	s := scanner{data: doc.data, base: at.Start, d: tolerant(doc.data[at.Start:at.End]), left: &r.left}
 	if _, err := s.value(nil, 0, 0); err != nil {
 		r.unchecked = true
 		return
 	}
-	if doc.found = s.found; len(doc.found) > 0 {
-		r.documents = append(r.documents, doc)
+	doc.found = s.found
+	if doc.depth > 0 && doc.parent.depth > 0 {
+		// A string in a string in a string: no server does that.
+		return
+	}
+	for _, text := range s.texts {
+		r.text(doc, text.at, text.in, text.item)
 	}
 }
 
 // without returns the message without the dropped definitions, or nil if one
 // is not in any list.
-func (r *toolResult) without() []byte {
-	var edits []jsonedit.Edit
-	blocks := map[int]bool{}
+func (r *ToolResult) without() []byte {
+	type list struct {
+		doc *document
+		in  *array
+	}
+	lists := map[list]map[int]bool{}
 	for _, doc := range r.documents {
-		lists := map[*array]map[int]bool{}
 		for _, f := range doc.found {
-			switch {
-			case !f.drop:
-			case f.in != nil:
-				if lists[f.in] == nil {
-					lists[f.in] = map[int]bool{}
-				}
-				lists[f.in][f.item] = true
-			case doc.block < 0:
-				return nil
-			default:
-				// The text blocks are a list too.
-				blocks[doc.block] = true
+			if !f.drop {
+				continue
 			}
-		}
-		var cuts []jsonedit.Edit
-		for list, items := range lists {
-			cuts = append(cuts, jsonedit.Cut(list.items, func(i int) bool { return items[i] })...)
-		}
-		switch {
-		case len(cuts) == 0:
-		case doc.block < 0:
-			edits = append(edits, cuts...)
-		default:
-			// An error only means that invalid UTF-8 was replaced.
-			quoted, _ := jsontext.AppendQuote(nil, jsonedit.Apply(doc.data, cuts))
-			edits = append(edits, jsonedit.Edit{Span: doc.text, With: quoted})
+			at, in, item := doc, f.in, f.item
+			// Without a list in this text, the text itself may be in one.
+			for in == nil && at.parent != nil {
+				at, in, item = at.parent, at.in, at.item
+			}
+			if in == nil {
+				return nil
+			}
+			if lists[list{at, in}] == nil {
+				lists[list{at, in}] = map[int]bool{}
+			}
+			lists[list{at, in}][item] = true
 		}
 	}
-	if len(blocks) > 0 {
-		edits = append(edits, jsonedit.Cut(r.blocks, func(i int) bool { return blocks[i] })...)
+	edits := map[*document][]jsonedit.Edit{}
+	for l, items := range lists {
+		edits[l.doc] = append(edits[l.doc], jsonedit.Cut(l.in.items, func(i int) bool { return items[i] })...)
 	}
-	if len(edits) == 0 {
-		return r.message
+	for _, doc := range slices.Backward(r.documents) {
+		if doc.parent == nil || len(edits[doc]) == 0 {
+			continue
+		}
+		// An error only means that invalid UTF-8 was replaced.
+		quoted, _ := jsontext.AppendQuote(nil, jsonedit.Apply(doc.data, edits[doc]))
+		edits[doc.parent] = append(edits[doc.parent], jsonedit.Edit{Span: doc.text, With: quoted})
 	}
-	return jsonedit.Apply(r.message, edits)
+	root := r.documents[0]
+	if len(edits[root]) == 0 {
+		return root.data
+	}
+	return jsonedit.Apply(root.data, edits[root])
 }
 
 // scanner finds the definitions in one JSON value in one pass. It accepts
@@ -495,7 +545,16 @@ type scanner struct {
 	data  []byte
 	base  int
 	d     *jsontext.Decoder
+	left  *int
 	found []found
+	// texts are the strings that could end with JSON.
+	texts []text
+}
+
+type text struct {
+	at   jsonedit.Span
+	in   *array
+	item int
 }
 
 func tolerant(data []byte) *jsontext.Decoder {
@@ -509,7 +568,11 @@ func (s *scanner) value(in *array, item, depth int) (jsonedit.Span, error) {
 	kind := s.d.PeekKind()
 	if kind != '{' && kind != '[' {
 		v, err := s.d.ReadValue()
-		return jsonedit.Span{Start: s.offset() - len(v), End: s.offset()}, err
+		at := jsonedit.Span{Start: s.offset() - len(v), End: s.offset()}
+		if kind == '"' && err == nil && mayEndWithJSON(v) {
+			s.texts = append(s.texts, text{at, in, item})
+		}
+		return at, err
 	}
 	if depth == catalog.MaxDepth {
 		return jsonedit.Span{}, fmt.Errorf("JSON nests deeper than %d levels", catalog.MaxDepth)
@@ -538,6 +601,9 @@ func (s *scanner) value(in *array, item, depth int) (jsonedit.Span, error) {
 // schemaFields are the names that servers use for the input schema.
 var schemaFields = []string{"inputSchema", "input_schema", "parameters"}
 
+// compared are the fields that make up a definition.
+var compared = append([]string{"name", "description"}, schemaFields...)
+
 // object reads the members of an object and notes it if it is a definition.
 func (s *scanner) object(at *jsonedit.Span, in *array, item, depth int) error {
 	first := len(s.found)
@@ -558,6 +624,9 @@ func (s *scanner) object(at *jsonedit.Span, in *array, item, depth int) error {
 			_, again := fields[name]
 			twice = twice || again
 			fields[name] = v
+		default:
+			// Some readers take Description for description.
+			twice = twice || slices.ContainsFunc(compared, func(field string) bool { return strings.EqualFold(name, field) })
 		}
 	}
 	text := func(name string) string {
@@ -586,13 +655,14 @@ func (s *scanner) object(at *jsonedit.Span, in *array, item, depth int) error {
 	if f.name == "" {
 		return nil
 	}
-	// What looks like a definition inside a schema belongs to the schema.
+	// Inside a schema, an example of a call looks like a definition too.
 	inner := s.found[first:]
 	s.found = append(s.found[:first], slices.DeleteFunc(slices.Clone(inner), func(f found) bool {
-		return slices.ContainsFunc(schemas, func(name string) bool {
+		return f.likeCall && slices.ContainsFunc(schemas, func(name string) bool {
 			return f.at.Start >= fields[name].Start && f.at.End <= fields[name].End
 		})
 	})...)
+	f.likeCall = schemas[0] == "parameters" && !isSchema(fields[schemas[0]].Of(s.data))
 	f.at = jsonedit.Span{Start: at.Start, End: s.offset()}
 
 	content := slices.Concat([]byte(`{"name":`), fields[name].Of(s.data))
@@ -606,50 +676,83 @@ func (s *scanner) object(at *jsonedit.Span, in *array, item, depth int) error {
 	for _, other := range schemas[1:] {
 		add(other, fields[other])
 	}
-	if d, err := NewDefinition("", "", append(content, '}')); err == nil && !twice {
-		f.name, f.content = d.Name, d.Content
+	if *s.left -= len(content); *s.left >= 0 && !twice {
+		if d, err := NewDefinition("", "", append(content, '}')); err == nil {
+			f.name, f.content = d.Name, d.Content
+		}
 	}
 	s.found = append(s.found, f)
 	return nil
 }
 
-// maxStarts and maxTried limit the search for JSON behind other text.
-const (
-	maxStarts = 100
-	maxTried  = 64 << 20
-)
+// isSchema reports whether an object describes arguments, and does not hold
+// them.
+func isSchema(v jsontext.Value) bool {
+	d := tolerant(v)
+	d.ReadToken()
+	for d.PeekKind() == '"' {
+		name, err := d.ReadToken()
+		if err != nil {
+			return false
+		}
+		key := name.String()
+		value, err := d.ReadValue()
+		if err != nil {
+			return false
+		}
+		if key == "properties" && value.Kind() == '{' || key == "type" && string(unquote(value)) == "object" {
+			return true
+		}
+	}
+	return false
+}
+
+// mayEndWithJSON is a quick check of a string before it is decoded.
+func mayEndWithJSON(v jsontext.Value) bool {
+	v = bytes.TrimRight(v[1:len(v)-1], " \t")
+	if len(v) == 0 {
+		return false
+	}
+	last := v[len(v)-1]
+	// The end can be escaped, as in \n or \u005d.
+	return last == ']' || last == '}' || bytes.IndexByte(v[max(0, len(v)-6):], '\\') >= 0
+}
 
 // jsonAtEnd finds the JSON list or object that a text consists of or ends
-// with.
+// with. It goes back from the last bracket to the one that opens it. In JSON a
+// quote with an even number of backslashes before it starts or ends a string,
+// so there is only one place where it can start.
 func jsonAtEnd(text []byte) (start int, ok bool) {
 	end := len(bytes.TrimRight(text, " \t\r\n"))
-	if end == 0 {
+	if end == 0 || text[end-1] != ']' && text[end-1] != '}' {
 		return 0, false
 	}
-	open := byte('[')
-	switch text[end-1] {
-	case ']':
-	case '}':
-		open = '{'
-	default:
-		return 0, false
-	}
-	tried := 0
-	for range maxStarts {
-		i := bytes.IndexByte(text[start:end], open)
-		if i < 0 {
-			return 0, false
+	depth, deepest, inString := 0, 0, false
+	for i := end - 1; i >= 0; i-- {
+		switch c := text[i]; {
+		case c == '"':
+			first := i
+			for first > 0 && text[first-1] == '\\' {
+				first--
+			}
+			if (i-first)%2 == 0 {
+				inString = !inString
+			}
+			i = first
+		case inString:
+		case c == ']' || c == '}':
+			depth++
+			deepest = max(deepest, depth)
+		case c == '[' || c == '{':
+			if depth--; depth > 0 {
+				continue
+			}
+			// Past the limit the decoder may refuse it, but the caller has to
+			// know that something was not checked.
+			d := tolerant(text[i:end])
+			_, err := d.ReadValue()
+			return i, deepest > catalog.MaxDepth || err == nil && int(d.InputOffset()) == end-i
 		}
-		start += i
-		d := tolerant(text[start:end])
-		_, err := d.ReadValue()
-		if err == nil && int(d.InputOffset()) == end-start {
-			return start, true
-		}
-		if tried += end - start; tried > maxTried {
-			return 0, false
-		}
-		start++
 	}
 	return 0, false
 }

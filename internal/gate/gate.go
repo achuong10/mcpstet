@@ -84,8 +84,6 @@ type Outcome struct {
 	// to record, and Unrecorded counts those that passed without it.
 	Seen       []Definition
 	Unrecorded int
-	// Definitions counts all that the result holds.
-	Definitions int
 	// Unreadable counts definitions taken out because readers could disagree
 	// about them.
 	Unreadable int
@@ -180,7 +178,7 @@ func (s State) List(message []byte) (Outcome, error) {
 		refused[t.Name] = true
 		held[t.Name] = t
 	}
-	out.Held.Definitions = s.Held.Definitions
+	out.Held.Definitions = s.Waiting()
 	if i := s.Held.Instructions; i != nil && !bytes.Equal(i.Text, s.Approved.Instructions) {
 		out.Held.Instructions = i
 	}
@@ -250,7 +248,7 @@ func (s State) Server(message []byte) (Outcome, error) {
 		return Outcome{}, err
 	}
 	out := Outcome{Message: message, Held: s.Held}
-	out.Held.Instructions = nil
+	out.Held.Instructions, out.Held.Definitions = nil, s.Waiting()
 	if bytes.Equal(text, s.Approved.Instructions) {
 		return out, nil
 	}

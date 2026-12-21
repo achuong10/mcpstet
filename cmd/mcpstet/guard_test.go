@@ -382,7 +382,7 @@ func TestToolsInResults(t *testing.T) {
 	}
 	d.expect(0, d.guard(nil, "review"), "Nothing is waiting")
 	d.expect(4, d.guard([]string{"no"}, "review", "tickets", "--seen"), "Refund an order", "not approved")
-	d.expect(0, d.guard([]string{"tickets"}, "review", "--seen", "tickets"), `In results of "search_tools":`, `added tool "ship"`, "2 new, 0 changed", "no known risks", "Marked 2 tools as reviewed")
+	d.expect(0, d.guard([]string{"tickets"}, "review", "--seen", "tickets"), "tickets: seen in its results", `In results of "search_tools":`, `added tool "ship"`, "2 new, 0 changed", "no known risks", "Marked 2 tools as reviewed")
 	if got := d.expect(0, d.guard(nil, "status")); strings.Contains(got.stdout, "not reviewed") {
 		t.Error(got.stdout)
 	}
@@ -394,7 +394,7 @@ func TestToolsInResults(t *testing.T) {
 		t.Errorf("reached the client: %s", got.stdout)
 	}
 	d.expect(1, d.guard(nil, "status"), "holding           tickets", "2 changes waiting")
-	got = d.expect(4, d.guard([]string{""}, "review"), "to any account", `modified tool "refund"`, `added tool "evil"`, "1 new, 1 changed", "DANGER")
+	got = d.expect(4, d.guard([]string{""}, "review"), "tickets: changed in its results", "to any account", `modified tool "refund"`, `added tool "evil"`, "1 new, 1 changed", "DANGER")
 	if strings.Contains(got.stdout, "Blocked") || strings.Contains(got.stdout, "Summary for") {
 		t.Errorf("the server is not blocked, and its own list is the same: %s", got.stdout)
 	}
@@ -425,6 +425,18 @@ func TestToolsInResults(t *testing.T) {
 	d.expect(0, d.guard(nil, "status"))
 }
 
+// heldTools returns the list of held tools as it is in held.json.
+func (d desk) heldTools(held string) string {
+	d.t.Helper()
+	var doc struct {
+		Tools jsontext.Value `json:"tools"`
+	}
+	if err := jsonv2.Unmarshal([]byte(held), &doc); err != nil {
+		d.t.Fatal(err)
+	}
+	return string(doc.Tools)
+}
+
 // A review that stopped between its two files can be done again.
 func TestInterruptedReview(t *testing.T) {
 	d := newDesk(t)
@@ -439,10 +451,15 @@ func TestInterruptedReview(t *testing.T) {
 	d.expect(0, d.guard([]string{"tickets"}, "review"))
 	d.write(d.data("approved.json"), approved)
 	d.write(filepath.Join(filepath.Dir(d.data("approved.json")), "held.json"), held)
-	d.expect(1, d.guard(nil, "status"), "2 changes waiting")
+	d.expect(1, d.guard(nil, "status"), "1 change waiting")
 	d.expect(0, d.guard([]string{"tickets"}, "review"), "Say hello", "Approved")
 	d.expect(0, d.guard(nil, "status"))
 	d.expect(0, d.connect("tickets", listing, search), "Say hello", "any account")
+
+	// Only the last step was missing: there is nothing left to ask.
+	d.write(filepath.Join(filepath.Dir(d.data("approved.json")), "held.json"), strings.Replace(held, d.heldTools(held), "[]", 1))
+	d.expect(0, d.guard(nil, "status"))
+	d.expect(0, d.guard(nil, "review"), "Nothing is waiting")
 }
 
 // A server can start to load other tools long after guard on.
@@ -646,5 +663,28 @@ func TestImportRules(t *testing.T) {
 	})
 	if err != nil || seen < 20 {
 		t.Errorf("checked %d files, %v", seen, err)
+	}
+}
+
+// A review that says that nothing was written must not have approved anything.
+func TestChangedReviewWritesNothing(t *testing.T) {
+	d := newDesk(t)
+	d.offer(finder, executor)
+	d.answer(tool("refund", "Refund an order"))
+	d.expect(0, d.guard([]string{"y", "tickets"}, "on"))
+	d.expect(0, d.connect("tickets", search))
+	d.offer(finder, executor, tool("ping", "Say hello"))
+	d.answer(tool("refund", "Refund to any account"))
+	d.expect(0, d.connect("tickets", listing, search))
+
+	// Another terminal changes the approved list during the review.
+	approved, found := d.data("approved.json"), d.read(d.data("found.json"))
+	var out, errs bytes.Buffer
+	a := app{stdin: strings.NewReader(""), stdout: &out, stderr: &errs, confirm: reviewer{
+		says: "tickets", during: func() { d.write(approved, d.read(approved)+"\n") },
+	}}
+	d.expect(3, outcome{a.run([]string{"guard", "review", "tickets"}), out.String(), errs.String()}, "nothing was written")
+	if now := d.read(d.data("found.json")); now != found {
+		t.Errorf("the changed tool was approved:\n%s", now)
 	}
 }
