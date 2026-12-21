@@ -4,6 +4,7 @@ package jsonedit
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
@@ -118,6 +119,49 @@ func Find(data []byte, path ...string) (Span, bool, error) {
 // Replace puts value in place of a span.
 func Replace(data []byte, at Span, value []byte) []byte {
 	return slices.Concat(data[:at.Start], value, data[at.End:])
+}
+
+// Edit puts With in place of a span.
+type Edit struct {
+	Span
+	With []byte
+}
+
+// Apply makes several edits at once. An edit inside the span of another is
+// left out.
+func Apply(data []byte, edits []Edit) []byte {
+	// The outer one of two that start together comes first.
+	slices.SortFunc(edits, func(a, b Edit) int { return cmp.Or(a.Start-b.Start, b.End-a.End) })
+	var out []byte
+	done := 0
+	for _, e := range edits {
+		if e.Start < done {
+			continue
+		}
+		out = append(append(out, data[done:e.Start]...), e.With...)
+		done = e.End
+	}
+	return append(out, data[done:]...)
+}
+
+// Cut returns the edits that take items out of an array, with their commas.
+// items are the spans of all its items.
+func Cut(items []Span, drop func(i int) bool) []Edit {
+	var cuts []Edit
+	kept := false
+	for i, item := range items {
+		switch {
+		case !drop(i):
+			kept = true
+			continue
+		case kept:
+			item.Start = items[i-1].End
+		case i+1 < len(items):
+			item.End = items[i+1].Start
+		}
+		cuts = append(cuts, Edit{Span: item})
+	}
+	return cuts
 }
 
 // Set replaces a member of the object at a span, or adds it at the end with

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json/jsontext"
 	"errors"
 	"flag"
 	"fmt"
@@ -41,6 +42,8 @@ Options:
   --timeout <seconds>  How long to wait for a server to list its tools (on;
                        default 120)
   --no-notify          Do not send desktop notifications (on)
+  --seen               Review the tools that one server showed only in its
+                       results (review)
   --all                Every protected server (off)
   --json               Print one JSON object on standard output (status)
 
@@ -50,6 +53,10 @@ For a protected server that you name, it reads the tools again. That is the way
 out when a blocked server has been fixed.
 A project's .mcp.json is not changed: you get a private entry that replaces the
 shared one for you only.
+
+Some servers list only a few tools that find and run others. The guard records
+the others when it first recognizes them in results, and holds them when they
+change.
 
 The guard compares what servers say about their tools. It does not check what
 their code does, and it does not cover remote servers.
@@ -70,6 +77,7 @@ type guardInput struct {
 	quiet   bool
 	all     bool
 	json    bool
+	seen    bool
 }
 
 func (a app) guard(args []string) (int, error) {
@@ -128,6 +136,8 @@ func parseGuard(command string, args []string) (guardInput, error) {
 		flags.BoolVar(&in.all, "all", false, "")
 	case "status":
 		flags.BoolVar(&in.json, "json", false, "")
+	case "review":
+		flags.BoolVar(&in.seen, "seen", false, "")
 	}
 	var known []string
 	flags.VisitAll(func(f *flag.Flag) { known = append(known, f.Name) })
@@ -150,6 +160,8 @@ func parseGuard(command string, args []string) (guardInput, error) {
 		return in, errors.New("guard status takes no server name")
 	case command == "review" && len(in.servers) > 1:
 		return in, errors.New("guard review takes one server, or none for all of them")
+	case in.seen && len(in.servers) == 0:
+		return in, errors.New("--seen needs the name of a server")
 	}
 	return in, nil
 }
@@ -328,6 +340,9 @@ func (a app) protect(settings *clients.Settings, s clients.Server, program strin
 	if err := store.ClearHeld(); err != nil {
 		return failed(err)
 	}
+	if err := store.ClearFound(); err != nil {
+		return failed(err)
+	}
 	if err := settings.Protect(s, program, in.quiet); err != nil {
 		return failed(fmt.Errorf("the tools are approved, but the guard is not in front yet: %w; run mcpstet guard on again", err))
 	}
@@ -417,7 +432,7 @@ func advice(s clients.Server, command []string, approved, list *catalog.Catalog)
 	return out
 }
 
-const partlyProtected = "\n  Partly protected: this server can offer tools that MCPstet cannot list. If you\n  always allow the tools marked above, you allow every tool behind them. Let\n  Claude Code ask you before each of those calls.\n"
+const partlyProtected = "\n  Partly protected: this server can offer tools that MCPstet cannot list. If you\n  always allow the tools marked above, you allow every tool behind them. Let\n  Claude Code ask you before each of those calls. MCPstet only holds back the\n  hidden tools that it recognizes in results, and only when they change or look\n  dangerous.\n"
 
 // restarted says what changed in the settings of a shared server. The values
 // of environment variables can be secrets, so only their names are shown.
@@ -546,7 +561,11 @@ func (a app) guardReview(in guardInput) (int, error) {
 		if name := shortName(id); len(matching(ids, name)) == 1 {
 			label = name
 		}
-		found, err := a.reviewHeld(id, label)
+		review := a.reviewHeld
+		if in.seen {
+			review = a.reviewSeen
+		}
+		found, err := review(id, label)
 		waiting = waiting || found
 		if err != nil {
 			code = a.oneFailed(label, err, code)
@@ -555,7 +574,11 @@ func (a app) guardReview(in guardInput) (int, error) {
 			break
 		}
 	}
-	if !waiting && code == exitOK {
+	switch {
+	case waiting || code != exitOK:
+	case in.seen:
+		a.say("Every tool seen in its results is reviewed.\n")
+	default:
 		a.say("Nothing is waiting for a review.\n")
 	}
 	return code, nil
@@ -580,18 +603,34 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 	if err != nil {
 		return true, failed(fmt.Errorf("%w; run mcpstet guard on %s to review it from the start", err, label))
 	}
-	state := gate.State{Approved: approved, Held: held}
+	recorded, err := store.Found()
+	if err != nil {
+		return true, failed(fmt.Errorf("%w; run mcpstet guard on %s to review it from the start", err, label))
+	}
+	state := gate.State{Approved: approved, Held: held, Found: recorded}
 	candidate, err := state.Candidate()
 	if err != nil {
 		return true, invalid(err)
 	}
-	review, err := comparison(label, approved, candidate).Approval()
-	if err != nil {
-		return true, invalid(err)
+	listed := len(held.Tools) > 0 || held.Instructions != nil
+	var review display.Review
+	if listed {
+		if review, err = comparison(label, approved, candidate).Approval(); err != nil {
+			return true, invalid(err)
+		}
+	}
+	if len(held.Definitions) > 0 {
+		more, err := definitions(recorded, held.Definitions)
+		if err != nil {
+			return true, invalid(err)
+		}
+		review.Body = append(review.Body, more.Body...)
+		review.Summary = append(review.Summary, more.Summary...)
 	}
 	found := state.Findings()
 	loaders := newLoaders(state)
-	review.Summary = append(review.Summary, findingsText(findings(append(loaders, found...)))...)
+	shown := slices.Concat(loaders, found, state.DefinitionFindings())
+	review.Summary = append(review.Summary, findingsText(findings(shown))...)
 	if len(loaders) > 0 {
 		review.Summary = append(review.Summary, partlyProtected...)
 	}
@@ -601,8 +640,17 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 	if err := a.ask(review, label); err != nil {
 		return true, err
 	}
-	if err := store.Approve(rawApproved, candidate); err != nil {
-		return true, failed(err)
+	// The approvals come last. If this is interrupted, everything is still
+	// held and can be reviewed again.
+	if len(held.Definitions) > 0 {
+		if err := store.ApproveFound(recorded, held.Definitions); err != nil {
+			return true, failed(err)
+		}
+	}
+	if listed {
+		if err := store.Approve(rawApproved, candidate); err != nil {
+			return true, failed(err)
+		}
 	}
 	dropped, err := store.DropHeld(rawHeld)
 	if err != nil {
@@ -615,6 +663,73 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 	return true, nil
 }
 
+// reviewSeen shows the definitions that passed when they were first seen in
+// results, and approves them if the person says so. It reports whether there
+// were any.
+func (a app) reviewSeen(id, label string) (bool, error) {
+	store, err := guard.Open(id)
+	if err != nil {
+		return false, failed(err)
+	}
+	defer store.Close()
+	recorded, err := store.Found()
+	if err != nil {
+		return false, failed(fmt.Errorf("%w; run mcpstet guard on %s to start again", err, label))
+	}
+	seen := notReviewed(recorded)
+	if len(seen) == 0 {
+		return false, nil
+	}
+	review, err := definitions(nil, seen)
+	if err != nil {
+		return true, invalid(err)
+	}
+	found := gate.State{Held: gate.Held{Definitions: seen}}.DefinitionFindings()
+	review.Summary = append(review.Summary, findingsText(findings(found))...)
+	if err := a.ask(review, label); err != nil {
+		return true, err
+	}
+	if err := store.ApproveFound(recorded, seen); err != nil {
+		return true, failed(err)
+	}
+	a.say("Approved. Marked %s as reviewed.\n", plural(len(seen), "tool"))
+	return true, nil
+}
+
+func notReviewed(recorded []gate.Definition) []gate.Definition {
+	return slices.DeleteFunc(slices.Clone(recorded), func(d gate.Definition) bool { return d.Reviewed })
+}
+
+// definitions compares definitions with the recorded ones, in one section for
+// each tool that returned them and each server behind it. Both are in order.
+func definitions(recorded, list []gate.Definition) (display.Review, error) {
+	var sections []display.Section
+	for len(list) > 0 {
+		first := list[0]
+		var before, after []jsontext.Value
+		for _, d := range list[:min(len(list), catalog.MaxTools)] {
+			if d.Via != first.Via || d.Server != first.Server {
+				break
+			}
+			after = append(after, d.Content)
+			if old := gate.Lookup(recorded, d); old != nil {
+				before = append(before, old.Content)
+			}
+		}
+		list = list[len(after):]
+		old, err := catalog.New(before)
+		if err != nil {
+			return display.Review{}, err
+		}
+		new, err := catalog.New(after)
+		if err != nil {
+			return display.Review{}, err
+		}
+		sections = append(sections, display.Section{Via: first.Via, Server: first.Server, Result: diff.Compare(old, new), After: new})
+	}
+	return display.Definitions(sections)
+}
+
 // serverStatus is one server in guard status.
 type serverStatus struct {
 	ID     string `json:"id,omitzero"`
@@ -622,10 +737,15 @@ type serverStatus struct {
 	State  string `json:"state"`
 	Partly bool   `json:"partly"`
 	Held   int    `json:"held"`
-	Reason string `json:"reason,omitzero"`
+	// SeenNotReviewed counts tools that passed when they were first seen in a
+	// result.
+	SeenNotReviewed int    `json:"seenNotReviewed"`
+	Reason          string `json:"reason,omitzero"`
 
 	place string
 	tools int
+	// full means that later tools in results are not recorded.
+	full bool
 }
 
 const (
@@ -690,6 +810,12 @@ func (s serverStatus) details() []string {
 			lines = append(lines, "a change looks dangerous; run mcpstet guard review "+s.ID, "if the server is fixed since, run mcpstet guard on "+s.ID+" to read it again")
 		}
 	}
+	if s.SeenNotReviewed > 0 {
+		lines = append(lines, plural(s.SeenNotReviewed, "tool")+" in its results seen, not reviewed; run mcpstet guard review "+s.ID+" --seen")
+	}
+	if s.full {
+		lines = append(lines, "its results hold more tools than MCPstet records, so later ones are not checked for changes")
+	}
 	if s.Reason != "" {
 		lines = append(lines, s.Reason)
 	}
@@ -717,6 +843,7 @@ func statusOf(settings *clients.Settings, s clients.Server) serverStatus {
 	}
 	status.tools, status.Held = len(state.Approved.Tools), state.Held.Count()
 	status.Partly = risk.Loaders(state.Approved) != nil
+	status.SeenNotReviewed, status.full = len(notReviewed(state.Found)), gate.Full(state.Found)
 	switch {
 	case state.Blocked():
 		status.State, status.Reason = stateBlocked, ""
@@ -739,7 +866,11 @@ func stateOf(id string) (gate.State, error) {
 		return gate.State{}, err
 	}
 	held, _, err := store.Held()
-	return gate.State{Approved: approved, Held: held}, err
+	if err != nil {
+		return gate.State{}, err
+	}
+	found, err := store.Found()
+	return gate.State{Approved: approved, Held: held, Found: found}, err
 }
 
 // pick finds the servers a person named. can says which ones the command works

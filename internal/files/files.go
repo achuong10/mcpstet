@@ -4,8 +4,21 @@ package files
 import (
 	"errors"
 	"io/fs"
+	"os"
 	"time"
 )
+
+// Lock waits up to two seconds until no other program holds the lock on f.
+// Closing f gives it back, and so does the end of the program.
+func Lock(f *os.File) error {
+	for range 200 {
+		if ok, err := tryLock(f); ok || err != nil {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return errors.New("another program is changing the same file")
+}
 
 // Retry repeats a rename or removal that Windows refuses while another program
 // reads the file. It gives up after half a second.

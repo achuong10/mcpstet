@@ -18,7 +18,9 @@ These are security bugs:
 - Text in an export is hidden from the reviewer, or imitates MCPstet's own output.
 - An export or baseline makes MCPstet read or write outside `.mcpstet`.
 - With `mcpstet guard`, a tool or instructions that nobody approved reach the client, or a
-  call to such a tool reaches the server.
+  call to such a tool reaches the server. For tools that a server shows only in results,
+  this means a changed or dangerous definition in a form the
+  [design](docs/DESIGN-GUARD.md#tools-behind-other-tools-built) says is recognized.
 - `mcpstet guard` changes a part of the client's settings other than the entries of the
   servers you chose.
 - An export that is within the size limits makes MCPstet hang or use excessive memory.

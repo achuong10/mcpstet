@@ -1,6 +1,8 @@
 package jsonedit
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -64,5 +66,41 @@ func TestFind(t *testing.T) {
 	}
 	if _, _, err := Find(data, "a", "b c", "d"); err == nil {
 		t.Error("an array has no names")
+	}
+}
+
+func TestCut(t *testing.T) {
+	const data = `{"a": [1 , [2,3], 4 ]}`
+	whole, _, err := Find([]byte(data), "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := Array([]byte(data), whole)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner, err := Array([]byte(data), items[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for drop, want := range map[string]string{
+		"":    data,
+		"0":   `{"a": [[2,3], 4 ]}`,
+		"1":   `{"a": [1, 4 ]}`,
+		"2":   `{"a": [1 , [2,3] ]}`,
+		"02":  `{"a": [[2,3] ]}`,
+		"01":  `{"a": [4 ]}`,
+		"12":  `{"a": [1 ]}`,
+		"012": `{"a": [ ]}`,
+	} {
+		has := func(i int) bool { return strings.Contains(drop, strconv.Itoa(i)) }
+		if got := string(Apply([]byte(data), Cut(items, has))); got != want {
+			t.Errorf("without %q: %s, want %s", drop, got, want)
+		}
+		// Edits inside a dropped item go with it.
+		edits := append(Cut(inner, func(i int) bool { return i == 0 }), Cut(items, has)...)
+		if got, want := string(Apply([]byte(data), edits)), strings.Replace(want, "[2,3]", "[3]", 1); got != want {
+			t.Errorf("without %q and 2: %s, want %s", drop, got, want)
+		}
 	}
 }

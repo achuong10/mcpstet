@@ -1,11 +1,11 @@
 # MCPstet guard | Design for local protection
 
-Status: build steps 1 and 2 are built and not released. The rest is designed
+Status: build steps 1 to 3 are built and not released. Step 4 is designed
 Code: `cmd/mcpstet/guard.go`, `internal/gate`, `internal/guard`, `internal/clients`, `internal/risk`, `internal/jsonedit`, `internal/files`
 
 An MCP server can change what it tells your AI agent after you approved it. MCPstet v0.1 catches that in a repository's CI. The guard catches it on your own machine, while you work: it sits between the AI client and each local server, lets approved tools through, and holds new or changed ones until you review them. You never save or handle an export file.
 
-Sections marked `(built)` still describe the parts that belong to [build steps](#build-order) 3 and 4: definitions found in results, app screens, `found.json`, `screens.json` and `--seen`. Those are not built.
+Sections marked `(built)` still describe the parts that belong to [build step](#build-order) 4: app screens and `screens.json`. Those are not built.
 
 It does not prove that a server is safe, watch what a server does when a tool runs, or protect servers it is not placed in front of.
 
@@ -57,7 +57,7 @@ mcpstet guard off       # take the guard out again
 | A tool is gone | Accepted. Its approval is kept, so the identical tool may return |
 | A tool is new, or any of its fields changed | **Held:** removed from the list, and calls to it are refused |
 | Server instructions are new, changed or gone | **Held:** the client gets the approved instructions, or none if none were approved |
-| A tool definition [found inside a result](#tools-behind-other-tools-designed) changed, or has a high finding | **Held:** taken out of the result, and calls that name it are refused |
+| A tool definition [found inside a result](#tools-behind-other-tools-built) changed, or has a high finding | **Held:** taken out of the result, and calls that would run it are refused |
 | An [app screen](#app-screens-designed) is new or changed | **Held:** the client cannot load the screen. The tool itself still works |
 | A held tool or held instructions have a [high finding](#risk-rules-built) | **Blocked:** the server is stopped |
 | The tool list cannot be read under the [input rules](DESIGN.md#input-and-comparison-rules) | The client gets an error instead of the list. Tools already approved can still be called |
@@ -82,7 +82,7 @@ Rules are fixed patterns, checked on this machine. They run on every string in a
 | `new-link` | Notice | An `http` or `https` address whose host is not in the approved version. The JSON Schema address in `$schema` does not count |
 | `permission-hint` | Notice | A changed tool that promises less than before in `readOnlyHint`, `idempotentHint`, `destructiveHint` or `openWorldHint`. A missing hint has its default from the MCP specification |
 | `unpinned-package` | Notice | In `guard on` only: `npx`, `bunx`, `uvx`, `pnpm dlx`, `yarn dlx` or `pipx run` without an exact version, so new code can run without a tool change |
-| `loads-tools` | Notice | A tool that looks like it finds or runs other tools. See [Tools behind other tools](#tools-behind-other-tools-designed) |
+| `loads-tools` | Notice | A tool that looks like it finds or runs other tools. See [Tools behind other tools](#tools-behind-other-tools-built) |
 
 - A high finding blocks. A notice is only shown.
 - Findings are listed in the review summary, next to the question. During `guard on`, a high finding blocks nothing by itself: the person sees it and decides.
@@ -91,7 +91,7 @@ Rules are fixed patterns, checked on this machine. They run on every string in a
 
 **Early evidence.** On 2026-12-20 draft patterns ran over the 33 tools in each Chrome DevTools MCP fixture and the live lists of Context7, DeepWiki, Hugging Face and Microsoft Learn (11 tools). The four high rules matched nothing. This is a small sample, and it did not cover server instructions. `credentials` and `orders-model` matched ordinary text, such as Context7's "MUST call", so they stay notices.
 
-## Tools behind other tools (designed)
+## Tools behind other tools (built)
 
 Some servers list only a few tools, such as `search_tools` and `execute_tool`. The real tools arrive as ordinary results, so they can change while the approved list stays the same. The guard cannot make such a server fully checkable. It says so, and checks what it can recognize.
 
@@ -100,30 +100,32 @@ This is not the same as a client that loads tools on demand, such as Claude Code
 **Recognizing them.** The `loads-tools` rule matches a tool when one of these is true, ignoring case:
 
 - Its name has a verb and then `tool` or `tools`, such as `search_tools`, `describe_tool`, `execute_tool` or `call_tool_read`. The verbs are search, find, list, retrieve, discover, describe, get, load, call, execute, run and invoke.
-- It takes a tool name (`tool`, `tool_name`, `tool_id` or `tool_slug`) together with `arguments`, `args`, `params`, `parameters`, `input`, `tool_input` or `args_json`.
+- It takes a tool name (`tool`, `tool_name`, `tool_id`, `tool_slug` or `command_name`) together with `arguments`, `args`, `params`, `parameters`, `input`, `tool_input` or `args_json`.
 - It takes both `name` and `arguments` or `args`.
+- It takes both `command` and `parameters`. One with `command` and `args` does not match, because it more likely runs programs.
 - It takes `code`, and is named `execute`, `code_execution`, `run_code` or `codemode`.
 
 A server with such a tool is shown as `partly protected: it can offer tools that MCPstet cannot list`, never as `protected`. `guard on` says this before the question. It also says that allowing such a tool in the client can allow every tool behind it.
 
 **Checking results.** A server counts as such when one of its approved tools matches. On it, look at each `tools/call` answer:
 
-1. Look in `structuredContent`, and in each text block that as a whole is JSON.
-2. A definition is an object with a string `name` and an object `inputSchema`, `input_schema` or `parameters`. Compare only its name, description and that schema, since search results add changing fields such as a score.
-3. Know it by the tool that returned it, its `server` text if it has one, and its name.
+1. Look in `structuredContent`, and in each text block that is a JSON list or object, or ends with one.
+2. A definition is an object with a string `name` and an object `inputSchema`, `input_schema` or `parameters`. With one of the first two, the name may be in `command` instead. Compare only its name, description and that schema, since search results add changing fields such as a score.
+3. Know it by the tool that returned it, its `server` text, and its name. If it has no `server`, take the `server` argument of the call.
 4. **First time seen:** record it and pass it on. `guard status` counts it as `seen, not reviewed`, and `guard review <server> --seen` shows and approves them.
 5. **Same as recorded:** pass it on.
-6. **Changed, or with a high finding:** hold it. Take it out of every list it is in, in both places from step 1, and pass on the rest. If it is not in a list, replace the whole result with an error.
+6. **Changed, or with a high finding:** hold it. Take it out of every list it is in, in both places from step 1, and pass on the rest. If it is not in a list, take out its text block, or for `structuredContent` replace the whole result with an error.
+7. **Can be read in two ways,** such as with a duplicate key: take it out, and note it on stderr. A result with `Content` or `StructuredContent` is replaced with an error.
 
-**Refusing calls.** Refuse a call to a `loads-tools` tool if any text argument is exactly the name of a held definition, or if a `code` argument contains that name as a whole word.
+**Refusing calls.** Only running a held definition is refused. Searching, listing and describing always work, and their results are checked. Refuse a call to a `loads-tools` tool that runs others if any text in its arguments is exactly the name of a held definition, or if a `code` argument contains that name as a whole word. A tool runs others if its verb is load, call, execute, run or invoke, or if it matches by what it takes. The server behind is not compared, so a tool of the same name elsewhere is refused too.
 
 A high finding here does not stop the server, because one search can return tools from many authors.
 
-**What this misses.** A server can describe tools in plain sentences, or return only names. First-time definitions pass without a review, since holding each one would make searching unusable. For such servers the strongest protection is to have the client ask before every call, which `guard on` recommends.
+**What this misses.** A server can describe tools in plain sentences, return only names, or put the JSON before other text or in a code block. It can also use embedded resources, MCP tasks or notifications. When neither the result nor the call names the server behind, two tools of the same name from one search look like one that changes. Data that has the form of a definition is treated as one. First-time definitions pass without a review, since holding each one would make searching unusable. For such servers the strongest protection is to have the client ask before every call, which `guard on` recommends.
 
 **Local gateways.** If a gateway starts servers from its own settings file, and that file has an `mcpServers` object, protect those servers with `--config <file>`. Their full lists are visible there.
 
-**Early evidence.** On 2026-12-20 draft patterns flagged none of the 44 tools in the Chrome DevTools MCP 1.14.0 fixture, Context7, DeepWiki, Hugging Face and Microsoft Learn. They flagged 10 of 11 made-up samples modelled on known meta-tools. The one missed was a tool named only `search`. No real meta-tool server was tested.
+**Early evidence.** On 2026-12-20 draft patterns flagged none of the 44 tools in the Chrome DevTools MCP 1.14.0 fixture, Context7, DeepWiki, Hugging Face and Microsoft Learn. They flagged 10 of 11 made-up samples modelled on known meta-tools. The one missed was a tool named only `search`. [Experiment 7](#experiments) tested real servers.
 
 ## App screens (designed)
 
@@ -148,11 +150,11 @@ The client starts `mcpstet guard run --id <id> -- <original command>` instead of
 | Answer to `initialize` or `server/discover` | Replaces `instructions` with the approved text if they are held |
 | `tools/call` for an approved tool that is not held | Forwards it |
 | `tools/call` for any other tool | Does not forward it. Answers with an error that names the review command |
-| Answer to `tools/call`, on a server with a `loads-tools` tool | Checks [definitions inside it](#tools-behind-other-tools-designed) |
+| Answer to `tools/call`, on a server with a `loads-tools` tool | Checks [definitions inside it](#tools-behind-other-tools-built) |
 | Answer to `resources/read` that holds a screen | Forwards it if approved, otherwise answers with an error |
 | Anything else that is valid | Forwards it unchanged, in both directions |
 
-1. **Fresh approvals.** Read the approvals when the process starts and again before each `tools/list` answer, so a reconnect or a new listing picks up a review.
+1. **Fresh approvals.** Read the approvals when the process starts and again before each `tools/list` answer, so a reconnect or a new listing picks up a review. Read `found.json` again when a result holds definitions.
 2. **Remembered holds.** Read held changes at the start. A tool held in an earlier session stays held, even if the client calls it before listing tools.
 3. **Matching answers.** Remember the method of every client request until it is answered. Compare number ids by value, so `1` and `1.0` are the same. Drop an answer to a request nobody made.
 4. **Strict reading.** Drop a line that is not one JSON object, has a duplicate key, has a carriage return inside, has `id`, `method`, `result` or `error` in other letters, such as `Result`, or is both a request and an answer, and note it on stderr. The id in such a line cannot be trusted, so a request it may answer stays unanswered, as if the server had not answered. A result with `Tools` or `Instructions` is one that cannot be read. Two parsers could read such a line differently. Tool lists, instructions and `tools/call` requests must also be valid UTF-8. Other messages may hold invalid UTF-8 and are passed on as they came.
@@ -226,6 +228,8 @@ A project's `.mcp.json` is shared through Git, and teammates may not have MCPste
 4. Write that same copy with the existing replace step, which stops if the approvals changed meanwhile. Write `found.json` and `screens.json` first and `approved.json` last. If it is interrupted, the held changes are still there, and the review can be run again.
 5. Delete the held changes only if the file still holds what was reviewed. Newer changes stay held.
 
+`guard review <server> --seen` shows the definitions that are not reviewed yet as new tools, and marks exactly those as reviewed.
+
 Any other answer leaves everything held or blocked. `guard on <server>` for a protected server reads its current tools again, shows the full difference including removed tools, and replaces both the approvals and the held changes. That is the way out when a server was blocked and has since been fixed. `guard status` and the review of a blocked server say so.
 
 ## Notifications (built)
@@ -243,7 +247,8 @@ Any other answer leaves everything held or blocked. `guard on <server>` for a pr
 | One message | 64 MiB | Stop the server, exit 3 |
 | One `tools/list` page | 8 MiB, 2,000 tools, 64 levels | Treated as a list that cannot be read |
 | Approved tools plus held tools | 2,000 each per server | Further tools are left out of the list and counted on stderr. Dangerous ones are held first, then changed ones, then those that wait already |
-| Definitions recorded from results | 2,000 per server | Later ones pass without being recorded, and `guard status` says so |
+| Definitions recorded from results | 2,000 per server, 8 MiB | Later ones pass without being recorded, and `guard status` says so |
+| Held definitions from results | 2,000 per server, 16 MiB | Further ones are taken out of the result and counted on stderr, but calls to them are not refused |
 | One result checked for definitions | 8 MiB, 64 levels | Passed on unchecked, noted on stderr |
 | App screens | 100 per server, 8 MiB each | Held |
 | Open requests | 10,000 | The next request gets an error |
@@ -257,13 +262,14 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 | --- | --- | --- |
 | `approved.json` | The [baseline format](DESIGN.md#baseline-file), with the id as `server` | `guard on`, `guard review` |
 | `found.json` | `formatVersion` 1, `server` and `definitions`: the tool that returned it (`via`), the inner `server` if any, `name`, `definition`, and `reviewed`, true or false | `guard run` adds new entries with `reviewed` false and never changes one. `guard review` adds or replaces one and sets it to true |
+| `found.lock` | Empty. Locked while `found.json` is read and replaced, so sessions that are open at once lose none of its entries. After 2 seconds of waiting, it counts as not writable | `guard run`, `guard on`, `guard review` |
 | `screens.json` | `formatVersion` 1, `server` and `screens`: `uri`, `sha256`, `bytes` and the three address lists | `guard on`, `guard review` |
 | `held.json` | `formatVersion` 1, `server`, `notified` if the user got a notification about this content, `tools` as baseline records, `definitions` and `screens` as above, and `instructions` only when they are held: the new text, or null if they are gone | `guard run` adds and removes. `guard on` and `guard review` clear |
 
 - Write each file to a temporary name, then rename it. Two sessions of one server may write `held.json` at once. The last one wins, and the other item is held again at its next listing.
 - Findings are not stored. They are worked out again from the held content.
 - `found.json` is a record of what was seen, not an approval, unless `reviewed` is true. `guard on <server>` for a protected server clears it.
-- Apart from definitions found in results, no tool calls, results, arguments or environment values are ever stored.
+- Apart from definitions found in results, and the `server` argument of the call that returned one, no tool calls, results, arguments or environment values are ever stored.
 
 ## Interfaces (built)
 
@@ -279,7 +285,7 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 
 Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard status` exits 1 when something is held or blocked. `guard run` exits 1 when the server is blocked, 3 when it cannot start, and otherwise with the server's own code.
 
-`guard status --json` prints one object with `formatVersion` 1 and `servers`. Each has `id` (absent if not protected), `name`, `state` (`protected`, `holding`, `blocked` or `not protected`), `partly` (true or false), `held` as a count, and `reason` when there is something else to say. Build step 3 adds `seenNotReviewed`, and `--seen` for `guard review`.
+`guard status --json` prints one object with `formatVersion` 1 and `servers`. Each has `id` (absent if not protected), `name`, `state` (`protected`, `holding`, `blocked` or `not protected`), `partly` (true or false), `held` as a count, `seenNotReviewed` as a count, and `reason` when there is something else to say.
 
 **The offline promise.** `snapshot`, `verify`, `diff` and `approve` still never start or contact a server. Only `internal/guard` may import `os/exec`, only `cmd/mcpstet/guard.go` may import `internal/guard`, `internal/gate` imports neither `os` nor `internal/guard`, and no package may import `net` or `net/http`.
 
@@ -288,7 +294,7 @@ Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard sta
 | Failure | What the user sees | State left |
 | --- | --- | --- |
 | A data file missing or damaged when a session starts | The client shows the server as failed. stderr names the fix. Only `approved.json` must exist: a missing `held.json`, `found.json` or `screens.json` counts as empty | The server never started |
-| `held.json` or `found.json` cannot be written | A stderr message | Still held in this session, and checked again in the next. If the changes are too large and one is dangerous, that one is saved alone, so the server stays blocked |
+| `held.json` or `found.json` cannot be written | A stderr message | Still held in this session, and checked again in the next. If the changes are too large and one is dangerous, that one is saved alone, so the server stays blocked. Definitions from results are left out before held tools are |
 | The proxy crashes | The client shows the server as failed | The server is stopped. Nothing gets through |
 | `guard on` cannot start or read one server | The reason and the server's last 20 stderr lines. It goes on with the others and exits 3 | That server is unchanged and unprotected |
 | `guard on` saved approvals but could not change the settings | The reason, and that the server is not protected yet | Running it again is safe |
@@ -343,8 +349,11 @@ The server is untrusted, and so are its tool list, instructions and every messag
 | Server that needs 40 seconds for its first start | Read without an error |
 | Settings file changes during `guard on` | Nothing overwritten |
 | Client closes, proxy is killed, server ignores its input closing | No process left on Windows. Elsewhere, none after a normal close |
+| Several sessions record definitions at once | None is lost, and only one version of each is recorded |
+| `found.json` cannot be written | Noted on stderr, and a change is still held in that session |
+| Hostile results: duplicate keys, look-alike names, deep or huge JSON | As [Checking results](#tools-behind-other-tools-built) and the limits say |
 | Import check for the offline promise | Fails if a package breaks one of its import rules |
-| Fuzz the proxy with random server lines | An unapproved definition never reaches the client |
+| Fuzz the proxy with random server lines, and the gate with random results | An unapproved definition never reaches the client |
 
 Before release, use it for a week with real servers on Windows, and count false blocks and reviews.
 
@@ -368,9 +377,19 @@ Run on 2026-12-20 with the first build, in a throwaway home folder:
 
 Not tested: macOS and Linux beyond compiling, and an interactive Claude Code session.
 
-Still to run, before the third build step:
+Run on 2026-12-20 before and after the third build step, in a throwaway home folder without credentials:
 
-7. **Definitions in real results.** Run three real meta-tool servers and see how many definitions step 2 of [Checking results](#tools-behind-other-tools-designed) recognizes, and how often they change by themselves. If it recognizes few, keep only the warning.
+7. **Definitions in real results: most are recognized, and none changed by itself.** Each server ran in two sessions, with every call made twice. The first draft of the rules missed two servers, which led to decisions 23 and 24.
+
+   | Server | Definitions recognized by the first draft | `loads-tools` in the first draft |
+   | --- | --- | --- |
+   | FastMCP 4.2.10 with its search transform, in front of a small test server | 3 of 3 | Yes |
+   | GitLab lazy-mcp 2.10.3, in front of two servers | 25 of 25 from `describe_commands`. `list_commands` returns no schemas | No |
+   | 1MCP agent 0.41.0 with lazy loading | 12 of 12 from `tool_schema`. `tool_list` returns no schemas | Yes |
+   | Azure MCP 4.0.0-beta.14 | None: a sentence and then a list that uses `command` for the name | No |
+
+   lazy-mcp and 1MCP name the server behind only in the call, not in the result, which led to decision 25.
+12. **Definitions in the real Claude Code: works.** With `mcpstet.exe` in front of a FastMCP search server, `claude -p` got both hidden tools and ran one. After its description changed and a dangerous tool was added, the search returned only the unchanged one, which still ran, and the changed one was refused. After `guard review` the model got all three and the call ran.
 
 ## Build order
 
@@ -387,7 +406,7 @@ Not designed. This section records the direction and what it asks of the guard n
 You -> AI client -> [ Apps support -> Code Mode -> gate ] -> real MCP servers
 ```
 
-**Code Mode.** The agent writes one script that calls many tools and gets back only the final answer, as in [Cloudflare's Code Mode](https://blog.cloudflare.com/code-mode-mcp/). It could save tokens and keep raw results away from the model. It would also turn MCPstet into a gateway, with one visible tool in front of many. That brings the problem of [tools behind other tools](#tools-behind-other-tools-designed) into MCPstet itself.
+**Code Mode.** The agent writes one script that calls many tools and gets back only the final answer, as in [Cloudflare's Code Mode](https://blog.cloudflare.com/code-mode-mcp/). It could save tokens and keep raw results away from the model. It would also turn MCPstet into a gateway, with one visible tool in front of many. That brings the problem of [tools behind other tools](#tools-behind-other-tools-built) into MCPstet itself.
 
 **It is built only if a test shows a gap.** Both MCPProxy and [Claude Code](https://code.claude.com/docs/en/code-mode) (experimental, terminal only) already have one. After the guard has been in use, run the same five real tasks with plain Claude Code, its Code Mode and MCPProxy. Record tokens, time, permission prompts and failures. The user decides from those numbers, naming the client and the gap.
 
@@ -436,6 +455,11 @@ Made together with build step 1.
 21. **Wait 120 seconds for a server in `guard on`.** Rejected: 30 seconds, which a real first start nearly used up. Assumed: experiment 6.
 
 22. **On Windows, put a copy under both drive letters.** Rejected: only the spelling in use, which leaves a session from another program without the guard. The settings of the user's machine have 4 projects in both spellings. Assumed: experiment 11.
+23. **More tools count as `loads-tools`:** `command_name` with arguments, and `command` with `parameters`. Rejected: leaving them out, which would show lazy-mcp and Azure MCP as fully protected. Approved by the user 2026-12-20.
+24. **Read JSON at the end of a text, and `command` as a name.** Rejected: only whole JSON texts, which misses everything from Azure MCP. Approved by the user 2026-12-20.
+25. **Use and store the `server` argument of a call.** Some servers name the server behind only there. It is the one argument that is stored. Rejected: ignoring it, which mixes up tools of the same name. Approved by the user 2026-12-20.
+26. **Hide a held definition and refuse only to run it.** Rejected: also refusing to search for or describe it, which gets in the way of loading tools on demand. Approved by the user 2026-12-20.
+27. **Lock `found.json` while it changes.** Rejected: last one wins, as for `held.json`, because a lost entry would let a later change pass as seen for the first time. Assumed: technical.
 
 ## Open questions
 
@@ -448,3 +472,4 @@ None.
 - Change 3, 2026-12-20: build steps 1 and 2 are built. Building them changed these details: the `blank-run`, `new-link`, `permission-hint` and `hidden-text` rules, lines with a carriage return, slow and old servers in `guard on`, `CLAUDE_CONFIG_DIR`, servers that are turned off or set `HOME`, both drive letters (decision 22), the warning about scopes, and what `--json` holds. The user asked for the build on 2026-12-20. Decision 22 and the details are assumed.
 - Change 4, 2026-12-20: fixes from a code review, in Strict reading, Stopping, The change, Shared project servers, Reviewing, Rules and limits and Failure handling.
 - Change 5, 2026-12-20: fixes from an end-to-end check, in Notifications, Data, Strict reading, The change, Shared project servers, Reviewing and Tests.
+- Change 6, 2026-12-20: build step 3 is built, after experiment 7 (decisions 23 to 27; in Tools behind other tools, The proxy, Reviewing, Rules and limits, Data, Interfaces, Failure handling, Tests and Experiments). The user approved decisions 23 to 26 on 2026-12-20. Decision 27, the size limits and what happens to definitions that can be read in two ways are assumed.

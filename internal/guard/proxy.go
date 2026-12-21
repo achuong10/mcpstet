@@ -2,6 +2,7 @@ package guard
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
@@ -56,7 +57,15 @@ type session struct {
 
 	mu    sync.Mutex
 	state gate.State
+	// loads is whether results can hold definitions of other tools.
+	loads bool
 	open  map[string]message
+	// rawFound is the found.json that state.Found was read from, and unsaved
+	// are definitions that could not be written to it.
+	rawFound []byte
+	unsaved  []gate.Definition
+	// full is whether the log says that no more definitions are recorded.
+	full bool
 	// ended is why the guard itself ended the session, if it did.
 	ended error
 }
@@ -76,6 +85,7 @@ func (p Proxy) Run() (int, error) {
 	if s.state, err = load(store); err != nil {
 		return 0, fmt.Errorf("cannot read what is approved for %s (%w); run mcpstet guard on %s", p.ID, err, p.ID)
 	}
+	s.loads = s.state.LoadsTools()
 	s.notes = newNotifier(p.ID, p.Notify, s.note, s.told)
 	// A client can end a session before the notification is out. Then the next
 	// session sends it.
@@ -110,7 +120,11 @@ func load(store *Store) (gate.State, error) {
 		return gate.State{}, err
 	}
 	held, _, err := store.Held()
-	return gate.State{Approved: approved, Held: held}, err
+	if err != nil {
+		return gate.State{}, err
+	}
+	found, err := store.Found()
+	return gate.State{Approved: approved, Held: held, Found: found}, err
 }
 
 // note writes a line to the client's log. The text can quote the server.
@@ -193,6 +207,10 @@ func (s *session) admit(m message) bool {
 	pass := true
 	switch m.kind {
 	case request:
+		var arguments jsontext.Value
+		if m.method == "tools/call" {
+			m.call, arguments = gate.ReadCall(m.raw)
+		}
 		key, _ := idKey(m.id)
 		switch _, reused := s.open[key]; {
 		case reused:
@@ -201,13 +219,15 @@ func (s *session) admit(m message) bool {
 			return false
 		case len(s.open) >= maxOpen:
 			pass, reply = false, "MCPstet: too many requests are waiting for an answer."
-		case m.method == "tools/call" && !s.state.Allowed(calledTool(m.raw)):
+		case m.method == "tools/call" && !s.state.Allowed(m.call.Tool):
 			pass, reply = false, "MCPstet: this server has no approved tool with that name, so nothing was called."
-			if name := calledTool(m.raw); slices.ContainsFunc(s.state.Held.Tools, func(t catalog.Tool) bool { return t.Name == name }) {
+			if slices.ContainsFunc(s.state.Held.Tools, func(t catalog.Tool) bool { return t.Name == m.call.Tool }) {
 				reply = "MCPstet: this tool is not approved, so it was not called. Only the user can approve it, by running this in a terminal: mcpstet guard review " + s.ID
 			}
+		case m.method == "tools/call" && s.loads && s.state.RunsHeld(m.call.Tool, arguments):
+			pass, reply = false, "MCPstet: this call names a tool that changed or looks dangerous, so nothing was called. Only the user can approve that tool, by running this in a terminal: mcpstet guard review "+s.ID
 		default:
-			s.open[key] = message{id: m.id, method: m.method}
+			s.open[key] = message{id: m.id, method: m.method, call: m.call}
 		}
 	case notification:
 		switch m.method {
@@ -233,20 +253,6 @@ func (s *session) admit(m message) bool {
 		s.send(errorAnswer(m.id, refused, reply))
 	}
 	return pass
-}
-
-// calledTool returns the name in a tools/call request, or "" if every reader
-// would not agree on it. No tool has an empty name.
-func calledTool(raw []byte) string {
-	var call struct {
-		Params struct {
-			Name string `json:"name"`
-		} `json:"params"`
-	}
-	if jsonv2.Unmarshal(raw, &call) != nil {
-		return ""
-	}
-	return call.Params.Name
 }
 
 // fromServer passes on what the server sends, until it closes its output.
@@ -290,6 +296,11 @@ func (s *session) answered(m *message) bool {
 		m.raw = nil
 		return true
 	}
+	if asked.method == "tools/call" && s.loads && !isError(m.raw) {
+		s.checkResult(m, asked)
+		delete(s.open, key)
+		return true
+	}
 	var decide func([]byte) (gate.Outcome, error)
 	switch asked.method {
 	case "tools/list":
@@ -307,12 +318,13 @@ func (s *session) answered(m *message) bool {
 	var out gate.Outcome
 	if err == nil {
 		s.state.Approved = approved
+		s.loads = s.state.LoadsTools()
 		out, err = decide(m.raw)
 	}
 	if err != nil {
 		s.note("%s: cannot check the answer to %s: %v", s.ID, asked.method, err)
 		delete(s.open, key)
-		m.raw = errorAnswer(asked.id, refused, "MCPstet: the server's answer could not be checked, so it was not passed on. See the log of this server.")
+		m.raw = errorAnswer(asked.id, refused, uncheckable)
 		return true
 	}
 	if out.Dropped > 0 {
@@ -334,10 +346,91 @@ func (s *session) answered(m *message) bool {
 	return true
 }
 
+const uncheckable = "MCPstet: the server's answer could not be checked, so it was not passed on. See the log of this server."
+
+// checkResult takes definitions that changed or look dangerous out of the
+// result of a tool call. s.mu is held.
+func (s *session) checkResult(m *message, asked message) {
+	out, err := s.state.Result(m.raw, asked.call)
+	if err == nil && out.Definitions > 0 {
+		// A review or another session may have changed what is recorded.
+		s.refreshFound()
+		if out, err = s.state.Result(m.raw, asked.call); err == nil && len(out.Seen) > 0 {
+			s.record(out.Seen)
+			// Another session may have been first, with another version.
+			out, err = s.state.Result(m.raw, asked.call)
+		}
+	}
+	if err != nil {
+		s.note("%s: cannot check the answer to tools/call: %v", s.ID, err)
+		m.raw = errorAnswer(asked.id, refused, uncheckable)
+		return
+	}
+	if out.Unchecked {
+		s.note("%s: passed on a result without checking all of it for tool definitions; it is too large or too deeply nested", s.ID)
+	}
+	if out.Unreadable > 0 {
+		s.note("%s: took %d tool definitions out of a result, because they can be read in more than one way", s.ID, out.Unreadable)
+	}
+	if out.Unrecorded > 0 && !s.full {
+		s.full = true
+		s.note("%s: its results hold more tool definitions than MCPstet records; later ones are not checked for changes", s.ID)
+	}
+	if out.Dropped > 0 {
+		s.note("%s: cannot remember %d more held tool definitions; too many are waiting for a review", s.ID, out.Dropped)
+	}
+	if !out.Held.Equal(s.state.Held) {
+		s.state.Held = out.Held
+		s.save(false, out.New > 0)
+	}
+	if out.New > 0 {
+		s.notes.holding(out.Held, notifyDelay)
+	}
+	if m.raw = out.Message; m.raw == nil {
+		m.raw = errorAnswer(asked.id, refused, "MCPstet: this answer describes a tool that changed or looks dangerous, so it was not passed on. Only the user can approve that tool, by running this in a terminal: mcpstet guard review "+s.ID)
+	}
+}
+
+// refreshFound reads what is recorded now. If that fails, what this session
+// knows still counts. s.mu is held.
+func (s *session) refreshFound() {
+	raw, err := s.store.rawFound()
+	if err == nil && s.rawFound != nil && bytes.Equal(raw, s.rawFound) {
+		return
+	}
+	var found []gate.Definition
+	if err == nil {
+		found, err = decodeFound(s.ID, raw)
+	}
+	if err != nil {
+		s.note("%s: cannot read the recorded tool definitions: %v", s.ID, err)
+		return
+	}
+	s.rawFound, s.state.Found = raw, gate.Record(found, s.unsaved)
+}
+
+// record adds definitions that were seen for the first time. s.mu is held.
+func (s *session) record(seen []gate.Definition) {
+	s.unsaved = append(s.unsaved, seen...)
+	found, err := s.store.Record(s.unsaved)
+	if err != nil {
+		s.note("%s: cannot save the tool definitions in its results: %v", s.ID, err)
+		s.state.Found = gate.Record(s.state.Found, seen)
+		return
+	}
+	s.unsaved, s.state.Found = nil, found
+}
+
 // save writes the held changes to the store. isNew means that the user should
 // be notified about them. s.mu is held.
 func (s *session) save(blocked, isNew bool) {
 	err := s.store.SetHeld(s.state.Held, isNew)
+	if err != nil && len(s.state.Held.Definitions) > 0 {
+		// A flood of definitions must not cost the held tools.
+		rest := s.state.Held
+		rest.Definitions = nil
+		err = errors.Join(err, s.store.SetHeld(rest, isNew))
+	}
 	if err != nil && blocked {
 		// The server must not start again, even if the rest is lost.
 		err = errors.Join(err, s.store.SetHeld(s.state.Dangerous(), isNew))

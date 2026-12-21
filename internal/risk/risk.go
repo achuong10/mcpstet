@@ -256,16 +256,25 @@ func hints(definition jsontext.Value) map[string]bool {
 }
 
 var (
-	loaderName = regexp.MustCompile(`(?i)(^|[_\-:.])(search|find|list|retrieve|discover|describe|get|load|call|execute|run|invoke)[_-]?(mcp[_-]?)?tools?($|[_-](schemas?|details|info|definitions?|read|write|destructive)$)`)
+	finderName = toolVerb(`search|find|list|retrieve|discover|describe|get`)
+	runnerName = toolVerb(`load|call|execute|run|invoke`)
 	codeName   = regexp.MustCompile(`(?i)^(execute|code_execution|run_code|codemode)$`)
 
-	toolParams     = []string{"tool", "tool_name", "toolname", "tool_id", "toolid", "tool_slug"}
+	toolParams     = []string{"tool", "tool_name", "toolname", "tool_id", "toolid", "tool_slug", "command_name", "commandname"}
 	argumentParams = []string{"arguments", "args", "params", "parameters", "input", "tool_input", "tool_arguments", "args_json", "arguments_json"}
 )
 
+func toolVerb(verbs string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)(^|[_\-:.])(` + verbs + `)[_-]?(mcp[_-]?)?tools?($|[_-](schemas?|details|info|definitions?|read|write|destructive)$)`)
+}
+
 // LoadsTools reports whether a tool looks like it finds or runs other tools,
 // which never appear in the server's own list.
-func LoadsTools(t catalog.Tool) bool {
+func LoadsTools(t catalog.Tool) bool { return finderName.MatchString(t.Name) || RunsTools(t) }
+
+// RunsTools reports whether a tool looks like it runs other tools, and does
+// not just find or describe them.
+func RunsTools(t catalog.Tool) bool {
 	params := map[string]bool{}
 	for _, m := range catalog.Members(t.Definition) {
 		if m.Key != "inputSchema" {
@@ -280,9 +289,11 @@ func LoadsTools(t catalog.Tool) bool {
 		}
 	}
 	has := func(name string) bool { return params[name] }
-	return loaderName.MatchString(t.Name) ||
+	return runnerName.MatchString(t.Name) ||
 		slices.ContainsFunc(toolParams, has) && slices.ContainsFunc(argumentParams, has) ||
 		has("name") && (has("arguments") || has("args")) ||
+		// With args instead, it is more likely a tool that runs programs.
+		has("command") && has("parameters") ||
 		has("code") && codeName.MatchString(t.Name)
 }
 

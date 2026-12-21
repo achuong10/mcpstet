@@ -10,6 +10,7 @@ import (
 	"io"
 	"strconv"
 
+	"github.com/achuong10/mcpstet/internal/gate"
 	"github.com/achuong10/mcpstet/internal/jsonedit"
 )
 
@@ -45,6 +46,8 @@ type message struct {
 	id     jsontext.Value
 	method string
 	kind   kind
+	// call is set for an open tools/call request.
+	call gate.Call
 }
 
 type kind int

@@ -32,6 +32,8 @@ type scenario struct {
 	Deaf  bool
 	PIDs  string
 	Calls string
+	// Results are what each tool returns, call by call. The last one repeats.
+	Results map[string][]string
 	// ChangeOnce announces a change of the list the first time it is read.
 	ChangeOnce []string
 }
@@ -165,7 +167,15 @@ func serve(path string) {
 				fmt.Fprintln(f, m.Params.Name)
 				f.Close()
 			}
-			reply(`{"content":[{"type":"text","text":"done"}]}`)
+			results := s.Results[m.Params.Name]
+			if len(results) == 0 {
+				reply(`{"content":[{"type":"text","text":"done"}]}`)
+				continue
+			}
+			reply(results[0])
+			if len(results) > 1 {
+				s.Results[m.Params.Name] = results[1:]
+			}
 		case s.EndAtUnknown:
 			os.Exit(7)
 		default:

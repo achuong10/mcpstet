@@ -353,8 +353,11 @@ What it does not do:
 - It covers local servers of Claude Code. Remote servers, plugin servers and claude.ai
   connectors are not covered. `--config <file>` protects the local servers in another
   file with `mcpServers`.
-- Some servers offer only a few tools that find and run others. The guard cannot see
-  those, and shows such a server as partly protected.
+- Some servers offer only a few tools that find and run others. The guard shows such a
+  server as partly protected. It records the hidden tools it recognizes in results, lets
+  them through the first time, and holds them back if they change or look dangerous.
+  `mcpstet guard review <server> --seen` shows the recorded ones. It cannot recognize
+  tools that a server describes in plain sentences.
 - Any program that runs as you can change your approvals or settings.
 
 Approvals are kept in `~/.mcpstet/guard`. Run `mcpstet guard off --all` before you move or

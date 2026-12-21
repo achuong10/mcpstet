@@ -28,6 +28,9 @@ type Held struct {
 	Tools []catalog.Tool
 	// Instructions is nil unless the instructions are held.
 	Instructions *Instructions
+	// Definitions are the new versions of definitions found in results, in
+	// the order of their places.
+	Definitions []Definition
 }
 
 // Instructions are held server instructions. Text is an encoded string, or nil
@@ -36,7 +39,7 @@ type Instructions struct{ Text jsontext.Value }
 
 // Count is the number of held items.
 func (h Held) Count() int {
-	n := len(h.Tools)
+	n := len(h.Tools) + len(h.Definitions)
 	if h.Instructions != nil {
 		n++
 	}
@@ -45,7 +48,8 @@ func (h Held) Count() int {
 
 // Equal reports whether two sets hold the same content.
 func (h Held) Equal(other Held) bool {
-	return slices.EqualFunc(h.Tools, other.Tools, sameTool) && sameInstructions(h.Instructions, other.Instructions)
+	return slices.EqualFunc(h.Tools, other.Tools, sameTool) && sameInstructions(h.Instructions, other.Instructions) &&
+		slices.EqualFunc(h.Definitions, other.Definitions, Definition.Equal)
 }
 
 func sameTool(a, b catalog.Tool) bool { return a.Name == b.Name && a.Fingerprint == b.Fingerprint }
@@ -58,19 +62,35 @@ func sameInstructions(a, b *Instructions) bool {
 type State struct {
 	Approved *catalog.Catalog
 	Held     Held
+	// Found is what the server's results have shown, in the order of their
+	// places.
+	Found []Definition
 }
 
 // Outcome is the decision about one answer of a server.
 type Outcome struct {
-	// Message is the answer to pass on. It is nil when the server is blocked.
+	// Message is the answer to pass on. It is nil when the server is blocked
+	// or nothing of the answer may pass.
 	Message []byte
 	// Held replaces the held items of the state.
 	Held Held
 	// New counts the items that were not held before with this content.
 	New int
-	// Dropped counts tools left out because too many are held already.
+	// Dropped counts items left out because too many are held already.
 	Dropped int
 	Blocked bool
+
+	// These are only for the result of a tool call. Seen are the definitions
+	// to record, and Unrecorded counts those that passed without it.
+	Seen       []Definition
+	Unrecorded int
+	// Definitions counts all that the result holds.
+	Definitions int
+	// Unreadable counts definitions taken out because readers could disagree
+	// about them.
+	Unreadable int
+	// Unchecked means that part of the result could not be checked.
+	Unchecked bool
 }
 
 // Allowed reports whether a tool may be called.
@@ -97,11 +117,11 @@ func (s State) Blocked() bool { return risk.High(s.Findings()) }
 // Dangerous returns the first held item that blocks the server, and nothing
 // else.
 func (s State) Dangerous() Held {
-	if only := (Held{Instructions: s.Held.Instructions}); (State{s.Approved, only}).Blocked() {
+	if only := (Held{Instructions: s.Held.Instructions}); (State{Approved: s.Approved, Held: only}).Blocked() {
 		return only
 	}
 	for i := range s.Held.Tools {
-		if only := (Held{Tools: s.Held.Tools[i : i+1]}); (State{s.Approved, only}).Blocked() {
+		if only := (Held{Tools: s.Held.Tools[i : i+1]}); (State{Approved: s.Approved, Held: only}).Blocked() {
 			return only
 		}
 	}
@@ -160,6 +180,7 @@ func (s State) List(message []byte) (Outcome, error) {
 		refused[t.Name] = true
 		held[t.Name] = t
 	}
+	out.Held.Definitions = s.Held.Definitions
 	if i := s.Held.Instructions; i != nil && !bytes.Equal(i.Text, s.Approved.Instructions) {
 		out.Held.Instructions = i
 	}
@@ -176,7 +197,7 @@ func (s State) List(message []byte) (Outcome, error) {
 		}
 	}
 
-	if (State{s.Approved, out.Held}).Blocked() {
+	if (State{Approved: s.Approved, Held: out.Held}).Blocked() {
 		out.Blocked, out.Message = true, nil
 		return out, nil
 	}
@@ -237,7 +258,7 @@ func (s State) Server(message []byte) (Outcome, error) {
 	if !sameInstructions(out.Held.Instructions, s.Held.Instructions) {
 		out.New = 1
 	}
-	if (State{s.Approved, out.Held}).Blocked() {
+	if (State{Approved: s.Approved, Held: out.Held}).Blocked() {
 		out.Blocked, out.Message = true, nil
 		return out, nil
 	}

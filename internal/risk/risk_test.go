@@ -147,22 +147,29 @@ func TestLoadsTools(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name, schema string
-		want         bool
+		loads, runs  bool
 	}{
-		{"search_tools", object("query"), true},
-		{"RETRIEVE_TOOLS", object("query"), true},
-		{"describe_tool", object("name"), true},
-		{"call_tool_read", object("name", "args_json"), true},
-		{"proxy", object("server", "tool", "arguments"), true},
-		{"dispatch", object("name", "arguments"), true},
-		{"execute", object("code"), true},
-		{"execute", object("sql"), false},
-		{"run_toolchain", object("target"), false},
-		{"get_toolbox_size", object("id"), false},
-		{"search", object("query"), false}, // a known limit
+		{"search_tools", object("query"), true, false},
+		{"RETRIEVE_TOOLS", object("query"), true, false},
+		{"describe_tool", object("name"), true, false},
+		{"describe_tool", object("name", "arguments"), true, true},
+		{"call_tool_read", object("name", "args_json"), true, true},
+		{"proxy", object("server", "tool", "arguments"), true, true},
+		{"dispatch", object("name", "arguments"), true, true},
+		{"execute", object("code"), true, true},
+		{"tool_invoke", object("args", "server", "toolName"), true, true},              // 1MCP
+		{"invoke_command", object("server", "command_name", "parameters"), true, true}, // lazy-mcp
+		{"storage", object("intent", "command", "parameters", "learn"), true, true},    // Azure MCP
+		{"shell", object("command", "args"), false, false},
+		{"shell", object("command", "timeout"), false, false},
+		{"execute", object("sql"), false, false},
+		{"run_toolchain", object("target"), false, false},
+		{"get_toolbox_size", object("id"), false, false},
+		{"search", object("query"), false, false}, // a known limit
 	} {
-		if got := LoadsTools(tool(t, c.name, "ok", c.schema)); got != c.want {
-			t.Errorf("%s %s: got %v", c.name, c.schema, got)
+		tool := tool(t, c.name, "ok", c.schema)
+		if loads, runs := LoadsTools(tool), RunsTools(tool); loads != c.loads || runs != c.runs {
+			t.Errorf("%s %s: loads %v, runs %v", c.name, c.schema, loads, runs)
 		}
 	}
 }
