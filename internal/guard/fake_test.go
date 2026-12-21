@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -48,6 +49,9 @@ func TestMain(m *testing.M) {
 		serve(path)
 	default:
 		discoverWait, stopGrace = 700*time.Millisecond, time.Second
+		// With -race, a program can sleep for a second before it exits. The
+		// servers that the tests start would then be killed as too slow.
+		os.Setenv("GORACE", strings.TrimSpace(os.Getenv("GORACE")+" atexit_sleep_ms=0"))
 		os.Exit(m.Run())
 	}
 }
