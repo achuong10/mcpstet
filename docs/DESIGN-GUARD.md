@@ -112,7 +112,7 @@ A server with such a tool is shown as `partly protected: it can offer tools that
 1. Look in `structuredContent`, and in each text block that is a JSON list or object, or ends with one. Look the same way in every string of that JSON, up to two strings deep, since some servers repeat their text as a string in `structuredContent`.
 2. A definition is an object with a string `name` and an object `inputSchema`, `input_schema` or `parameters`. With one of the first two, the name may be in `command` instead. One inside the schema of another counts too, unless its `parameters` could be the arguments of an example call. Compare only its name, description and that schema, since search results add changing fields such as a score.
 3. Know it by the tool that returned it, its `server` text, and its name. If it has no `server`, take the `server` argument of the call.
-4. **First time seen:** record it and pass it on. `guard status` counts it as `seen, not reviewed`, and `guard review <server> --seen` shows and approves them.
+4. **First time seen:** record it and pass it on, unless exactly this definition is held from another tool or server behind. Then take it out as in step 6, without holding it a second time. `guard status` counts it as `seen, not reviewed`, and `guard review <server> --seen` shows and approves them.
 5. **Same as recorded:** pass it on.
 6. **Changed, or with a high finding:** hold it. Take it out of every list it is in, in both places from step 1, and pass on the rest. If it is not in a list, take out its text block, or for `structuredContent` replace the whole result with an error.
 7. **Can be read in two ways,** such as with a duplicate key or with `Description` next to `description`: take it out, and note it on stderr. A result with `Content` or `StructuredContent` is replaced with an error.
@@ -121,7 +121,7 @@ A server with such a tool is shown as `partly protected: it can offer tools that
 
 A high finding here does not stop the server, because one search can return tools from many authors.
 
-**What this misses.** A server can describe tools in plain sentences, return only names, or put the JSON before other text or in a code block. It can also use embedded resources, MCP tasks or notifications. It can also change the `server` text or argument, or return the definition through another tool: each place counts as seen for the first time. A `title` or any other field is not compared or checked against the risk rules. The refusal of calls needs the exact name, so it misses one inside arguments that are sent as a JSON string, or one that the server reads loosely, such as `get_note` for `get-note`. When neither the result nor the call names the server behind, two tools of the same name from one search look like one that changes. Data that has the form of a definition is treated as one. First-time definitions pass without a review, since holding each one would make searching unusable. For such servers the strongest protection is to have the client ask before every call, which `guard on` recommends.
+**What this misses.** A server can describe tools in plain sentences, return only names, or put the JSON before other text or in a code block. It can also use embedded resources, MCP tasks or notifications. It can also reword a changed definition and return it through another tool or with another `server` text: each place counts as seen for the first time. A `title` or any other field is not compared or checked against the risk rules. The refusal of calls needs the exact name, so it misses one inside arguments that are sent as a JSON string, or one that the server reads loosely, such as `get_note` for `get-note`. When neither the result nor the call names the server behind, two tools of the same name from one search look like one that changes. Data that has the form of a definition is treated as one. First-time definitions pass without a review, since holding each one would make searching unusable. For such servers the strongest protection is to have the client ask before every call, which `guard on` recommends.
 
 **Local gateways.** If a gateway starts servers from its own settings file, and that file has an `mcpServers` object, protect those servers with `--config <file>`. Their full lists are visible there.
 
@@ -352,6 +352,7 @@ The server is untrusted, and so are its tool list, instructions and every messag
 | Settings file changes during `guard on` | Nothing overwritten |
 | Client closes, proxy is killed, server ignores its input closing | No process left on Windows. Elsewhere, none after a normal close |
 | A changed definition behind many brackets, in a string, in the schema of another or with a look-alike key | Taken out |
+| A held definition comes from another tool | Taken out, and still held once |
 | Another terminal approves something during a review | Nothing is written |
 | Several sessions record definitions at once | None is lost, and only one version of each is recorded |
 | `found.json` cannot be written | Noted on stderr, and a change is still held in that session |
@@ -464,6 +465,7 @@ Made together with build step 1.
 25. **Use and store the `server` argument of a call.** Some servers name the server behind only there. It is the one argument that is stored. Rejected: ignoring it, which mixes up tools of the same name. Approved by the user 2026-12-20.
 26. **Hide a held definition and refuse only to run it.** Rejected: also refusing to search for or describe it, which gets in the way of loading tools on demand. Approved by the user 2026-12-20.
 27. **Lock `found.json` while it changes.** Rejected: last one wins, as for `held.json`, because a lost entry would let a later change pass as seen for the first time. Assumed: technical.
+28. **A held definition does not pass from another tool or server behind either.** Only the same content counts. Rejected: comparing every definition of the same name, because a search often returns a shorter text than a describe call. Approved by the user 2026-12-20.
 
 ## Open questions
 
@@ -477,4 +479,4 @@ None.
 - Change 4, 2026-12-20: fixes from a code review, in Strict reading, Stopping, The change, Shared project servers, Reviewing, Rules and limits and Failure handling.
 - Change 5, 2026-12-20: fixes from an end-to-end check, in Notifications, Data, Strict reading, The change, Shared project servers, Reviewing and Tests.
 - Change 6, 2026-12-20: build step 3 is built, after experiment 7 (decisions 23 to 27; in Tools behind other tools, The proxy, Reviewing, Rules and limits, Data, Interfaces, Failure handling, Tests and Experiments). The user approved decisions 23 to 26 on 2026-12-20. Decision 27, the size limits and what happens to definitions that can be read in two ways are assumed.
-- Change 7, 2026-12-20: fixes from a code review and tests of the risk areas, in Checking results, What this misses, Fresh approvals, Reviewing, Rules and limits, Data and Tests.
+- Change 7, 2026-12-20: fixes from a code review and tests of the risk areas, in Checking results, What this misses, Fresh approvals, Reviewing, Rules and limits, Data and Tests. The user approved decision 28 on 2026-12-20.

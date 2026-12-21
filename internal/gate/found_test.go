@@ -225,6 +225,42 @@ func TestNestedDefinitionsAreLimited(t *testing.T) {
 	}
 }
 
+// What is held must not pass because another tool returns it, or because it is
+// said to come from another server.
+func TestHeldFromAnotherPlace(t *testing.T) {
+	one, changed := def("a", "one"), def("a", "changed")
+	list := func(defs ...string) []byte { return result(content("[" + strings.Join(defs, ",") + "]")) }
+	moved := strings.Replace(changed, "{", `{"server":"x",`, 1)
+	describe := Call{Tool: "describe_tool"}
+	s := approve(t, "", searcher, runner)
+	s.see(t, list(one))
+	// The order in one answer does not matter.
+	if out := s.see(t, list(moved, changed, def("b", "x"))); string(out.Message) != string(list(def("b", "x"))) || out.New != 1 || len(out.Seen) != 1 {
+		t.Fatalf("%+v\n%s", out, out.Message)
+	}
+	out := s.seeFrom(t, list(changed, def("a", "a longer text")), describe)
+	if string(out.Message) != string(list(def("a", "a longer text"))) || out.New != 0 || len(s.Held.Definitions) != 1 {
+		t.Errorf("only the held text must go: %+v\n%s", out, out.Message)
+	}
+	// Alone, it takes the answer with it, and there is something to review.
+	alone := result(`"structuredContent":` + changed)
+	if out := s.seeFrom(t, alone, Call{Tool: "get_tool"}); out.Message != nil || len(out.Held.Definitions) != 1 {
+		t.Errorf("%+v", out)
+	}
+	// Once approved, or once the server took it back, it passes.
+	approved := s
+	approved.Found = Put(s.Found, s.Held.Definitions...)
+	if out := approved.seeFrom(t, alone, Call{Tool: "get_tool"}); string(out.Message) != string(alone) {
+		t.Errorf("approved: %+v", out)
+	}
+	if out := s.see(t, list(one, moved)); string(out.Message) != string(list(one)) {
+		t.Errorf("held until this answer: %s", out.Message)
+	}
+	if out := s.seeFrom(t, alone, Call{Tool: "get_tool"}); string(out.Message) != string(alone) || len(out.Held.Definitions) != 0 {
+		t.Errorf("taken back: %+v", out)
+	}
+}
+
 func TestPlaces(t *testing.T) {
 	s := approve(t, "", searcher)
 	for i, c := range []struct {

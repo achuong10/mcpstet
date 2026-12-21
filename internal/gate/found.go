@@ -254,8 +254,8 @@ func ReadCall(message []byte) (call Call, arguments jsontext.Value) {
 }
 
 // Check decides about an answer to tools/call on a server that loads tools.
-// A definition passes when it is seen for the first time or is the recorded
-// one. An error means that the whole answer must not pass, and that a review
+// A definition passes when it is the recorded one, or is seen for the first
+// time and not held from another place. An error means that the whole answer must not pass, and that a review
 // would not help.
 func (s State) Check(r *ToolResult, call Call) (Outcome, error) {
 	out := Outcome{Held: s.Held, Unchecked: r.unchecked}
@@ -269,6 +269,19 @@ func (s State) Check(r *ToolResult, call Call) (Outcome, error) {
 	size := sizeOf(s.Found)
 	held := out.Held.Definitions
 	matched, refused := map[place]bool{}, map[place]Definition{}
+	refuse := func(f *found, d Definition, dangerous bool) {
+		f.drop = true
+		// Of several versions in one answer, a review needs a dangerous one
+		// most.
+		if _, again := refused[d.place()]; dangerous || !again {
+			refused[d.place()] = d
+		}
+	}
+	type sight struct {
+		f *found
+		d Definition
+	}
+	var first []sight
 	for _, doc := range r.documents {
 		for i := range doc.found {
 			f := &doc.found[i]
@@ -279,38 +292,53 @@ func (s State) Check(r *ToolResult, call Call) (Outcome, error) {
 				continue
 			}
 			d := Definition{Via: call.Tool, Server: cmp.Or(f.server, call.Server), Name: f.name, Content: f.content}
-			at := d.place()
-			old, recorded := known[at]
-			if recorded && old.Equal(d) {
-				matched[at] = true
-				continue
-			}
-			var dangerous bool
-			if recorded {
+			if old, recorded := known[d.place()]; recorded {
+				if old.Equal(d) {
+					matched[d.place()] = true
+					continue
+				}
 				before := old.tool()
-				dangerous = risk.High(risk.Tool(d.tool(), &before))
-			} else {
-				if f.dangerous == nil {
-					f.dangerous = new(risk.High(risk.Tool(d.tool(), nil)))
-				}
-				dangerous = *f.dangerous
-			}
-			if !recorded && !dangerous && Lookup(held, d) == nil {
-				if !fits(len(known), size, d) {
-					out.Unrecorded++
-				} else {
-					known[at] = d
-					size += d.size()
-					out.Seen = append(out.Seen, d)
-				}
+				refuse(f, d, risk.High(risk.Tool(d.tool(), &before)))
 				continue
 			}
-			f.drop = true
-			// Of several versions in one answer, a review needs a dangerous one
-			// most.
-			if _, again := refused[at]; dangerous || !again {
-				refused[at] = d
+			if f.dangerous == nil {
+				f.dangerous = new(risk.High(risk.Tool(d.tool(), nil)))
 			}
+			if *f.dangerous || Lookup(held, d) != nil {
+				refuse(f, d, *f.dangerous)
+				continue
+			}
+			first = append(first, sight{f, d})
+		}
+	}
+
+	// What is held does not pass from another place either. It is not held
+	// twice, so that it can pass once the server has the recorded version
+	// again.
+	contents, copied := map[string]bool{}, false
+	if len(first) > 0 {
+		for _, d := range held {
+			contents[string(d.Content)] = true
+		}
+		for _, d := range refused {
+			contents[string(d.Content)] = true
+		}
+	}
+	for _, s := range first {
+		old, recorded := known[s.d.place()]
+		switch {
+		case contents[string(s.d.Content)]:
+			s.f.drop, copied = true, true
+		case recorded && !old.Equal(s.d):
+			// Two versions in one answer.
+			refuse(s.f, s.d, false)
+		case recorded:
+		case !fits(len(known), size, s.d):
+			out.Unrecorded++
+		default:
+			known[s.d.place()] = s.d
+			size += s.d.size()
+			out.Seen = append(out.Seen, s.d)
 		}
 	}
 
@@ -338,7 +366,7 @@ func (s State) Check(r *ToolResult, call Call) (Outcome, error) {
 			out.New++
 		}
 	}
-	if out.Message = r.without(); out.Message == nil && len(refused) == 0 {
+	if out.Message = r.without(); out.Message == nil && len(refused) == 0 && !copied {
 		return Outcome{}, errors.New("a tool definition in it can be read in more than one way")
 	}
 	return out, nil
