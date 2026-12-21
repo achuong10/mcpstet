@@ -64,7 +64,7 @@ mcpstet guard off       # take the guard out again
 
 The proxy never writes an approval. Accepted changes need no new snapshot, because the approved one already matches them. This replaces the idea of an automatic new snapshot: there is no case where one is needed.
 
-An item stops being held when the server sends the approved version again, or for a definition found inside a result, the recorded one.
+An item stops being held when the server sends the approved version again, or for a definition found inside a result, the recorded one. A block is different: only `guard review` or `guard on` ends it, whatever the server sends in another open session.
 
 ## Risk rules (built)
 
@@ -227,7 +227,7 @@ A project's `.mcp.json` is shared through Git, and teammates may not have MCPste
 3. Ask for the server name, under the existing [confirmation rules](DESIGN.md#writing-and-confirmation).
 4. Write that same copy with the existing replace step, which stops if the approvals changed meanwhile. Check that before the first file is written too. Write `found.json` and `screens.json` first and `approved.json` last. If it is interrupted, the held changes are still there, and the review can be run again.
 5. Leave out held definitions that are approved already, such as after an interruption. If nothing else is held, delete the file without a question.
-6. Delete the held changes only if the file still holds what was reviewed. Newer changes stay held.
+6. Delete the held changes only if the file still holds what was reviewed. Newer changes stay held. `guard on` does the same with what was held before it read the server, and says so if there is more.
 
 `guard review <server> --seen` shows the definitions that are not reviewed yet as new tools, and marks exactly those as reviewed.
 
@@ -235,7 +235,7 @@ Any other answer leaves everything held or blocked. `guard on <server>` for a pr
 
 ## Notifications (built)
 
-- Send one when something is held that was not held before, and one when a server is blocked. The same held content never notifies twice. A client can end a session before the notification is out, so `held.json` records when it was. If it was not, the next session sends it at its start. Two sessions that are open at once can each send one.
+- Send one when something is held that was not held before, and one when a server is blocked. The same held content never notifies twice. A client can end a session before the notification is out, so `held.json` records when it was. If it was not, the next session sends it at its start. Two sessions that are open at once can each send one. If they hold different changes, the next session sends one more.
 - The text is fixed apart from a count and the id. No text from a server is ever passed to a notification command.
 - Use what the system has: PowerShell toast on Windows, `osascript` on macOS, `notify-send` on Linux. Give it 5 seconds. A failure is noted on stderr and changes nothing else.
 - `guard on --no-notify` turns them off for the servers it protects, by adding the option to their `guard run` entry.
@@ -264,11 +264,13 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 | --- | --- | --- |
 | `approved.json` | The [baseline format](DESIGN.md#baseline-file), with the id as `server` | `guard on`, `guard review` |
 | `found.json` | `formatVersion` 1, `server` and `definitions`: the tool that returned it (`via`), the inner `server` if any, `name`, `definition`, and `reviewed`, true or false | `guard run` adds new entries with `reviewed` false and never changes one. `guard review` adds or replaces one and sets it to true |
-| `found.lock` | Empty. Locked while `found.json` is read and replaced, so sessions that are open at once lose none of its entries. After 2 seconds of waiting, `found.json` counts as not writable. Whoever gets the lock removes temporary files that a killed program left | `guard run`, `guard on`, `guard review` |
+| `changes.lock` | Empty. Locked while `found.json` or `held.json` is read and replaced, so sessions that are open at once lose none of their entries. After 2 seconds of waiting, both count as not writable, but a block is saved without the lock. Whoever gets the lock removes temporary files of `found.json` that a killed program left | `guard run`, `guard on`, `guard review` |
 | `screens.json` | `formatVersion` 1, `server` and `screens`: `uri`, `sha256`, `bytes` and the three address lists | `guard on`, `guard review` |
 | `held.json` | `formatVersion` 1, `server`, `notified` if the user got a notification about this content, `tools` as baseline records, `definitions` and `screens` as above, and `instructions` only when they are held: the new text, or null if they are gone | `guard run` adds and removes. `guard on` and `guard review` clear |
 
-- Write each file to a temporary name, then rename it. Two sessions of one server may write `held.json` at once. The last one wins, and the other item is held again at its next listing.
+- Write each file to a temporary name, then rename it.
+- Each session saves only its own changes to `held.json`: what it holds now is added, and what it no longer holds is removed. Items of other sessions stay. If two sessions hold different versions of one item, the later one is saved, unless the earlier one blocks the server.
+- A session that is open when another one blocks the server keeps running, with its own checks. The next start is refused.
 - Findings are not stored. They are worked out again from the held content.
 - `found.json` is a record of what was seen, not an approval, unless `reviewed` is true. `guard on <server>` for a protected server clears it.
 - Apart from definitions found in results, and the `server` argument of the call that returned one, no tool calls, results, arguments or environment values are ever stored.
@@ -296,7 +298,7 @@ Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard sta
 | Failure | What the user sees | State left |
 | --- | --- | --- |
 | A data file missing or damaged when a session starts | The client shows the server as failed. stderr names the fix. Only `approved.json` must exist: a missing `held.json`, `found.json` or `screens.json` counts as empty | The server never started |
-| `held.json` or `found.json` cannot be written | A stderr message | Still held in this session, and checked again in the next. If the changes are too large and one is dangerous, that one is saved alone, so the server stays blocked. Definitions from results are left out before held tools are |
+| `held.json` or `found.json` cannot be written, or `held.json` was damaged during a session | A stderr message | Still held in this session, and checked again in the next. A block replaces a damaged `held.json`. If the changes are too large and one is dangerous, that one is saved alone, so the server stays blocked. Definitions from results are left out before held tools are |
 | The proxy crashes | The client shows the server as failed | The server is stopped. Nothing gets through |
 | `guard on` cannot start or read one server | The reason and the server's last 20 stderr lines. It goes on with the others and exits 3 | That server is unchanged and unprotected |
 | `guard on` saved approvals but could not change the settings | The reason, and that the server is not protected yet | Running it again is safe |
@@ -355,6 +357,9 @@ The server is untrusted, and so are its tool list, instructions and every messag
 | A held definition comes from another tool | Taken out, and still held once |
 | Another terminal approves something during a review | Nothing is written |
 | Several sessions record definitions at once | None is lost, and only one version of each is recorded |
+| One session blocks the server, then another open one gets the approved list or another change | Still blocked, and the other change is held too |
+| Several sessions save held changes at once | None is lost |
+| A session blocks the server while `guard review` or `guard on` is open | Still blocked afterwards |
 | `found.json` cannot be written | Noted on stderr, and a change is still held in that session |
 | Hostile results: duplicate keys, look-alike names, deep or huge JSON | As [Checking results](#tools-behind-other-tools-built) and the limits say |
 | Import check for the offline promise | Fails if a package breaks one of its import rules |
@@ -464,8 +469,9 @@ Made together with build step 1.
 24. **Read JSON at the end of a text, and `command` as a name.** Rejected: only whole JSON texts, which misses everything from Azure MCP. Approved by the user 2026-12-20.
 25. **Use and store the `server` argument of a call.** Some servers name the server behind only there. It is the one argument that is stored. Rejected: ignoring it, which mixes up tools of the same name. Approved by the user 2026-12-20.
 26. **Hide a held definition and refuse only to run it.** Rejected: also refusing to search for or describe it, which gets in the way of loading tools on demand. Approved by the user 2026-12-20.
-27. **Lock `found.json` while it changes.** Rejected: last one wins, as for `held.json`, because a lost entry would let a later change pass as seen for the first time. Assumed: technical.
+27. **Lock `found.json` while it changes.** Rejected: last one wins, because a lost entry would let a later change pass as seen for the first time. Assumed: technical.
 28. **A held definition does not pass from another tool or server behind either.** Only the same content counts. Rejected: comparing every definition of the same name, because a search often returns a shorter text than a describe call. Approved by the user 2026-12-20.
+29. **A block always survives other open sessions.** Sessions add to `held.json` under the lock instead of replacing it. Rejected: last one wins, because any later save of another session ended the block. Approved by the user 2026-12-20. Assumed: the other session is not stopped, because its own server showed nothing dangerous.
 
 ## Open questions
 
@@ -480,3 +486,4 @@ None.
 - Change 5, 2026-12-20: fixes from an end-to-end check, in Notifications, Data, Strict reading, The change, Shared project servers, Reviewing and Tests.
 - Change 6, 2026-12-20: build step 3 is built, after experiment 7 (decisions 23 to 27; in Tools behind other tools, The proxy, Reviewing, Rules and limits, Data, Interfaces, Failure handling, Tests and Experiments). The user approved decisions 23 to 26 on 2026-12-20. Decision 27, the size limits and what happens to definitions that can be read in two ways are assumed.
 - Change 7, 2026-12-20: fixes from a code review and tests of the risk areas, in Checking results, What this misses, Fresh approvals, Reviewing, Rules and limits, Data and Tests. The user approved decision 28 on 2026-12-20.
+- Change 8, 2026-12-20: a block survives other open sessions (decision 29; in What happens to each change, Reviewing, Data, Failure handling and Tests). The user approved it on 2026-12-20. The details are assumed.

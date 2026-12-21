@@ -5,7 +5,6 @@ package guard
 
 import (
 	"bytes"
-	"cmp"
 	"crypto/rand"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
@@ -31,9 +30,9 @@ const (
 	heldFormat   = 1
 	foundFile    = "found.json"
 	foundFormat  = 1
-	// foundLock is an empty file. Programs that change found.json lock it, so
-	// that none of them loses what another one adds.
-	foundLock = "found.lock"
+	// lockFile is an empty file. Programs that change found.json or held.json
+	// lock it, so that none of them loses what another one saves.
+	lockFile = "changes.lock"
 
 	// maxFileDepth leaves room for what the files put around a definition.
 	maxFileDepth = catalog.MaxDepth + 3
@@ -166,13 +165,7 @@ func (s *Store) Approve(reviewed []byte, c *catalog.Catalog) error {
 
 // RawApproved returns the approvals file without checking it, or nil if there
 // is none.
-func (s *Store) RawApproved() ([]byte, error) {
-	raw, err := s.read(approvedFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	return raw, err
-}
+func (s *Store) RawApproved() ([]byte, error) { return s.raw(approvedFile) }
 
 type heldDocument struct {
 	FormatVersion int            `json:"formatVersion"`
@@ -221,42 +214,86 @@ func (s *Store) Notified() bool {
 // MarkNotified records that the user got a notification about h. It does
 // nothing if other changes are held by now.
 func (s *Store) MarkNotified(h gate.Held) error {
+	unlock, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	current, raw, err := s.Held()
 	if err != nil || raw == nil || !current.Equal(h) {
 		return err
 	}
-	data, err := encodeHeld(s.id, h, true)
-	if err != nil {
+	return s.setHeld(h, true)
+}
+
+// MergeHeld saves what a session holds. before is what it held until now, and
+// now is its state. What other sessions saved stays, see [gate.State.Merge].
+// blocked means that the session holds something that blocks the server, and
+// isNew that the user has not been notified about all of it yet. An error
+// does not mean that nothing was saved.
+func (s *Store) MergeHeld(before gate.Held, now gate.State, blocked, isNew bool) error {
+	unlock, err := s.lock()
+	if err == nil {
+		defer unlock()
+	} else if !blocked {
 		return err
 	}
-	err = s.write(heldFile, data, func() error {
-		if now, err := s.read(heldFile); err != nil || !bytes.Equal(now, raw) {
-			return cmp.Or(err, ErrChanged)
+	// Without the lock, a block is still worth more than what another session
+	// could save at the same moment.
+
+	// A review may have approved some of it since.
+	if approved, _, err := s.Approved(); err == nil {
+		now.Approved = approved
+	}
+	after := now.Held
+	var damaged error
+	if now.Held, _, damaged = s.Held(); damaged != nil && !blocked {
+		return damaged
+	}
+	now.Held = now.Merge(before, after)
+	notified := !isNew && s.Notified()
+	if err = s.setHeld(now.Held, notified); err == nil {
+		return nil
+	}
+	if len(now.Held.Definitions) > 0 {
+		// A flood of definitions must not cost the held tools.
+		now.Held.Definitions = nil
+		again := s.setHeld(now.Held, notified)
+		if err = errors.Join(err, again); again == nil {
+			return err
 		}
-		return nil
-	})
-	if errors.Is(err, ErrChanged) || errors.Is(err, fs.ErrNotExist) {
-		return nil
+	}
+	if worst := now.Dangerous(); blocked && worst.Count() > 0 {
+		// The server must not start again, even if the rest is lost.
+		err = errors.Join(err, s.setHeld(worst, notified))
 	}
 	return err
 }
 
-// SetHeld replaces what waits for a review. isNew means that the user has not
-// been notified about all of it yet.
-func (s *Store) SetHeld(h gate.Held, isNew bool) error {
+// setHeld replaces the held changes. The caller has the lock.
+func (s *Store) setHeld(h gate.Held, notified bool) error {
 	if h.Count() == 0 {
-		return s.ClearHeld()
+		return s.remove(heldFile)
 	}
-	data, err := encodeHeld(s.id, h, !isNew && s.Notified())
+	data, err := encodeHeld(s.id, h, notified)
 	if err != nil {
 		return err
 	}
 	return s.write(heldFile, data, nil)
 }
 
+// RawHeld returns the held changes without checking them, or nil if there are
+// none.
+func (s *Store) RawHeld() ([]byte, error) { return s.raw(heldFile) }
+
 // DropHeld deletes the held changes if the file still holds what was
 // reviewed. It reports whether it did.
 func (s *Store) DropHeld(reviewed []byte) (bool, error) {
+	unlock, err := s.lock()
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
 	current, err := s.read(heldFile)
 	if errors.Is(err, fs.ErrNotExist) {
 		return true, nil
@@ -272,16 +309,7 @@ func (s *Store) DropHeld(reviewed []byte) (bool, error) {
 			return false, nil
 		}
 	}
-	return true, s.ClearHeld()
-}
-
-// ClearHeld deletes the held changes, whatever they are.
-func (s *Store) ClearHeld() error {
-	err := files.Retry(func() error { return s.root.Remove(heldFile) })
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	return err
+	return true, s.remove(heldFile)
 }
 
 func encodeHeld(id string, h gate.Held, notified bool) ([]byte, error) {
@@ -368,13 +396,7 @@ func (s *Store) Found() ([]gate.Definition, error) {
 }
 
 // rawFound returns the file as it is, or nil if there is none.
-func (s *Store) rawFound() ([]byte, error) {
-	raw, err := s.read(foundFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	return raw, err
-}
+func (s *Store) rawFound() ([]byte, error) { return s.raw(foundFile) }
 
 // Record adds the definitions that are not recorded yet, and returns all that
 // are. It never changes one, so another version stays out.
@@ -404,20 +426,16 @@ func (s *Store) ApproveFound(base, approved []gate.Definition) error {
 
 // ClearFound forgets what was recorded from results.
 func (s *Store) ClearFound() error {
-	unlock, err := s.lockFound()
+	unlock, err := s.lock()
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	err = files.Retry(func() error { return s.root.Remove(foundFile) })
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	return err
+	return s.remove(foundFile)
 }
 
 func (s *Store) changeFound(change func([]gate.Definition) ([]gate.Definition, error)) ([]gate.Definition, error) {
-	unlock, err := s.lockFound()
+	unlock, err := s.lock()
 	if err != nil {
 		return nil, err
 	}
@@ -436,13 +454,15 @@ func (s *Store) changeFound(change func([]gate.Definition) ([]gate.Definition, e
 	return found, s.write(foundFile, data, nil)
 }
 
-// lockFound also removes what a killed program left while it had the lock.
-func (s *Store) lockFound() (unlock func() error, err error) {
+// lock lets one program at a time change found.json and held.json. It also
+// removes what a killed program left of found.json, but not of held.json,
+// which can be written without the lock.
+func (s *Store) lock() (unlock func() error, err error) {
 	var f *os.File
 	for range 10 {
 		// When several programs create the file at once, macOS can answer that
 		// it does not exist.
-		if f, err = s.root.OpenFile(foundLock, os.O_CREATE|os.O_RDWR, 0o600); !errors.Is(err, fs.ErrNotExist) {
+		if f, err = s.root.OpenFile(lockFile, os.O_CREATE|os.O_RDWR, 0o600); !errors.Is(err, fs.ErrNotExist) {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -452,7 +472,7 @@ func (s *Store) lockFound() (unlock func() error, err error) {
 	}
 	if err := files.Lock(f); err != nil {
 		f.Close()
-		return nil, fmt.Errorf("%s: %w; try again", foundFile, err)
+		return nil, fmt.Errorf("%w; try again", err)
 	}
 	left, _ := fs.Glob(s.root.FS(), foundFile+".*.tmp")
 	for _, name := range left {
@@ -509,6 +529,23 @@ func decodeDefinitions(records []foundDefinition) ([]gate.Definition, error) {
 		}
 	}
 	return list, nil
+}
+
+// raw returns a file as it is, or nil if there is none.
+func (s *Store) raw(name string) ([]byte, error) {
+	raw, err := s.read(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return raw, err
+}
+
+func (s *Store) remove(name string) error {
+	err := files.Retry(func() error { return s.root.Remove(name) })
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 func (s *Store) read(name string) ([]byte, error) {

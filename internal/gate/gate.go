@@ -126,6 +126,64 @@ func (s State) Dangerous() Held {
 	return Held{}
 }
 
+// Merge puts what one session holds into what is saved, which is s.Held.
+// before is what the session held until now, and after is what it holds. An
+// item goes only if the session no longer holds it, or if it is approved.
+// Items of other sessions stay, and so does everything that blocks the server:
+// only a review may end a block.
+func (s State) Merge(before, after Held) Held {
+	blocks := func(h Held) bool { return (State{Approved: s.Approved, Held: h}).Blocked() }
+	approved := func(t catalog.Tool) bool {
+		a := find(s.Approved.Tools, t.Name)
+		return a != nil && a.Fingerprint == t.Fingerprint
+	}
+	var out Held
+
+	for _, t := range s.Held.Tools {
+		was := find(before.Tools, t.Name)
+		other := find(after.Tools, t.Name) == nil && (was == nil || !sameTool(*was, t))
+		if !approved(t) && (other || blocks(Held{Tools: []catalog.Tool{t}})) {
+			out.Tools = append(out.Tools, t)
+		}
+	}
+	kept := out.Tools
+	for _, t := range after.Tools {
+		if !approved(t) && find(kept, t.Name) == nil {
+			out.Tools = append(out.Tools, t)
+		}
+	}
+	if len(out.Tools) > MaxHeld {
+		out.Tools = s.mostImportant(out.Tools)
+	}
+	slices.SortFunc(out.Tools, byName)
+
+	out.Instructions = after.Instructions
+	if saved := s.Held.Instructions; saved != nil {
+		other := after.Instructions == nil && !sameInstructions(before.Instructions, saved)
+		if other || blocks(Held{Instructions: saved}) {
+			out.Instructions = saved
+		}
+	}
+	if i := out.Instructions; i != nil && bytes.Equal(i.Text, s.Approved.Instructions) {
+		out.Instructions = nil
+	}
+
+	for _, d := range s.Waiting() {
+		if was := Lookup(before.Definitions, d); was == nil || !was.Equal(d) {
+			out.Definitions = append(out.Definitions, d)
+		}
+	}
+	out.Definitions = Put(out.Definitions, after.Definitions...)
+	out.Definitions, _ = limitHeld(out.Definitions, func(d Definition) int {
+		if Lookup(s.Found, d) != nil {
+			// It changed, so leaving it out would allow calls to it.
+			return 0
+		}
+		return 1
+	})
+	return out
+}
+
 // Candidate is the approved list with the held items put in, which is what a
 // person approves in a review.
 func (s State) Candidate() (*catalog.Catalog, error) {

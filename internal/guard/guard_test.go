@@ -515,7 +515,7 @@ func TestStore(t *testing.T) {
 		{Tools: c.Tools, Instructions: &gate.Instructions{Text: jsontext.Value(`"\u202e"`)}},
 		{Instructions: &gate.Instructions{}},
 	} {
-		if err := store.SetHeld(h, true); err != nil {
+		if err := store.setHeld(h, false); err != nil {
 			t.Fatal(err)
 		}
 		got, _, err := store.Held()
@@ -667,15 +667,14 @@ func TestBlockIsSavedBeforeTheRest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SetHeld(gate.Held{Tools: list.Tools}, true); err == nil {
+	if err := store.setHeld(gate.Held{Tools: list.Tools}, false); err == nil {
 		t.Fatal("the test needs more than fits")
 	}
 	s := &session{Proxy: Proxy{ID: id, Stderr: io.Discard}, store: store}
 	if s.state, err = load(store); err != nil {
 		t.Fatal(err)
 	}
-	s.state.Held = gate.Held{Tools: list.Tools}
-	s.save(true, true)
+	s.hold(gate.Held{Tools: list.Tools}, true, true)
 	if h := held(t); len(h.Tools) != 1 || h.Tools[0].Name != "evil" {
 		t.Errorf("held %d tools", len(h.Tools))
 	}

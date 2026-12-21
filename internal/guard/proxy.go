@@ -345,8 +345,7 @@ func (s *session) answered(m *message) bool {
 		s.note("%s: left out %d more new tools; too many are waiting for a review", s.ID, out.Dropped)
 	}
 	if !out.Held.Equal(s.state.Held) {
-		s.state.Held = out.Held
-		s.save(out.Blocked, out.Blocked || out.New > 0)
+		s.hold(out.Held, out.Blocked, out.Blocked || out.New > 0)
 	}
 	if out.Blocked {
 		s.block()
@@ -398,8 +397,7 @@ func (s *session) checkResult(m *message, asked message) {
 		s.note("%s: cannot remember %d more held tool definitions; too many are waiting for a review", s.ID, out.Dropped)
 	}
 	if !out.Held.Equal(s.state.Held) {
-		s.state.Held = out.Held
-		s.save(false, out.New > 0)
+		s.hold(out.Held, false, out.New > 0)
 	}
 	if out.New > 0 {
 		s.notes.holding(out.Held, notifyDelay)
@@ -439,27 +437,12 @@ func (s *session) record(seen []gate.Definition) {
 	s.unsaved, s.state.Found = nil, found
 }
 
-// save writes the held changes to the store. isNew means that the user should
-// be notified about them. s.mu is held.
-func (s *session) save(blocked, isNew bool) {
-	err := s.store.SetHeld(s.state.Held, isNew)
-	saved := err == nil
-	try := func(less gate.Held) {
-		again := s.store.SetHeld(less, isNew)
-		saved = again == nil
-		err = errors.Join(err, again)
-	}
-	if !saved && len(s.state.Held.Definitions) > 0 {
-		// A flood of definitions must not cost the held tools.
-		less := s.state.Held
-		less.Definitions = nil
-		try(less)
-	}
-	if !saved && blocked {
-		// The server must not start again, even if the rest is lost.
-		try(s.state.Dangerous())
-	}
-	if err != nil {
+// hold replaces what this session holds and saves it. isNew means that the
+// user should be notified about it. s.mu is held.
+func (s *session) hold(held gate.Held, blocked, isNew bool) {
+	before := s.state.Held
+	s.state.Held = held
+	if err := s.store.MergeHeld(before, s.state, blocked, isNew); err != nil {
 		s.note("%s: cannot save the held changes: %v", s.ID, err)
 	}
 }
