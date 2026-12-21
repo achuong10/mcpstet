@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/achuong10/mcpstet/internal/baseline"
 	"github.com/achuong10/mcpstet/internal/catalog"
@@ -28,6 +29,14 @@ const (
 	approvedFile = "approved.json"
 	heldFile     = "held.json"
 	heldFormat   = 1
+	foundFile    = "found.json"
+	foundFormat  = 1
+	// foundLock is an empty file. Programs that change found.json lock it, so
+	// that none of them loses what another one adds.
+	foundLock = "found.lock"
+
+	// maxFileDepth leaves room for what the files put around a definition.
+	maxFileDepth = catalog.MaxDepth + 3
 )
 
 // ErrChanged means the approvals changed while they were being reviewed.
@@ -123,6 +132,15 @@ func (s *Store) Approved() (*catalog.Catalog, []byte, error) {
 	return c, raw, nil
 }
 
+// Unchanged returns ErrChanged if the approvals are not the reviewed ones.
+func (s *Store) Unchanged(reviewed []byte) error {
+	current, err := s.read(approvedFile)
+	if err == nil && !bytes.Equal(current, reviewed) {
+		return ErrChanged
+	}
+	return err
+}
+
 // Approve writes the approved list. reviewed is the file the review was based
 // on, or nil if there was none. It returns ErrChanged if that is no longer so.
 // A damaged file may be replaced by passing it as reviewed.
@@ -161,6 +179,8 @@ type heldDocument struct {
 	Server        string         `json:"server"`
 	Tools         []heldTool     `json:"tools"`
 	Instructions  jsontext.Value `json:"instructions,omitzero"`
+	// Definitions were found in results. Reviewed is always false.
+	Definitions []foundDefinition `json:"definitions,omitzero"`
 	// Notified means that the user got a notification about these changes.
 	Notified bool `json:"notified,omitzero"`
 }
@@ -274,6 +294,7 @@ func encodeHeld(id string, h gate.Held, notified bool) ([]byte, error) {
 			doc.Instructions = jsontext.Value("null")
 		}
 	}
+	doc.Definitions = encodeDefinitions(h.Definitions)
 	// Not indented: that could make a change too large to save, and then a
 	// blocked server would start again.
 	return display.Marshal(doc, baseline.MaxBytes)
@@ -281,7 +302,7 @@ func encodeHeld(id string, h gate.Held, notified bool) ([]byte, error) {
 
 func decodeHeld(id string, data []byte) (h gate.Held, notified bool, err error) {
 	none := gate.Held{}
-	if err := catalog.CheckDepth(data, catalog.MaxDepth+1); err != nil {
+	if err := catalog.CheckDepth(data, maxFileDepth); err != nil {
 		return none, false, err
 	}
 	var doc heldDocument
@@ -305,6 +326,9 @@ func decodeHeld(id string, data []byte) (h gate.Held, notified bool, err error) 
 		}
 	}
 	h = gate.Held{Tools: c.Tools}
+	if h.Definitions, err = decodeDefinitions(doc.Definitions); err != nil {
+		return none, false, err
+	}
 	if doc.Instructions != nil {
 		text, err := catalog.ReadInstructions(doc.Instructions)
 		if err != nil {
@@ -313,6 +337,178 @@ func decodeHeld(id string, data []byte) (h gate.Held, notified bool, err error) 
 		h.Instructions = &gate.Instructions{Text: text}
 	}
 	return h, doc.Notified, nil
+}
+
+type foundDocument struct {
+	FormatVersion int               `json:"formatVersion"`
+	Server        string            `json:"server"`
+	Definitions   []foundDefinition `json:"definitions"`
+}
+
+type foundDefinition struct {
+	Via        string         `json:"via"`
+	Server     string         `json:"server,omitzero"`
+	Name       string         `json:"name"`
+	Definition jsontext.Value `json:"definition"`
+	Reviewed   bool           `json:"reviewed"`
+}
+
+// Found returns the definitions that were recorded from results. A missing
+// file means that there are none.
+func (s *Store) Found() ([]gate.Definition, error) {
+	raw, err := s.rawFound()
+	if err != nil {
+		return nil, err
+	}
+	found, err := decodeFound(s.id, raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s is damaged: %w", foundFile, err)
+	}
+	return found, nil
+}
+
+// rawFound returns the file as it is, or nil if there is none.
+func (s *Store) rawFound() ([]byte, error) {
+	raw, err := s.read(foundFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return raw, err
+}
+
+// Record adds the definitions that are not recorded yet, and returns all that
+// are. It never changes one, so another version stays out.
+func (s *Store) Record(seen []gate.Definition) ([]gate.Definition, error) {
+	return s.changeFound(func(found []gate.Definition) ([]gate.Definition, error) {
+		return gate.Record(found, seen), nil
+	})
+}
+
+// ApproveFound records definitions as reviewed. base is what was recorded when
+// the review was shown. It returns ErrChanged if that is no longer so for one
+// of them.
+func (s *Store) ApproveFound(base, approved []gate.Definition) error {
+	_, err := s.changeFound(func(found []gate.Definition) ([]gate.Definition, error) {
+		reviewed := slices.Clone(approved)
+		for i, d := range reviewed {
+			was, is := gate.Lookup(base, d), gate.Lookup(found, d)
+			if (was == nil) != (is == nil) || was != nil && !was.Equal(*is) {
+				return nil, ErrChanged
+			}
+			reviewed[i].Reviewed = true
+		}
+		return gate.Put(found, reviewed...), nil
+	})
+	return err
+}
+
+// ClearFound forgets what was recorded from results.
+func (s *Store) ClearFound() error {
+	unlock, err := s.lockFound()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	err = files.Retry(func() error { return s.root.Remove(foundFile) })
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+func (s *Store) changeFound(change func([]gate.Definition) ([]gate.Definition, error)) ([]gate.Definition, error) {
+	unlock, err := s.lockFound()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	found, err := s.Found()
+	if err != nil {
+		return nil, err
+	}
+	if found, err = change(found); err != nil {
+		return nil, err
+	}
+	data, err := display.Marshal(foundDocument{foundFormat, s.id, encodeDefinitions(found)}, baseline.MaxBytes)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w; mcpstet guard on %s starts it over", foundFile, err, s.id)
+	}
+	return found, s.write(foundFile, data, nil)
+}
+
+// lockFound also removes what a killed program left while it had the lock.
+func (s *Store) lockFound() (unlock func() error, err error) {
+	var f *os.File
+	for range 10 {
+		// When several programs create the file at once, macOS can answer that
+		// it does not exist.
+		if f, err = s.root.OpenFile(foundLock, os.O_CREATE|os.O_RDWR, 0o600); !errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := files.Lock(f); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("%s: %w; try again", foundFile, err)
+	}
+	left, _ := fs.Glob(s.root.FS(), foundFile+".*.tmp")
+	for _, name := range left {
+		s.root.Remove(name)
+	}
+	return f.Close, nil
+}
+
+func encodeDefinitions(list []gate.Definition) []foundDefinition {
+	if len(list) == 0 {
+		return nil
+	}
+	out := make([]foundDefinition, len(list))
+	for i, d := range list {
+		out[i] = foundDefinition{d.Via, d.Server, d.Name, d.Content, d.Reviewed}
+	}
+	return out
+}
+
+func decodeFound(id string, data []byte) ([]gate.Definition, error) {
+	if data == nil {
+		return nil, nil
+	}
+	if err := catalog.CheckDepth(data, maxFileDepth); err != nil {
+		return nil, err
+	}
+	var doc foundDocument
+	if err := jsonv2.Unmarshal(data, &doc, jsonv2.RejectUnknownMembers(true)); err != nil {
+		return nil, err
+	}
+	if doc.FormatVersion != foundFormat || doc.Server != id {
+		return nil, errors.New("it has another format or belongs to another server")
+	}
+	return decodeDefinitions(doc.Definitions)
+}
+
+func decodeDefinitions(records []foundDefinition) ([]gate.Definition, error) {
+	var list []gate.Definition
+	for _, r := range records {
+		d, err := gate.NewDefinition(r.Via, r.Server, r.Definition)
+		if err != nil {
+			return nil, err
+		}
+		if d.Name != r.Name {
+			return nil, fmt.Errorf("the record of definition %q does not match it", r.Name)
+		}
+		d.Reviewed = r.Reviewed
+		list = append(list, d)
+	}
+	slices.SortFunc(list, gate.Definition.Compare)
+	for i := 1; i < len(list); i++ {
+		if list[i].Compare(list[i-1]) == 0 {
+			return nil, fmt.Errorf("definition %q is there twice", list[i].Name)
+		}
+	}
+	return list, nil
 }
 
 func (s *Store) read(name string) ([]byte, error) {

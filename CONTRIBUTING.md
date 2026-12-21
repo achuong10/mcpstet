@@ -36,6 +36,7 @@ go test ./internal/catalog -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s
 go test ./internal/diff -run '^$' -fuzz '^FuzzCompare$' -fuzztime 20s
 go test ./internal/display -run '^$' -fuzz '^FuzzWordEdits$' -fuzztime 20s
 go test ./internal/gate -run '^$' -fuzz '^FuzzList$' -fuzztime 20s
+go test ./internal/gate -run '^$' -fuzz '^FuzzResult$' -fuzztime 20s
 go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
 ```
 

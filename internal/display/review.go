@@ -76,7 +76,8 @@ func renderReview(body, summary func(w io.Writer)) (Review, error) {
 	if err != nil {
 		return Review{}, err
 	}
-	return Review{Body: out[:split], Summary: out[split:]}, nil
+	// Appending to the body must not reach the summary.
+	return Review{Body: out[:split:split], Summary: out[split:]}, nil
 }
 
 type screen struct{ bytes.Buffer }
@@ -138,13 +139,19 @@ func (c Comparison) printReview(w io.Writer) {
 	cells := maxReviewCells
 	c.printSummary(w)
 	c.printInstructions(w, &cells)
+	c.printTools(w, &cells)
+}
+
+// printTools shows every changed tool. cells is what is left for word
+// comparison in this review.
+func (c Comparison) printTools(w io.Writer, cells *int) {
 	for tool := range c.byTool() {
 		fmt.Fprintf(w, "\n%s tool %s\n", tool[0].toolKind(), Quote(tool[0].Tool))
 		slices.SortStableFunc(tool, func(a, b change) int {
 			return boolRank(b.ModelText) - boolRank(a.ModelText)
 		})
 		for _, ch := range tool {
-			ch.print(w, &cells)
+			ch.print(w, cells)
 		}
 	}
 }
@@ -180,18 +187,7 @@ func (c Comparison) printTotals(w io.Writer) {
 			hidden.addText(labelInstructions, change.After)
 		}
 	}
-	for _, ch := range c.Result.Changes {
-		if ch.ModelText {
-			text++
-		}
-		if ch.After != nil {
-			key := ch.Path.LastToken()
-			if n := CountHidden(key); n > 0 && ch.Before == nil {
-				hidden.add(ch.Tool, slices.Collect(ch.Path.Tokens()), n, key)
-			}
-			hidden.addHidden(ch.Tool, ch.Path, ch.After)
-		}
-	}
+	text += hidden.addChanges(c.Result.Changes)
 	fmt.Fprintf(w, "\nSummary for %s\n", c.Server)
 	row(w, labelTools, fmt.Sprintf("%d added, %d removed, %d modified, %d unchanged", n.Added, n.Removed, n.Modified, n.Unchanged))
 	if change := c.Result.Instructions; change != nil {
@@ -567,6 +563,24 @@ func (p *places) addHidden(tool string, base jsontext.Pointer, v jsontext.Value)
 	})
 }
 
+// addChanges counts hidden characters in what is new, and returns how many
+// changes are in text that a model reads.
+func (p *places) addChanges(changes []diff.Change) (text int) {
+	for _, ch := range changes {
+		if ch.ModelText {
+			text++
+		}
+		if ch.After != nil {
+			key := ch.Path.LastToken()
+			if n := CountHidden(key); n > 0 && ch.Before == nil {
+				p.add(ch.Tool, slices.Collect(ch.Path.Tokens()), n, key)
+			}
+			p.addHidden(ch.Tool, ch.Path, ch.After)
+		}
+	}
+	return text
+}
+
 // print shows the count and the first locations. A zero count is shown only
 // when always is set.
 func (p *places) print(w io.Writer, label string, always bool) {
@@ -586,6 +600,11 @@ func (p *places) print(w io.Writer, label string, always bool) {
 // change while the export stays the same.
 func externalRefs(c *catalog.Catalog) places {
 	var refs places
+	refs.addRefs(c)
+	return refs
+}
+
+func (p *places) addRefs(c *catalog.Catalog) {
 	for _, tool := range c.Tools {
 		catalog.Walk(tool.Definition, func(path []string, v jsontext.Value) {
 			if v.Kind() != '"' || len(path) == 0 {
@@ -593,11 +612,10 @@ func externalRefs(c *catalog.Catalog) places {
 			}
 			key := path[len(path)-1]
 			if (key == "$ref" || key == "$dynamicRef") && !strings.HasPrefix(catalog.Text(v), "#") {
-				refs.add(tool.Name, path, 1)
+				p.add(tool.Name, path, 1)
 			}
 		})
 	}
-	return refs
 }
 
 // ExternalRefs warns about schemas whose real content lives somewhere else and

@@ -14,6 +14,9 @@ command line or the report format; the baseline format changes only with a new
   guard in front of it, new and changed tools are held back until `guard review`, and a
   change that looks dangerous stops the server. `guard status` shows the state, and
   `guard off` undoes it.
+- The guard also checks tool definitions inside the results of servers that load tools on
+  demand. It records them when first seen, and holds them when they change or look
+  dangerous. `guard review <server> --seen` reviews the recorded ones.
 - Risk findings in the guard's reviews, for hidden text, orders to keep something from the
   user, private key files and others.
 

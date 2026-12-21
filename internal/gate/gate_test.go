@@ -40,7 +40,7 @@ func (s State) must(t *testing.T, message []byte) (Outcome, State) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return out, State{s.Approved, out.Held}
+	return out, State{Approved: s.Approved, Held: out.Held}
 }
 
 func heldNames(h Held) []string {
