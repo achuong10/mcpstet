@@ -35,13 +35,15 @@ const (
 const exportDocs = "https://github.com/achuong10/mcpstet/blob/main/docs/EXPORT.md"
 
 const usage = `mcpstet shows what changed in an MCP server's tool list and instructions
-since you approved them.
+since you approved them. In a repository it compares saved lists. On your own
+computer, mcpstet guard watches Claude Code's local servers while you work.
 
 Usage:
   mcpstet snapshot <export.json> --name <server> [--dir <project>]
   mcpstet verify   <export.json> --name <server> [--dir <project>] [--json]
   mcpstet diff     <export.json> --name <server> [--dir <project>] [--json]
   mcpstet approve  <export.json> --name <server> [--dir <project>]
+  mcpstet guard    on | status | review | off
   mcpstet --version
 
 Commands:
@@ -49,6 +51,8 @@ Commands:
   verify     Check a list against the baseline. Prints tool names only.
   diff       Show every change in full.
   approve    Review the changes and replace the baseline. Asks for confirmation.
+  guard      Hold back tools that change until you approve them.
+             Run mcpstet guard --help for its commands and options.
 
 Options:
   --name     Server name that selects the baseline (required)
@@ -60,7 +64,7 @@ A review taller than the terminal is shown a screen at a time.
 Colors are used in a terminal unless NO_COLOR is set.
 
 The export:
-  MCPstet never contacts a server, so save its tool list first, with
+  These commands never contact a server, so save its tool list first, with
   scripts/export.sh or scripts/export.ps1 from the MCPstet repository:
   ` + exportDocs + `
 
@@ -141,6 +145,8 @@ func (a app) command(args []string) (int, error) {
 	case "version", "-v", "-version", "--version":
 		return a.print([]byte("mcpstet "+version()+"\n"), exitOK)
 	case "snapshot", "verify", "diff", "approve":
+	case "guard":
+		return a.guard(rest)
 	default:
 		return 0, invalid(fmt.Errorf("unknown command %q; run mcpstet --help", name))
 	}
@@ -301,6 +307,8 @@ func (a app) approve(store *baseline.Store, in input, candidate *catalog.Catalog
 	return a.print([]byte("Updated "+baselinePath(in)+"\nCommit it together with the export, so that CI passes.\n"), exitOK)
 }
 
+var errStopped = errors.New("the review was stopped; nothing was written")
+
 // ask shows a review and returns nil only if the reviewer accepts it.
 func (a app) ask(review display.Review, server string) error {
 	var paint func([]byte) []byte
@@ -309,7 +317,7 @@ func (a app) ask(review display.Review, server string) error {
 	}
 	err := a.confirm.show(a.stdout, review, paint)
 	if errors.Is(err, errInterrupted) || errors.Is(err, io.ErrUnexpectedEOF) {
-		return declined(errors.New("the review was stopped; nothing was written"))
+		return declined(errStopped)
 	}
 	if err != nil {
 		return failed(err)
@@ -324,7 +332,7 @@ func (a app) ask(review display.Review, server string) error {
 	}
 	switch {
 	case errors.Is(err, errInterrupted):
-		return declined(errors.New("the review was stopped; nothing was written"))
+		return declined(errStopped)
 	case err != nil && err != io.EOF:
 		return failed(err)
 	case answer == server:

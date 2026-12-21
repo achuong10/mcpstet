@@ -45,6 +45,9 @@ func lineStyle(line string, attention *bool) string {
 	trimmed := strings.TrimLeft(line, " ")
 	indent := len(line) - len(trimmed)
 	if *attention && indent == 4 && (strings.HasPrefix(trimmed, "in ") || strings.HasPrefix(trimmed, "and in ")) {
+		if strings.Contains(trimmed, danger) {
+			return styleRed
+		}
 		return styleYellow
 	}
 	*attention = false
@@ -67,9 +70,10 @@ func lineStyle(line string, attention *bool) string {
 // isFinding reports whether a summary row counts something above zero that
 // a reviewer must look at.
 func isFinding(row string) bool {
-	for _, label := range []string{labelHidden, labelRefs} {
+	for _, label := range []string{labelHidden, labelRefs, labelFindings} {
 		if rest, ok := strings.CutPrefix(row, label); ok {
-			return strings.TrimSpace(rest) != "0"
+			rest = strings.TrimSpace(rest)
+			return rest != "0" && rest != noFindings
 		}
 	}
 	return false

@@ -10,7 +10,7 @@ Other tools already detect drift in MCP servers. This one competes on the review
 
 - The diff shows the changed words, even deep inside a large schema.
 - Hidden characters are always made visible.
-- It never starts or contacts a server.
+- `snapshot`, `verify`, `diff` and `approve` never start or contact a server. Only [`mcpstet guard`](DESIGN-GUARD.md), added after v0.1, does.
 
 This is the third draft. It applies the [design review](DESIGN-REVIEW.md) and what building v0.1 taught us.
 
@@ -46,7 +46,7 @@ Expected exit codes after confirming both writes are 0, 0, 1, 0, 0. The diff sho
 
 ## Getting an export
 
-MCPstet does not create the export. [EXPORT.md](EXPORT.md) has two scripts that do, `scripts/export.sh` and `scripts/export.ps1`, the raw-response recipes they automate, and the official MCP Inspector. The scripts start or contact the server, so they are separate from the tool, which never does.
+MCPstet does not create the export. [EXPORT.md](EXPORT.md) has two scripts that do, `scripts/export.sh` and `scripts/export.ps1`, the raw-response recipes they automate, and the official MCP Inspector. The scripts start or contact the server, so they are separate from the commands described here, which never do.
 
 The raw response is the recommended one. Testing Inspector 2.19.0 and 2.20.0 showed that it silently drops tools that fail its schema check and removes fields it does not know. MCPstet cannot see what is missing from the file. The raw recipes also keep the `initialize` response, which holds the [server instructions](#server-instructions).
 
@@ -339,6 +339,8 @@ Still not checked: prompts, resources, `serverInfo` and capabilities.
 | `internal/baseline` | Baseline format and safe storage |
 | `internal/diff` | Pure comparison, no I/O |
 | `internal/display` | Escaping, the review screen and the JSON report |
+
+The packages that only `mcpstet guard` uses are in [its own design](DESIGN-GUARD.md).
 
 The only dependencies outside the standard library are `golang.org/x/term` and, for colors in a Windows console, `golang.org/x/sys`.
 

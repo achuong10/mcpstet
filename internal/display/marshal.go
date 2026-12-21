@@ -19,9 +19,17 @@ func MarshalIndent(v any, limit int) ([]byte, error) {
 	return marshalIndent(v, limit, false)
 }
 
+// Marshal is MarshalIndent without the indenting, for files that must hold
+// whatever a server can send.
+func Marshal(v any, limit int) ([]byte, error) { return marshal(v, limit, false) }
+
 func marshalIndent(v any, limit int, forLogs bool) ([]byte, error) {
+	return marshal(v, limit, forLogs, jsontext.WithIndent("  "))
+}
+
+func marshal(v any, limit int, forLogs bool, options ...jsonv2.Options) ([]byte, error) {
 	out := limitWriter{limit: limit}
-	if err := jsonv2.MarshalWrite(&out, v, jsontext.WithIndent("  "), streamValues); err != nil {
+	if err := jsonv2.MarshalWrite(&out, v, append(options, streamValues)...); err != nil {
 		if errors.Is(err, ErrTooLarge) {
 			return nil, ErrTooLarge
 		}

@@ -45,6 +45,8 @@ jobs:
       - run: go test ./internal/catalog -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s
       - run: go test ./internal/diff -run '^$' -fuzz '^FuzzCompare$' -fuzztime 20s
       - run: go test ./internal/display -run '^$' -fuzz '^FuzzWordEdits$' -fuzztime 20s
+      - run: go test ./internal/gate -run '^$' -fuzz '^FuzzList$' -fuzztime 20s
+      - run: go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
 
   # Runs the action in action.yml the way the README shows it.
   action:

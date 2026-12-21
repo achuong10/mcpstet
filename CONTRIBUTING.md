@@ -11,8 +11,9 @@ are all welcome.
   can, the export or baseline that shows the problem.
 - **New behavior:** open an issue first. MCPstet's rules are written down in
   [docs/DESIGN.md](docs/DESIGN.md), so a change in behavior starts as a change to that
-  file. Some things are out of scope on purpose: MCPstet never starts or contacts a
-  server, and there is no flag that skips the confirmation.
+  file. Some things are out of scope on purpose: only `mcpstet guard` starts servers,
+  and there is no flag that skips the confirmation. The guard has its own
+  [design](docs/DESIGN-GUARD.md).
 
 ## Development
 
@@ -34,6 +35,8 @@ go test -race ./...
 go test ./internal/catalog -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s
 go test ./internal/diff -run '^$' -fuzz '^FuzzCompare$' -fuzztime 20s
 go test ./internal/display -run '^$' -fuzz '^FuzzWordEdits$' -fuzztime 20s
+go test ./internal/gate -run '^$' -fuzz '^FuzzList$' -fuzztime 20s
+go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
 ```
 
 | Package | Job |
@@ -43,6 +46,12 @@ go test ./internal/display -run '^$' -fuzz '^FuzzWordEdits$' -fuzztime 20s
 | `internal/baseline` | Baseline format and safe storage |
 | `internal/diff` | Pure comparison, no I/O |
 | `internal/display` | Escaping, the review screen and the JSON report |
+| `internal/gate` | What passes, is held or is blocked. No I/O |
+| `internal/risk` | Fixed patterns for dangerous text |
+| `internal/guard` | Starts servers, passes messages and stores approvals |
+| `internal/clients` | Claude Code's settings |
+| `internal/jsonedit` | Changes one JSON value and keeps every other byte |
+| `internal/files` | Replaces files that other programs have open |
 
 ## Rules that matter here
 
@@ -53,6 +62,8 @@ go test ./internal/display -run '^$' -fuzz '^FuzzWordEdits$' -fuzztime 20s
   `formatVersion`. The golden vectors in the design and the tests pin them.
 - Add a test for every bug fix, and a fixture under `testdata` when the bug needs a
   real export.
+- Only `internal/guard` may start programs, only `cmd/mcpstet/guard.go` may import it, and
+  nothing may import `net` or `net/http`. `TestImportRules` checks this.
 - New dependencies need a strong reason. Today there are two, both from `golang.org/x`.
   A new one also needs its license in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt),
   which ships with the binaries.

@@ -1,6 +1,6 @@
 # Exporting a tool list
 
-MCPstet compares files. It never contacts a server, so you need to save the
+These commands compare files. They never contact a server, so you need to save the
 server's `tools/list` result first. The scripts and raw-response recipes also save
 the `initialize` result, which holds the server's instructions for the model.
 Everything below **starts or contacts the server**, so run it where you would

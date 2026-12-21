@@ -30,6 +30,9 @@ type confirmer interface {
 	// show writes a review. paint colors it, or is nil.
 	show(w io.Writer, r display.Review, paint func([]byte) []byte) error
 	answer() (string, error)
+	// stopped gets a signal when the reviewer presses Ctrl+C while nothing is
+	// being read. It is nil if that ends the program anyway.
+	stopped() <-chan os.Signal
 }
 
 // terminal asks the person at the terminal. This prevents accidents. It is not
@@ -68,6 +71,8 @@ func (t *terminal) show(w io.Writer, r display.Review, paint func([]byte) []byte
 }
 
 func (t *terminal) answer() (string, error) { return t.readLine() }
+
+func (t *terminal) stopped() <-chan os.Signal { return t.stop }
 
 // readLine reads one line from the reviewer. One goroutine reads the
 // terminal for the whole run, so no typed-ahead input is lost between the

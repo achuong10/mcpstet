@@ -60,7 +60,7 @@ type record struct {
 func CheckName(name string) error {
 	if !validName.MatchString(name) {
 		err := fmt.Sprintf("server name %q is not allowed: it must start with a-z and use only a-z, 0-9, _ and - (63 characters at most)", clip(name))
-		if s := suggestName(name); s != "" {
+		if s := SafeName(name); s != "" {
 			err += "; try --name " + s
 		}
 		return errors.New(err)
@@ -71,8 +71,8 @@ func CheckName(name string) error {
 	return nil
 }
 
-// suggestName turns a rejected name into an allowed one, or returns "".
-func suggestName(name string) string {
+// SafeName turns a rejected name into an allowed one, or returns "".
+func SafeName(name string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(name) {
 		switch {

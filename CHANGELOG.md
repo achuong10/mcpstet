@@ -8,6 +8,15 @@ command line or the report format; the baseline format changes only with a new
 
 ## [Unreleased]
 
+### Added
+
+- `mcpstet guard` for Claude Code's local servers: `guard on` reviews a server and puts the
+  guard in front of it, new and changed tools are held back until `guard review`, and a
+  change that looks dangerous stops the server. `guard status` shows the state, and
+  `guard off` undoes it.
+- Risk findings in the guard's reviews, for hidden text, orders to keep something from the
+  user, private key files and others.
+
 ## [0.1.0] - 2026-12-20
 
 First release.

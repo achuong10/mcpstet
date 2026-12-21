@@ -31,9 +31,13 @@ const (
 	labelText         = "model text changes"
 	labelHidden       = "hidden characters"
 	labelRefs         = "external references"
+	labelFindings     = "risk findings"
 	labelCandidate    = "candidate"
 	labelWidth        = len(labelRefs) + 2
 )
+
+// noFindings avoids "safe" and "clean". The rules only know some patterns.
+const noFindings = "no known risks found"
 
 // errTooLong means no person could review the output anyway.
 var errTooLong = fmt.Errorf("the review would be larger than %d MiB", maxReviewBytes>>20)
