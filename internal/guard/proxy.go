@@ -37,8 +37,11 @@ type Proxy struct {
 	// Notify sends desktop notifications.
 	Notify bool
 
-	Stdin          io.Reader
-	Stdout, Stderr io.Writer
+	Stdin  io.Reader
+	Stdout io.Writer
+	// Stderr must allow writes at the same time, as a file does. The server
+	// writes to it too.
+	Stderr io.Writer
 }
 
 // session is one run of a guarded server.

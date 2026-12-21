@@ -43,7 +43,8 @@ type Reader struct {
 	Version string
 	// Stop ends the reading early.
 	Stop <-chan os.Signal
-	// Slow is called once if the server is still starting after a while.
+	// Slow is called once if the server is still starting after a while. It has
+	// returned when Read does.
 	Slow func()
 }
 
@@ -70,8 +71,16 @@ var (
 func (r Reader) Read() (*catalog.Catalog, error) {
 	deadline := time.Now().Add(r.Timeout)
 	if r.Slow != nil {
-		timer := time.AfterFunc(discoverWait, r.Slow)
-		defer timer.Stop()
+		said := make(chan struct{})
+		timer := time.AfterFunc(discoverWait, func() {
+			r.Slow()
+			close(said)
+		})
+		defer func() {
+			if !timer.Stop() {
+				<-said
+			}
+		}()
 	}
 	var output *tail
 	attempt := func(wait time.Duration) (*catalog.Catalog, error) {

@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/achuong10/mcpstet/internal/display"
@@ -155,6 +156,25 @@ func (d desk) expect(want int, got outcome, texts ...string) outcome {
 	return got
 }
 
+// log is a stand-in for standard error, which the guard and its server write
+// to at the same time.
+type log struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (l *log) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.Write(p)
+}
+
+func (l *log) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.String()
+}
+
 // connect starts what the settings say, as Claude Code would, and sends it
 // messages. It returns everything the client gets.
 func (d desk) connect(name string, messages ...string) outcome {
@@ -174,7 +194,8 @@ func (d desk) connect(name string, messages ...string) outcome {
 	}
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
-	var got, errs bytes.Buffer
+	var got bytes.Buffer
+	var errs log
 	codes := make(chan int, 1)
 	go func() {
 		a := app{stdin: inR, stdout: outW, stderr: &errs, confirm: &typist{}}

@@ -124,8 +124,10 @@ type client struct {
 	logs *buffer
 	next int
 	done chan struct{}
-	code int
-	err  error
+	// drain reads what is left once.
+	drain sync.Once
+	code  int
+	err   error
 }
 
 func connect(t *testing.T, command []string) *client {
@@ -145,7 +147,7 @@ func connect(t *testing.T, command []string) *client {
 
 func (c *client) close() (int, error) {
 	c.in.Close()
-	go io.Copy(io.Discard, c.out)
+	c.drain.Do(func() { go io.Copy(io.Discard, c.out) })
 	select {
 	case <-c.done:
 	case <-time.After(20 * time.Second):
