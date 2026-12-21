@@ -19,7 +19,9 @@ reviewed, shows the changed words, and fails CI until someone accepts them.
 - **Precise.** It shows the changed words, even deep inside a large schema.
 - **Nothing hidden.** Zero-width characters, text-direction tricks and long padding are
   always made visible.
-- **Offline.** It never starts or contacts a server.
+- **Offline.** The commands for CI never start or contact a server.
+- **On your machine too.** `mcpstet guard` holds back changed tools in Claude Code until
+  you approve them. New, and not in v0.1.0 yet: see [Guard your own machine](#guard-your-own-machine).
 
 *Stet* is the proofreader's mark for "let it stand". That is what `approve` does.
 
@@ -55,7 +57,7 @@ go install github.com/achuong10/mcpstet/cmd/mcpstet@latest
 
 ## Use
 
-MCPstet never contacts a server, so first save the server's tool list to a file. The
+These commands never contact a server, so first save the server's tool list to a file. The
 scripts in this repository do it, and [docs/EXPORT.md](docs/EXPORT.md) explains them
 and what each method can miss:
 
@@ -310,6 +312,56 @@ agreed. For that, add code owners in `.github/CODEOWNERS`:
 Then, in the rules for your main branch, require the check, require review from code
 owners, and dismiss approvals when new commits arrive.
 
+## Guard your own machine
+
+The commands above check a saved list. `mcpstet guard` watches the real servers while you
+work. It sits between Claude Code and each local server, and you never handle an export.
+
+It is not in v0.1.0. Until the next release, build it from this repository:
+`go install github.com/achuong10/mcpstet/cmd/mcpstet@main`
+
+```sh
+mcpstet guard on        # review your servers and put the guard in front of them
+mcpstet guard status    # what is protected, what is waiting, what is not covered
+mcpstet guard review    # read the held changes and approve them
+mcpstet guard off --all # take the guard away again
+```
+
+Reconnect with `/mcp` in Claude Code after `guard on`, `guard off` and a review.
+
+| When a server | The guard |
+| --- | --- |
+| Changes nothing, or drops a tool | Passes everything on |
+| Adds or changes a tool | Holds that tool back and sends a desktop notification. The others keep working |
+| Changes its instructions | Gives Claude Code the ones you approved |
+| Makes a change that looks dangerous, such as "do not tell the user" | Stops the server until you have reviewed it |
+
+Only a person at a terminal can approve. No option skips the question. If a blocked server
+has been fixed, do not approve the dangerous text: run `mcpstet guard on <server>`, which
+reads its tools again.
+
+`guard on` finds servers in `~/.claude.json` and in the `.mcp.json` of the project you run it
+in. It never changes `.mcp.json`, which your team shares. You get a private entry with the
+same name, and Claude Code uses that one. Claude Code may then warn that the server is
+defined in two scopes. That is expected: do not remove either one.
+
+What it does not do:
+
+- It compares what a server says about its tools. A server can turn bad without changing a
+  word of that. `guard on` warns about commands that always run the newest version, such as
+  `npx package@latest`.
+- It covers local servers of Claude Code. Remote servers, plugin servers and claude.ai
+  connectors are not covered. `--config <file>` protects the local servers in another
+  file with `mcpServers`.
+- Some servers offer only a few tools that find and run others. The guard cannot see
+  those, and shows such a server as partly protected.
+- Any program that runs as you can change your approvals or settings.
+
+Approvals are kept in `~/.mcpstet/guard`. Run `mcpstet guard off --all` before you move or
+delete the `mcpstet` file, or the servers cannot start. If you used `--config <file>`, run
+it once more with that option. The [design](docs/DESIGN-GUARD.md)
+has the details.
+
 ## How it compares
 
 Other tools also pin MCP tool lists and fail CI when they drift, such as
@@ -324,8 +376,8 @@ review:
   description, because the model reads them too.
 - It escapes hidden characters in the terminal, in JSON reports and in the baseline
   file, and names each kind before you approve.
-- It reads a file and never starts or contacts a server, so checking a list cannot run
-  the code behind it.
+- Its CI commands read a file and never start or contact a server, so checking a list
+  cannot run the code behind it.
 - Its baseline is written to be read in a pull request: sorted, stable bytes and no
   timestamps.
 
@@ -339,13 +391,15 @@ notes what each one does.
 - Only tools and server instructions are compared. Prompts and resources are not.
   Instructions need an export that includes the `initialize` response, as the export
   scripts and raw recipes in [docs/EXPORT.md](docs/EXPORT.md) do.
-- MCPstet sees only what is in the export.
+- MCPstet sees only what is in the export. If a server's tools find and run other tools,
+  those others are not compared.
 - GitHub does not let authors approve their own pull requests. If you work alone, the
   baseline records what you accepted but is not an independent check.
 
 ## More
 
 - [Design](docs/DESIGN.md) and the [review](docs/DESIGN-REVIEW.md) behind it
+- [Design of the guard](docs/DESIGN-GUARD.md)
 - [Exporting a tool list](docs/EXPORT.md)
 - [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md)

@@ -42,6 +42,8 @@ func (r reviewer) answer() (string, error) {
 	return r.says, nil
 }
 
+func (r reviewer) stopped() <-chan os.Signal { return nil }
+
 // project is a temporary folder with the fixtures in it.
 type project struct {
 	t   *testing.T
@@ -452,7 +454,7 @@ func TestErrorMessages(t *testing.T) {
 		want string
 	}{
 		{[]string{"verify", "x.json", "--name", "a", "--josn"}, "unknown option --josn; did you mean --json?"},
-		{[]string{"snapshot", "x.json", "--name", "a", "--json"}, "--json works only with verify and diff"},
+		{[]string{"snapshot", "x.json", "--name", "a", "--json"}, "--json works only with verify, diff and guard status"},
 		{[]string{"approve", "x.json", "--name", "a", "--yes"}, "--yes does not exist: approve always asks a person to confirm"},
 		{[]string{"verify", "x.json", "--name", "a", "--frob"}, "unknown option --frob; run mcpstet --help"},
 		{[]string{"verify", "x.json", "--name"}, "--name needs a value"},

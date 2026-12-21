@@ -34,10 +34,14 @@ func parse(command string, args []string) (input, error) {
 		flags.BoolVar(&in.json, "json", false, "")
 	}
 
+	known := []string{"name", "dir"}
+	if reads(command) {
+		known = append(known, "json")
+	}
 	var files []string
 	for {
 		if err := flags.Parse(args); err != nil {
-			return in, flagError(command, err)
+			return in, flagError(command, known, err)
 		}
 		if flags.NArg() == 0 {
 			break
@@ -59,16 +63,17 @@ func parse(command string, args []string) (input, error) {
 	return in, baseline.CheckName(in.server)
 }
 
-// flagError rewrites an error of the flag package in this tool's terms. The
+// flagError rewrites an error of the flag package in this tool's terms, and
+// suggests one of the known options for a misspelled one. The
 // flag package has no error types, so it matches the messages it has used
 // since Go 1.0.
-func flagError(command string, err error) error {
+func flagError(command string, known []string, err error) error {
 	if errors.Is(err, flag.ErrHelp) {
 		return err
 	}
 	msg := err.Error()
 	if name, ok := strings.CutPrefix(msg, "flag provided but not defined: -"); ok {
-		return unknownFlag(command, name)
+		return unknownFlag(command, known, name)
 	}
 	if name, ok := strings.CutPrefix(msg, "flag needs an argument: -"); ok {
 		return fmt.Errorf("--%s needs a value", name)
@@ -76,26 +81,29 @@ func flagError(command string, err error) error {
 	if strings.HasPrefix(msg, "invalid boolean value") && strings.Contains(msg, " for -json") {
 		return errors.New("--json takes no value")
 	}
-	return fmt.Errorf("%s; run mcpstet --help", msg)
+	return fmt.Errorf("%s; run %s", msg, helpFor(command))
 }
 
-func unknownFlag(command, name string) error {
+func unknownFlag(command string, known []string, name string) error {
 	switch {
 	case name == "json":
-		return fmt.Errorf("--json works only with verify and diff")
+		return errors.New("--json works only with verify, diff and guard status")
 	case !reads(command) && (name == "yes" || name == "y" || name == "force" || name == "f"):
 		return fmt.Errorf("--%s does not exist: %s always asks a person to confirm", name, command)
-	}
-	known := []string{"name", "dir"}
-	if reads(command) {
-		known = append(known, "json")
 	}
 	for _, k := range known {
 		if distance(name, k) <= 2 {
 			return fmt.Errorf("unknown option --%s; did you mean --%s?", name, k)
 		}
 	}
-	return fmt.Errorf("unknown option --%s; run mcpstet --help", name)
+	return fmt.Errorf("unknown option --%s; run %s", name, helpFor(command))
+}
+
+func helpFor(command string) string {
+	if strings.HasPrefix(command, "guard ") {
+		return "mcpstet guard --help"
+	}
+	return "mcpstet --help"
 }
 
 // distance is the edit distance between two short strings, counting a swap of

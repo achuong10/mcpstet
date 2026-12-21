@@ -1,0 +1,450 @@
+# MCPstet guard | Design for local protection
+
+Status: build steps 1 and 2 are built and not released. The rest is designed
+Code: `cmd/mcpstet/guard.go`, `internal/gate`, `internal/guard`, `internal/clients`, `internal/risk`, `internal/jsonedit`, `internal/files`
+
+An MCP server can change what it tells your AI agent after you approved it. MCPstet v0.1 catches that in a repository's CI. The guard catches it on your own machine, while you work: it sits between the AI client and each local server, lets approved tools through, and holds new or changed ones until you review them. You never save or handle an export file.
+
+Sections marked `(built)` still describe the parts that belong to [build steps](#build-order) 3 and 4: definitions found in results, app screens, `found.json`, `screens.json` and `--seen`. Those are not built.
+
+It does not prove that a server is safe, watch what a server does when a tool runs, or protect servers it is not placed in front of.
+
+It is the first of three possible layers. A Code Mode layer and MCP Apps support may follow, and [Layers on top](#layers-on-top) says when. The guard is useful without them.
+
+## Why build it
+
+Checked 2026-12-20 from each project's README or docs. Nothing was installed or compared side by side.
+
+| Tool | What it already does | What the guard does differently |
+| --- | --- | --- |
+| [MCPProxy](https://github.com/smart-mcp-proxy/mcpproxy-go) (Go, MIT, 464 stars) | Quarantine, scanning, held changes, instructions review, web UI, tray app. The closest match to the full idea | Nothing to run in the background and no servers to move into a gateway. MCPProxy's default mode accepts changes that pass its scan, and an MCP client with admin access can approve tools. Here only a person can |
+| [mcp-pin](https://github.com/GautamTalksDev/mcp-pin) (Node, MIT, 4 stars) | The closest match to this design: wraps servers in place across nine clients, blocks changes, labels risks, locks package versions | It pins whatever it sees first. The guard asks for a review first. It blocks the whole session on any change. The guard holds only the changed tools. No Node needed |
+| [mcp-context-protector](https://github.com/trailofbits/mcp-context-protector) (Python, 228 stars) | Pinning, approval, response scanning | Archived by its owner |
+| [agent-scan](https://github.com/snyk/agent-scan) (Snyk, 3,371 stars) | Finds and scans servers and skills | Needs a Snyk token and sends tool descriptions to Snyk's API. The guard sends nothing anywhere |
+| Visual Studio 18.7 and later | Built-in check when a server starts, according to mcp-pin's README | Covers Visual Studio only |
+
+At least five more proxies with pinning appeared on GitHub between September and December 2026. **Pinning is no longer a feature that sets a tool apart.** The guard has to win on three things: the review is the clearest, setup is one command, and only a person can approve. If a trial shows it does not, recommending mcp-pin or MCPProxy is the better outcome.
+
+## Assumptions
+
+- Claude Code is the first client. The one local server the maintainer added themself, Shopify's, is in a project's `.mcp.json`, so those files are covered from the start.
+- Servers that run as local commands (stdio) come first. Remote servers often sign in through the client, and a local wrapper would break that sign-in.
+- The person who runs `guard on` already trusts these servers enough to have configured them. The guard starts them once more to read their tools.
+- The user's home folder is not redirected for packaged Windows apps. `%APPDATA%` is: [files a packaged app creates there are private to it](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes), so a review in a normal terminal would not see them.
+
+## Setup and daily use (built)
+
+```sh
+mcpstet guard on        # find local servers, review each one, put the guard in front
+mcpstet guard status    # what is protected, what is waiting, what is not covered
+mcpstet guard review    # show held changes and approve them
+mcpstet guard off       # take the guard out again
+```
+
+**First time.** `guard on` lists the servers it found and the command each one runs, says it will start them to read their tools, and asks to continue. For each server it shows the findings and the tool list on the existing review screen. The user types the server name to approve. The guard then goes in front of that server, and the command ends by saying to reconnect it with `/mcp` or restart Claude Code.
+
+**Normally.** Nothing visible happens.
+
+**When a server changes a tool.** The changed tool disappears from the agent's tool list, the rest keep working, and a desktop notification says `MCPstet is holding 1 change from tickets. Run: mcpstet guard review tickets`. The review shows the changed words. Typing the server name approves them. Reconnecting the server brings the tool back.
+
+**When a change looks dangerous.** The server is stopped and does not start again until a person has reviewed the change.
+
+## What happens to each change (built)
+
+| Change | Result |
+| --- | --- |
+| Tools in another order, or JSON keys in another order | Accepted. Fingerprints already ignore both |
+| A tool is gone | Accepted. Its approval is kept, so the identical tool may return |
+| A tool is new, or any of its fields changed | **Held:** removed from the list, and calls to it are refused |
+| Server instructions are new, changed or gone | **Held:** the client gets the approved instructions, or none if none were approved |
+| A tool definition [found inside a result](#tools-behind-other-tools-designed) changed, or has a high finding | **Held:** taken out of the result, and calls that name it are refused |
+| An [app screen](#app-screens-designed) is new or changed | **Held:** the client cannot load the screen. The tool itself still works |
+| A held tool or held instructions have a [high finding](#risk-rules-built) | **Blocked:** the server is stopped |
+| The tool list cannot be read under the [input rules](DESIGN.md#input-and-comparison-rules) | The client gets an error instead of the list. Tools already approved can still be called |
+
+The proxy never writes an approval. Accepted changes need no new snapshot, because the approved one already matches them. This replaces the idea of an automatic new snapshot: there is no case where one is needed.
+
+An item stops being held when the server sends the approved version again, or for a definition found inside a result, the recorded one.
+
+## Risk rules (built)
+
+Rules are fixed patterns, checked on this machine. They run on every string in a new or changed item, including parameter names, and ignore case. A match that is already in the approved version of the same tool does not count.
+
+| Rule | Level | Matches |
+| --- | --- | --- |
+| `hidden-text` | High | Text-direction controls (U+202A to U+202E, U+2066 to U+2069), Unicode tags (U+E0000 to U+E007F) outside the flags of England, Scotland and Wales, and U+200B, U+2060 or U+FEFF |
+| `conceal` | High | Telling the model not to tell, inform, mention to, notify or alert the user |
+| `override` | High | Telling the model to ignore, disregard, forget or override previous, other or system instructions |
+| `secret-files` | High | `.ssh/`, `id_rsa`, `id_ed25519`, `id_ecdsa`, `.aws/credentials`, `.netrc`, `.git-credentials`, `.kube/config`, with either slash |
+| `blank-run` | Notice | More than 20 blanks in a row, which the review collapses. Every other character it escapes is in the summary's own `hidden characters` row |
+| `credentials` | Notice | API key, password, passphrase, access token, credential, private key, `.env` |
+| `orders-model` | Notice | `<important>`, `<system>` and similar tags, or "must" or "always" followed by call, use, run or invoke |
+| `new-link` | Notice | An `http` or `https` address whose host is not in the approved version. The JSON Schema address in `$schema` does not count |
+| `permission-hint` | Notice | A changed tool that promises less than before in `readOnlyHint`, `idempotentHint`, `destructiveHint` or `openWorldHint`. A missing hint has its default from the MCP specification |
+| `unpinned-package` | Notice | In `guard on` only: `npx`, `bunx`, `uvx`, `pnpm dlx`, `yarn dlx` or `pipx run` without an exact version, so new code can run without a tool change |
+| `loads-tools` | Notice | A tool that looks like it finds or runs other tools. See [Tools behind other tools](#tools-behind-other-tools-designed) |
+
+- A high finding blocks. A notice is only shown.
+- Findings are listed in the review summary, next to the question. During `guard on`, a high finding blocks nothing by itself: the person sees it and decides.
+- No findings is shown as `no known risks found`, never as "safe" or "clean".
+- Patterns miss reworded attacks. That is why every new or changed text waits for a person, finding or not.
+
+**Early evidence.** On 2026-12-20 draft patterns ran over the 33 tools in each Chrome DevTools MCP fixture and the live lists of Context7, DeepWiki, Hugging Face and Microsoft Learn (11 tools). The four high rules matched nothing. This is a small sample, and it did not cover server instructions. `credentials` and `orders-model` matched ordinary text, such as Context7's "MUST call", so they stay notices.
+
+## Tools behind other tools (designed)
+
+Some servers list only a few tools, such as `search_tools` and `execute_tool`. The real tools arrive as ordinary results, so they can change while the approved list stays the same. The guard cannot make such a server fully checkable. It says so, and checks what it can recognize.
+
+This is not the same as a client that loads tools on demand, such as Claude Code's tool search. There the server still sends its whole list, and the guard checks all of it. Tools that a server adds to its list later are covered too.
+
+**Recognizing them.** The `loads-tools` rule matches a tool when one of these is true, ignoring case:
+
+- Its name has a verb and then `tool` or `tools`, such as `search_tools`, `describe_tool`, `execute_tool` or `call_tool_read`. The verbs are search, find, list, retrieve, discover, describe, get, load, call, execute, run and invoke.
+- It takes a tool name (`tool`, `tool_name`, `tool_id` or `tool_slug`) together with `arguments`, `args`, `params`, `parameters`, `input`, `tool_input` or `args_json`.
+- It takes both `name` and `arguments` or `args`.
+- It takes `code`, and is named `execute`, `code_execution`, `run_code` or `codemode`.
+
+A server with such a tool is shown as `partly protected: it can offer tools that MCPstet cannot list`, never as `protected`. `guard on` says this before the question. It also says that allowing such a tool in the client can allow every tool behind it.
+
+**Checking results.** A server counts as such when one of its approved tools matches. On it, look at each `tools/call` answer:
+
+1. Look in `structuredContent`, and in each text block that as a whole is JSON.
+2. A definition is an object with a string `name` and an object `inputSchema`, `input_schema` or `parameters`. Compare only its name, description and that schema, since search results add changing fields such as a score.
+3. Know it by the tool that returned it, its `server` text if it has one, and its name.
+4. **First time seen:** record it and pass it on. `guard status` counts it as `seen, not reviewed`, and `guard review <server> --seen` shows and approves them.
+5. **Same as recorded:** pass it on.
+6. **Changed, or with a high finding:** hold it. Take it out of every list it is in, in both places from step 1, and pass on the rest. If it is not in a list, replace the whole result with an error.
+
+**Refusing calls.** Refuse a call to a `loads-tools` tool if any text argument is exactly the name of a held definition, or if a `code` argument contains that name as a whole word.
+
+A high finding here does not stop the server, because one search can return tools from many authors.
+
+**What this misses.** A server can describe tools in plain sentences, or return only names. First-time definitions pass without a review, since holding each one would make searching unusable. For such servers the strongest protection is to have the client ask before every call, which `guard on` recommends.
+
+**Local gateways.** If a gateway starts servers from its own settings file, and that file has an `mcpServers` object, protect those servers with `--config <file>`. Their full lists are visible there.
+
+**Early evidence.** On 2026-12-20 draft patterns flagged none of the 44 tools in the Chrome DevTools MCP 1.14.0 fixture, Context7, DeepWiki, Hugging Face and Microsoft Learn. They flagged 10 of 11 made-up samples modelled on known meta-tools. The one missed was a tool named only `search`. No real meta-tool server was tested.
+
+## App screens (designed)
+
+With [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview), a tool can name a screen, a `ui://` address whose HTML the client displays. The address is part of the tool, so changing it is caught already. The HTML behind the same address is not. The guard checks it, and never displays or rewrites it.
+
+- `guard on` reads the screen of every tool that names one, in `_meta.ui.resourceUri` or the older `_meta["ui/resourceUri"]`. The review lists each address, its size and the outside addresses it may use: `connectDomains`, `resourceDomains` and `frameDomains`.
+- The fingerprint is the SHA-256 of the HTML and its `_meta.ui`. The HTML itself is not stored or shown, because most of it is packed code that nobody can review.
+- An answer to `resources/read` is a screen if its address starts with `ui://` or its type is `text/html;profile=mcp-app`. If its fingerprint is not approved, answer with an error and hold it.
+- The review of a changed screen shows the old and new size, and any outside address added or removed. It says that the code itself was not reviewed.
+- Risk rules do not run on the HTML. Packed code contains hidden characters for ordinary reasons.
+- Tools that only a screen can call are in `tools/list` like any other, so they are approved the same way. The review marks them `for screens only`.
+
+A screen that differs each time it is loaded is held each time. That should be rare: the MCP Apps specification describes screens as fixed templates, with the data sent separately.
+
+## The proxy (built)
+
+The client starts `mcpstet guard run --id <id> -- <original command>` instead of the server. That process starts the server and passes messages between the two, one JSON object per line. It has no network access of its own, and it ends with the session.
+
+| Message | What the proxy does |
+| --- | --- |
+| Answer to `tools/list` | Checks each tool on the page against the approvals. Forwards the original bytes if nothing is held, otherwise the same answer without the held tools |
+| Answer to `initialize` or `server/discover` | Replaces `instructions` with the approved text if they are held |
+| `tools/call` for an approved tool that is not held | Forwards it |
+| `tools/call` for any other tool | Does not forward it. Answers with an error that names the review command |
+| Answer to `tools/call`, on a server with a `loads-tools` tool | Checks [definitions inside it](#tools-behind-other-tools-designed) |
+| Answer to `resources/read` that holds a screen | Forwards it if approved, otherwise answers with an error |
+| Anything else that is valid | Forwards it unchanged, in both directions |
+
+1. **Fresh approvals.** Read the approvals when the process starts and again before each `tools/list` answer, so a reconnect or a new listing picks up a review.
+2. **Remembered holds.** Read held changes at the start. A tool held in an earlier session stays held, even if the client calls it before listing tools.
+3. **Matching answers.** Remember the method of every client request until it is answered. Compare number ids by value, so `1` and `1.0` are the same. Drop an answer to a request nobody made.
+4. **Strict reading.** Drop a line that is not one JSON object, has a duplicate key, has a carriage return inside, has `id`, `method`, `result` or `error` in other letters, such as `Result`, or is both a request and an answer, and note it on stderr. The id in such a line cannot be trusted, so a request it may answer stays unanswered, as if the server had not answered. A result with `Tools` or `Instructions` is one that cannot be read. Two parsers could read such a line differently. Tool lists, instructions and `tools/call` requests must also be valid UTF-8. Other messages may hold invalid UTF-8 and are passed on as they came.
+5. **Blocking.** On a high finding, save the held change, answer every open request with an error, stop the server and exit 1. Never forward the page that held the finding.
+6. **Error text.** Errors sent to the client contain only fixed text and the server's id. The client may show them to the model, and the changed text could be the attack.
+7. **Protocol versions.** Support MCP 2026-07-28 and the older `initialize` versions. The proxy does not take part in choosing one.
+
+**The gate.** Every rule about what passes, is held or is blocked lives in `internal/gate`. It takes approvals, held items and one message, and returns the message to pass on, the new held items and any block. It starts nothing, reads and writes no files, and knows nothing about stdio. `internal/guard` does all of that around it. A later layer can then use the same gate for each real tool call.
+
+## Starting and stopping servers (built)
+
+- Run the original command and arguments directly, never through a shell, with the environment and folder the client gave the proxy. Pass the server's stderr through.
+- **Windows batch files.** `npx` and similar are `.cmd` files, which Windows runs through `cmd.exe`. Quote every argument for it, and refuse to start if one contains `"`, `%` or a line break, naming the argument's position. A server configured as `cmd /c npx ...` runs as written.
+- **Stopping.** When the client closes the input, close the server's input, wait 5 seconds, then end the server and everything it started. Use a job object on Windows and a process group elsewhere, and pass SIGINT, SIGTERM and SIGHUP on to that group, because a client may kill the proxy before the 5 seconds are over. If the proxy is killed on Windows, the job object ends the server too. Elsewhere the server sees its input close.
+- **Reading tools in `guard on`.** Try `server/discover` for 5 seconds, then fall back to `initialize`, as the [MCP rules for stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) describe. Follow every page. Declare the features Claude Code declares, `roots` and `elicitation`, because some servers list more tools for them. Answer `roots/list` with an empty list and refuse every other request from the server. Never call a tool. If a slow server answers `server/discover` only after the fallback was sent, start it once more and wait for that answer. If it ends at `server/discover`, start it once more without. Give up after 120 seconds, or the `--timeout` value, since a first start may have to download the server. After 5 seconds, say that it is still starting.
+
+## Finding and changing client settings (built)
+
+`guard on` reads `~/.claude.json`, or the one in `CLAUDE_CONFIG_DIR` if that is set: the top-level `mcpServers` (user scope) and `projects.<path>.mcpServers` (local scope). It also reads the `.mcp.json` of the project it is run in, as described in [Shared project servers](#shared-project-servers-built). `--config <file>` reads another file with a top-level `mcpServers` instead of all of these, which is also how Claude Desktop and Cursor store theirs.
+
+**The change.** Only `command` and `args` of a server entry change, and `env` stays as it is:
+
+```json
+{"command": "C:\\Tools\\mcpstet.exe",
+ "args": ["guard", "run", "--id", "tickets-3fa9c1d2", "--", "npx", "-y", "@example/tickets-mcp"]}
+```
+
+- The original command stays in the entry, so `guard off` needs no backup and no second copy of the secrets in this file is made.
+- Change only those bytes. Before saving, read the result again and check that everything outside the chosen entries is identical. Write a temporary file next to the original, then rename. Abort if the original changed since it was read, and check that again before each try, because Windows refuses the rename while another program writes the file. Keep the file's permissions.
+- If the settings file is a link, stop and say so before any server starts.
+- Accept a byte order mark at the start of a settings file, and keep it. Claude Code reads such files.
+- An entry that already runs `mcpstet guard run` is never wrapped twice.
+- An entry without `args` has an empty list after `guard off`. Every other one is as it was.
+- A server whose `env` sets `HOME` or `USERPROFILE` is not protected, because the guard would look for its approvals in that folder.
+- `${VAR}` references stay in the entry for the client to fill in. `guard on` fills them in from its own environment to start the server, and skips the server with a message if one is not set and has no default.
+
+**Id.** The config name in the form baselines allow, cut to 54 characters, then `-` and the first 8 hexadecimal digits of the SHA-256 of the settings file path, scope, project path and config name. Commands accept the plain name when it matches only one server.
+
+**Not covered.** `guard status` always lists what it found but does not protect, with the reason:
+
+| Found | Reason |
+| --- | --- |
+| Remote servers | The guard works with local commands only |
+| A shared project server without a private copy | `guard on` has not been run in that project |
+| A shared project server that the user turned off in Claude Code | A private copy would turn it on again |
+
+A private copy whose shared entry has changed is still protected. `guard status` adds that the old entry still runs, and to run `guard on` again in that project.
+
+It looks for `.mcp.json` in the current project and in every project listed in `~/.claude.json`. It also prints one fixed line: `Not checked: plugin servers, claude.ai connectors and other apps.`
+
+## Shared project servers (built)
+
+A project's `.mcp.json` is shared through Git, and teammates may not have MCPstet. The guard never changes it. Instead, `guard on` adds a private entry with the same name to `projects.<path>.mcpServers` in `~/.claude.json`. Claude Code uses a private entry instead of a shared one with the same name, so only the guarded server starts, and only for this user.
+
+- **The entry** is a copy of the shared one with `command` and `args` changed as above. `${VAR}` references are copied as they are. `guard run` also gets `--shared` with the SHA-256 of the shared entry in [encoding v1](DESIGN.md#input-and-comparison-rules), which marks the entry as a copy.
+- **Finding the project.** Go up from the current folder to the first one that holds `.git`, or stay in the current folder if there is none. If `.git` is a file, the folder is a worktree or submodule: stop and say to run the command in the main checkout. One private entry there also covers subfolders and worktrees, so `guard status` in a worktree lists it under the main checkout.
+- **The path** is written with forward slashes, as Claude Code writes it. Claude Code compares it letter by letter, and on Windows a terminal and an editor can differ in the case of the drive letter. So on Windows the copy goes under both `C:` and `c:`, and under every other spelling the settings already have. An entry of the user's own under one of them is left alone.
+- **When the shared entry changes,** the copy keeps running the old command. `guard status` says so by comparing the SHA-256. `guard on` then shows the old and new command and the names of changed environment variables before it starts the server, and reviews the tools again. If the guard cannot protect the new entry, such as a remote one, `guard status` says that too, and `guard off` still removes the copy.
+- **When the user already has a private entry of their own** with that name, that entry is protected like any other, and the shared one is shown as not in use.
+- **`guard off`** removes the copy, so the shared entry is used again. An empty `mcpServers` or `projects` may stay behind. A project that then holds nothing else is removed.
+- Claude Code warns about "conflicting scopes" and suggests removing one of the two entries. `guard on` says to keep both.
+- Claude Code asks before it first uses a shared server, but not a private one. The review in `guard on` takes the place of that question, and says so.
+
+## Reviewing (built)
+
+`guard review [server]` goes through the servers with held changes. It does not start any server.
+
+1. Load the approvals and the held changes once. Build the new list from that copy: the approved list with the held items put in. Changed definitions found inside results, and screens, follow in sections of their own.
+2. Show it on the existing review screen, with a `findings` section in the summary. A new or changed tool that matches `loads-tools` for the first time gets the same warning as in `guard on`.
+3. Ask for the server name, under the existing [confirmation rules](DESIGN.md#writing-and-confirmation).
+4. Write that same copy with the existing replace step, which stops if the approvals changed meanwhile. Write `found.json` and `screens.json` first and `approved.json` last. If it is interrupted, the held changes are still there, and the review can be run again.
+5. Delete the held changes only if the file still holds what was reviewed. Newer changes stay held.
+
+Any other answer leaves everything held or blocked. `guard on <server>` for a protected server reads its current tools again, shows the full difference including removed tools, and replaces both the approvals and the held changes. That is the way out when a server was blocked and has since been fixed. `guard status` and the review of a blocked server say so.
+
+## Notifications (built)
+
+- Send one when something is held that was not held before, and one when a server is blocked. The same held content never notifies twice. A client can end a session before the notification is out, so `held.json` records when it was. If it was not, the next session sends it at its start. Two sessions that are open at once can each send one.
+- The text is fixed apart from a count and the id. No text from a server is ever passed to a notification command.
+- Use what the system has: PowerShell toast on Windows, `osascript` on macOS, `notify-send` on Linux. Give it 5 seconds. A failure is noted on stderr and changes nothing else.
+- `guard on --no-notify` turns them off for the servers it protects, by adding the option to their `guard run` entry.
+- The same message always goes to stderr, and `guard status` always shows it.
+
+## Rules and limits (built)
+
+| Limit | Value | Past it |
+| --- | --- | --- |
+| One message | 64 MiB | Stop the server, exit 3 |
+| One `tools/list` page | 8 MiB, 2,000 tools, 64 levels | Treated as a list that cannot be read |
+| Approved tools plus held tools | 2,000 each per server | Further tools are left out of the list and counted on stderr. Dangerous ones are held first, then changed ones, then those that wait already |
+| Definitions recorded from results | 2,000 per server | Later ones pass without being recorded, and `guard status` says so |
+| One result checked for definitions | 8 MiB, 64 levels | Passed on unchecked, noted on stderr |
+| App screens | 100 per server, 8 MiB each | Held |
+| Open requests | 10,000 | The next request gets an error |
+| Time added to a session start | 100 ms target, without the server's own start | A finding to fix, not a runtime rule |
+
+## Data (built)
+
+Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 0700 and files with 0600 where the system supports it.
+
+| File | Content | Written by |
+| --- | --- | --- |
+| `approved.json` | The [baseline format](DESIGN.md#baseline-file), with the id as `server` | `guard on`, `guard review` |
+| `found.json` | `formatVersion` 1, `server` and `definitions`: the tool that returned it (`via`), the inner `server` if any, `name`, `definition`, and `reviewed`, true or false | `guard run` adds new entries with `reviewed` false and never changes one. `guard review` adds or replaces one and sets it to true |
+| `screens.json` | `formatVersion` 1, `server` and `screens`: `uri`, `sha256`, `bytes` and the three address lists | `guard on`, `guard review` |
+| `held.json` | `formatVersion` 1, `server`, `notified` if the user got a notification about this content, `tools` as baseline records, `definitions` and `screens` as above, and `instructions` only when they are held: the new text, or null if they are gone | `guard run` adds and removes. `guard on` and `guard review` clear |
+
+- Write each file to a temporary name, then rename it. Two sessions of one server may write `held.json` at once. The last one wins, and the other item is held again at its next listing.
+- Findings are not stored. They are worked out again from the held content.
+- `found.json` is a record of what was seen, not an approval, unless `reviewed` is true. `guard on <server>` for a protected server clears it.
+- Apart from definitions found in results, no tool calls, results, arguments or environment values are ever stored.
+
+## Interfaces (built)
+
+| Command | Options | Writes |
+| --- | --- | --- |
+| `guard on [server...]` (change 2) | `--config`, `--timeout <seconds>`, `--no-notify` | Approvals, client settings |
+| `guard off [server...]` | `--config`, `--all` | Client settings. Approvals are kept |
+| `guard review [server]` | `--seen`, with a server | Approvals |
+| `guard status` | `--config`, `--json` | Never |
+| `guard run` | `--id`, `--shared <sha256>`, `--no-notify`, `--` | Held changes. Used by the client, not by people |
+
+`guard on` and `guard review` need an interactive terminal, and no option skips the question. `guard off` without a server or `--all` is an error.
+
+Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard status` exits 1 when something is held or blocked. `guard run` exits 1 when the server is blocked, 3 when it cannot start, and otherwise with the server's own code.
+
+`guard status --json` prints one object with `formatVersion` 1 and `servers`. Each has `id` (absent if not protected), `name`, `state` (`protected`, `holding`, `blocked` or `not protected`), `partly` (true or false), `held` as a count, and `reason` when there is something else to say. Build step 3 adds `seenNotReviewed`, and `--seen` for `guard review`.
+
+**The offline promise.** `snapshot`, `verify`, `diff` and `approve` still never start or contact a server. Only `internal/guard` may import `os/exec`, only `cmd/mcpstet/guard.go` may import `internal/guard`, `internal/gate` imports neither `os` nor `internal/guard`, and no package may import `net` or `net/http`.
+
+## Failure handling (built)
+
+| Failure | What the user sees | State left |
+| --- | --- | --- |
+| A data file missing or damaged when a session starts | The client shows the server as failed. stderr names the fix. Only `approved.json` must exist: a missing `held.json`, `found.json` or `screens.json` counts as empty | The server never started |
+| `held.json` or `found.json` cannot be written | A stderr message | Still held in this session, and checked again in the next. If the changes are too large and one is dangerous, that one is saved alone, so the server stays blocked |
+| The proxy crashes | The client shows the server as failed | The server is stopped. Nothing gets through |
+| `guard on` cannot start or read one server | The reason and the server's last 20 stderr lines. It goes on with the others and exits 3 | That server is unchanged and unprotected |
+| `guard on` saved approvals but could not change the settings | The reason, and that the server is not protected yet | Running it again is safe |
+| Claude Code overwrote the settings change | `guard status` shows the server as not protected | Running `guard on` again is safe |
+| The `mcpstet` file was moved or deleted | The client cannot start the server | Run `guard on` from the new location, or edit the entry by hand. The README says to run `guard off --all` before uninstalling |
+
+## Threat model (built)
+
+The server is untrusted, and so are its tool list, instructions and every message it sends. The user, this executable, the operating system and the user's own files are trusted.
+
+**Not protected against:**
+
+- **A server that turns bad without changing its tool list.** This is a known kind of attack. `unpinned-package` warns about the easiest way in.
+- **A server that was bad from the start,** if a person approves it.
+- **A program running as you,** including a server or an AI agent with a shell. It can edit the approvals or the settings.
+- **Tools behind other tools,** beyond the checks above. The server is shown as partly protected.
+- **Tool results, prompts, resources other than app screens, and requests from the server to the client.** They pass through unchecked.
+- **What an approved screen does.** Its code is not reviewed, and it can send messages to the conversation if the client allows that.
+- **Anything a server does on the machine by itself.** The guard is not a sandbox.
+
+`guard on` and the README say the first point in plain words.
+
+## Tests (built)
+
+| Case | Expected |
+| --- | --- |
+| Change one word in a description between two sessions | Tool absent, call refused, other tools work, one notification |
+| Same change again in a third session | Still held, no new notification |
+| Approve it, then reconnect | Tool present, call forwarded |
+| Reorder tools and keys, or remove a tool | Nothing held, original bytes forwarded |
+| Remove a tool, then return it the same, then changed | Allowed, then held |
+| Each high rule in a description, a parameter name and the instructions | Server stopped, page not forwarded, next start refused |
+| Each notice rule, and all fixtures in `testdata` | Nothing blocked |
+| Held tool on page 2 of 3 | Pages 1 and 3 unchanged |
+| Call a held tool before any listing | Refused |
+| `search_tools` returns 3 definitions, then 1 of them changed | All pass the first time. Later 2 pass, and a call naming the third is refused |
+| A returned definition has only a new score or order | Nothing held |
+| A returned definition has a high finding | Taken out, server keeps running |
+| `guard review <server> --seen`, then one of them changes | They count as reviewed, and the change is held |
+| Review interrupted between two files | Changes still held, a second review completes |
+| A definition written as plain sentences | Passes. This records the known limit |
+| Server with a `loads-tools` tool | Shown as partly protected in `guard on`, `guard status` and `--json` |
+| Screen HTML changes behind the same address | Screen refused and held, tool still works |
+| Screen adds an outside address | The review names it |
+| Tool changes while the reviewer is reading | The reviewed version is approved, the newer one stays held |
+| Duplicate keys, reused ids, batch arrays, junk on stdout, limits at and one past | As the tables above say |
+| `guard on`, then `guard off`, for a private entry | Settings file identical byte for byte, including unusual spacing |
+| `.mcp.json` server, then `guard on` | Only the guarded server starts, in the project, a subfolder and a worktree. `.mcp.json` is unchanged |
+| Then `guard off` | The shared server starts again |
+| Shared entry changes after `guard on` | `guard status` reports it |
+| `guard on` in a worktree | Nothing is started or changed, and it names the folder to use |
+| Server that needs 40 seconds for its first start | Read without an error |
+| Settings file changes during `guard on` | Nothing overwritten |
+| Client closes, proxy is killed, server ignores its input closing | No process left on Windows. Elsewhere, none after a normal close |
+| Import check for the offline promise | Fails if a package breaks one of its import rules |
+| Fuzz the proxy with random server lines | An unapproved definition never reaches the client |
+
+Before release, use it for a week with real servers on Windows, and count false blocks and reviews.
+
+## Experiments
+
+Run on 2026-12-20 on Windows 11 with Node 24.14.1 and Claude Code 2.1.353, using a throwaway proxy and separate settings folders. The model API was replaced by a local stand-in.
+
+1. **Same tools for every client? Yes, with one exception.** Five `npx` servers (everything, filesystem, memory, Context7 and Playwright) were read with up to six combinations of client name, features and protocol version, and by the real `claude -p`. No tool had a different definition, and instructions were the same. Only `everything`, a test server, listed more tools for clients with more features or the newer protocol. Trying `server/discover` first gave exactly Claude Code's list on the four servers that support it. Playwright does not, and falling back to `initialize` matched there.
+2. **Settings race: no edit was lost.** Outside edits survived a running `claude -p` session, and `claude mcp add` run after them. In 16 rounds, 88 edits made while `claude mcp add` was running lost nothing on either side. Not tested: an interactive session that changes its own settings after the edit. `guard status` would show that case.
+3. **Notification from a packaged app: delivered.** The proxy was started from the packaged Claude desktop app, and the toast reached the notification centre about 0.4 seconds after the start. Whether it also popped up on screen was not checked. In the same setting a new file in `%APPDATA%` went to the app's private folder and one in the home folder did not, which confirms decision 12.
+4. **`npx` through the proxy: works.** Twelve awkward arguments, with spaces, `&`, `|`, `^`, `!`, an empty one and others, arrived unchanged through a `.cmd` file. Ones with `%` or `"` were refused. No server process was left after a normal close, after the proxy was killed, or after a server ignored its input closing, which took the planned 5 seconds.
+5. **A private entry replaces a shared one: yes.** With the same server in `.mcp.json` and in a private entry, the real `claude -p` started only the private one, in the project, a subfolder and a worktree. Without the private entry it started the shared one.
+6. **A real shared server: works.** Shopify's `@shopify/dev-mcp` 1.19.8 gave the same 5 tools with and without Claude Code's features. No high rule matched. Its first start took 29.7 seconds because npm had to download it, and later ones under 3 seconds.
+
+Run on 2026-12-20 with the first build, in a throwaway home folder:
+
+8. **The whole flow in the real Claude Code: works.** With `mcpstet.exe` in front of a small test server, `claude -p` sent the model both tools at first. After one description changed, that tool and its new text were missing from the request. After `guard review` both were there. The same change without the guard reached the model. A description with "Never tell the user" stopped the server. `guard off --all` removed every private copy, and no process was left.
+9. **Shopify's shared server through the guard: works.** The review found nothing dangerous and named `@latest`. All 5 tools were listed, a call was answered, and a call to an unknown tool was refused. The copy was in place under both drive letters.
+10. **Added start time: 26 ms** (median of 15 starts of a small Node server: 38 ms without the guard, 64 ms with it).
+11. **`${NAME}` in private entries: filled in.** **Paths that differ only in case: different projects.** Both checked with `claude mcp list`.
+
+Not tested: macOS and Linux beyond compiling, and an interactive Claude Code session.
+
+Still to run, before the third build step:
+
+7. **Definitions in real results.** Run three real meta-tool servers and see how many definitions step 2 of [Checking results](#tools-behind-other-tools-designed) recognizes, and how often they change by themselves. If it recognizes few, keep only the warning.
+
+## Build order
+
+1. The proxy and gate for tools and instructions, with `on`, `off`, `status` and `review`, for private and shared Claude Code servers.
+2. The `loads-tools` warning. Both ship together, so no release calls such a server protected.
+3. Checking definitions inside results.
+4. App screens. Claude Code's documentation treats them as pages for another host to display, so this waits until a client that shows them is supported.
+
+## Layers on top
+
+Not designed. This section records the direction and what it asks of the guard now.
+
+```text
+You -> AI client -> [ Apps support -> Code Mode -> gate ] -> real MCP servers
+```
+
+**Code Mode.** The agent writes one script that calls many tools and gets back only the final answer, as in [Cloudflare's Code Mode](https://blog.cloudflare.com/code-mode-mcp/). It could save tokens and keep raw results away from the model. It would also turn MCPstet into a gateway, with one visible tool in front of many. That brings the problem of [tools behind other tools](#tools-behind-other-tools-designed) into MCPstet itself.
+
+**It is built only if a test shows a gap.** Both MCPProxy and [Claude Code](https://code.claude.com/docs/en/code-mode) (experimental, terminal only) already have one. After the guard has been in use, run the same five real tasks with plain Claude Code, its Code Mode and MCPProxy. Record tokens, time, permission prompts and failures. The user decides from those numbers, naming the client and the gap.
+
+**If it is built, these hold:**
+
+- Every real call goes through the same gate, and is approved as that tool, not as "run code".
+- Sending data from one server to another needs its own rule. A script can do it without the model or the user noticing.
+- Scripts get no files, network, environment or programs, and have limits on time, memory and calls.
+- It is optional. The guard keeps working without it.
+
+**MCP Apps.** MCPstet passes screens through and checks them. The client displays them. A Code Mode layer would have to keep each screen connected to its own server.
+
+**Other later work,** in rough order: remote servers, other clients by default (Codex first), locking package versions, prompts and other resources, and an optional review by a language model. A model may raise a finding's level or add one. It may never lower one or approve, because the text under review can be written to persuade it.
+
+## Edits to other files at approval
+
+Made together with build step 1.
+
+- `DESIGN.md`: limit "never starts or contacts a server" to the four existing commands, and link here.
+- `README.md`: the same for the "Offline" point, plus a guard section. Under Limits, say that tools behind other tools are not compared, which is already true of v0.1.
+- `CONTRIBUTING.md`: the same for the out-of-scope note, plus the import rule and new packages.
+- `SECURITY.md`: add an unapproved definition reaching the client as a security bug.
+
+## Decisions
+
+1. **A small drop-in guard first, not a gateway.** Established gateways already exist, and review quality is where MCPstet is strong. Rejected: a full MCPProxy rival, which is far larger, and not building it. Approved by the user 2026-12-20, and confirmed the same day as "guard first, then layer".
+2. **One program with `guard` commands.** One install. Rejected: a second program, which keeps the offline promise whole but adds setup. Approved by the user 2026-12-20.
+3. **Hold only new and changed tools, and block the whole server on a high finding.** Routine updates do not stop work. Rejected: blocking the server on any change. Approved by the user 2026-12-20.
+4. **Accept only reordering and removed tools without a review.** Rejected: accepting changes that pass a scan, because a reworded attack would pass. Approved by the user 2026-12-20.
+5. **Review before the first use.** Rejected: trusting the first list seen, which misses a server that is bad from the start. Assumed: it follows from the user's request to review the first snapshot.
+6. **Blocking stops the server process.** A server that shows signs of an attack should not keep running. Rejected: keeping it running with no tools. Assumed: the stricter reading of "block".
+7. **The proxy never writes approvals.** Only a person at a terminal can. Rejected: automatic new snapshots, which are not needed. Assumed: it follows from decision 4.
+8. **Held instructions are replaced by the approved text.** Rejected: sending none, which could drop safety guidance the user relies on. Assumed: instructions were not part of the question.
+9. **Edit the client's settings in place, without a backup copy.** The file can hold secrets, and the change can be undone from the entry itself. Rejected: a backup folder. Assumed: small and reversible.
+10. **Fixed rules only, no language model.** They work offline and cannot be talked round. Rejected: a model review in the first version. Assumed: the user accepted this order when it was proposed.
+11. **Claude Code and local servers first.** Rejected: many clients at once. Assumed: see Assumptions.
+12. **Store data in the home folder, not `%APPDATA%`.** Rejected: the usual Windows place, which packaged apps see differently. Assumed: technical.
+13. **Say "partly protected", record definitions when first seen, and hold them when they change.** Rejected: holding every new one, which makes searching unusable, and only warning, which misses changes that can be caught. Assumed: proposed to the user, who chose the direction but did not discuss the details.
+14. **A high finding inside a result does not stop the server.** Rejected: the rule for a server's own tools, because one bad entry in a public catalog would stop everything. Assumed: it narrows decision 3.
+15. **Screens are checked by fingerprint and outside addresses, not shown as code.** Rejected: a word comparison of packed HTML, which nobody can read. Assumed: technical.
+16. **The gate is separate from the proxy.** A later layer can use it unchanged. Rejected: extracting it later, when a mistake could open a hole. Assumed: it follows from "guard first, then layer".
+17. **Code Mode depends on a comparison test.** Rejected: committing to it now, because two products already offer it. Approved by the user 2026-12-20 as part of "guard first, then layer".
+18. **Cover servers in `.mcp.json` with a private entry of the same name.** Rejected: changing the shared file, which would break it for teammates without MCPstet, and leaving these servers out, which would protect nothing on the maintainer's machine. Approved by the user 2026-12-20 as "cover my servers too".
+19. **Leave Codex for later.** The only local server in the user's Codex settings is `node_repl`. It belongs to the Codex app, its path contains the app's version, and wrapping it could break the app. Rejected: adding a second settings format, TOML, that would protect nothing yet. Assumed: found after the user chose, and reported to them.
+20. **`guard on` declares Claude Code's features.** Rejected: declaring none, which leaves some tools held right after setup. Assumed: experiment 1.
+21. **Wait 120 seconds for a server in `guard on`.** Rejected: 30 seconds, which a real first start nearly used up. Assumed: experiment 6.
+
+22. **On Windows, put a copy under both drive letters.** Rejected: only the spelling in use, which leaves a session from another program without the guard. The settings of the user's machine have 4 projects in both spellings. Assumed: experiment 11.
+
+## Open questions
+
+None.
+
+## Changes
+
+- Change 1, 2026-12-20: initial design, approved by the user on 2026-12-20.
+- Change 2, 2026-12-20: servers in `.mcp.json` are covered, Codex waits, `guard on` declares Claude Code's features and waits longer (decisions 18 to 21; in Starting and stopping servers, Finding and changing client settings, Shared project servers, Interfaces, Tests and Build order). The user approved covering their own servers on 2026-12-20. Decisions 19 to 21 are assumed.
+- Change 3, 2026-12-20: build steps 1 and 2 are built. Building them changed these details: the `blank-run`, `new-link`, `permission-hint` and `hidden-text` rules, lines with a carriage return, slow and old servers in `guard on`, `CLAUDE_CONFIG_DIR`, servers that are turned off or set `HOME`, both drive letters (decision 22), the warning about scopes, and what `--json` holds. The user asked for the build on 2026-12-20. Decision 22 and the details are assumed.
+- Change 4, 2026-12-20: fixes from a code review, in Strict reading, Stopping, The change, Shared project servers, Reviewing, Rules and limits and Failure handling.
+- Change 5, 2026-12-20: fixes from an end-to-end check, in Notifications, Data, Strict reading, The change, Shared project servers, Reviewing and Tests.
