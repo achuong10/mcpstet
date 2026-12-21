@@ -226,7 +226,7 @@ func TestReviewDuringSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	if err := errors.Join(store.ApproveFound(recorded(t), held(t).Definitions), store.ClearHeld()); err != nil {
+	if err := errors.Join(store.ApproveFound(recorded(t), held(t).Definitions), store.remove(heldFile)); err != nil {
 		t.Fatal(err)
 	}
 	c.ask("tools/list", "{}")
@@ -270,7 +270,7 @@ func TestFoundCannotBeWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A folder in its place makes every write fail.
-	lock := filepath.Join(folder(t), foundLock)
+	lock := filepath.Join(folder(t), lockFile)
 	if err := errors.Join(os.Remove(lock), os.Mkdir(lock, 0o700)); err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +374,7 @@ func TestFoundStore(t *testing.T) {
 	}
 
 	h := gate.Held{Definitions: []gate.Definition{one, other}}
-	if err := store.SetHeld(h, true); err != nil {
+	if err := store.setHeld(h, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := held(t); !got.Equal(h) {
@@ -469,18 +469,22 @@ func TestFloodKeepsHeldTools(t *testing.T) {
 	}
 	defer store.Close()
 	s := &session{Proxy: Proxy{ID: id, Stderr: c.logs}, store: store}
-	s.state.Held = held(t)
-	if err := store.ClearHeld(); err != nil {
+	flood := held(t)
+	if err := store.remove(heldFile); err != nil {
 		t.Fatal(err)
 	}
-	// Escaped, each of these characters takes six bytes.
-	s.state.Held.Definitions = []gate.Definition{definition(t, "x", strings.Repeat("\u200b", 12<<20))}
-	s.save(false, true)
+	// In the file, each of these characters takes six bytes.
+	large, err := gate.NewDefinition("search_tools", "", jsontext.Value(`{"name":"x","description":"`+strings.Repeat("\x7f", 12<<20)+`","inputSchema":{}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	flood.Definitions = []gate.Definition{large}
+	s.hold(flood, false, true)
 	if h := held(t); len(h.Tools) != 1 || len(h.Definitions) != 0 {
 		t.Errorf("held %d tools and %d definitions", len(h.Tools), len(h.Definitions))
 	}
 	// Blocking keeps the others too, if they fit.
-	s.save(true, true)
+	s.hold(flood, true, true)
 	if h := held(t); len(h.Tools) != 1 {
 		t.Errorf("held %d tools", len(h.Tools))
 	}

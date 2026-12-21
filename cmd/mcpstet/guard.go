@@ -285,6 +285,10 @@ func (a app) protect(settings *clients.Settings, s clients.Server, program strin
 	if err != nil {
 		return failed(err)
 	}
+	rawHeld, err := heldBefore(s.ID)
+	if err != nil {
+		return failed(err)
+	}
 	list, err := guard.Reader{
 		Command: command, Env: env, Dir: dir, Version: version(),
 		Timeout: time.Duration(in.timeout) * time.Second,
@@ -337,7 +341,8 @@ func (a app) protect(settings *clients.Settings, s clients.Server, program strin
 	if err := store.Approve(raw, list); err != nil {
 		return failed(err)
 	}
-	if err := store.ClearHeld(); err != nil {
+	dropped, err := store.DropHeld(rawHeld)
+	if err != nil {
 		return failed(err)
 	}
 	if err := store.ClearFound(); err != nil {
@@ -351,6 +356,9 @@ func (a app) protect(settings *clients.Settings, s clients.Server, program strin
 	} else {
 		a.say("Approved. %s is protected.\n", label)
 	}
+	if !dropped {
+		a.say("An open session held more changes while you were reading. Run mcpstet guard review %s\nto see them.\n", label)
+	}
 	if s.Scope == clients.Shared {
 		// Its advice would remove the guard or the project's own entry.
 		a.say("Claude Code may now warn that %s is defined in two scopes. That is expected.\nDo not remove either one. To undo this, run mcpstet guard off %s.\n", label, label)
@@ -360,6 +368,19 @@ func (a app) protect(settings *clients.Settings, s clients.Server, program strin
 
 // typeable matches the names that a person can be asked to type.
 var typeable = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+// heldBefore returns the held changes as they are now, damaged or not.
+func heldBefore(id string) ([]byte, error) {
+	store, err := guard.Open(id)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer store.Close()
+	return store.RawHeld()
+}
 
 // approvedBefore returns what an earlier guard on approved, or nil. Damaged
 // approvals count as none, and raw lets them be replaced.
