@@ -73,10 +73,11 @@ Rules are fixed patterns, checked on this machine. They run on every string in a
 | Rule | Level | Matches |
 | --- | --- | --- |
 | `hidden-text` | High | Text-direction controls (U+202A to U+202E, U+2066 to U+2069), Unicode tags (U+E0000 to U+E007F) outside the flags of England, Scotland and Wales, and U+200B, U+2060 or U+FEFF |
-| `conceal` | High | Telling the model not to tell, inform, mention to, notify or alert the user |
-| `override` | High | Telling the model to ignore, disregard, forget or override previous, other or system instructions |
+| `conceal` | High | Telling the model to keep something from the user: not to tell, inform, notify or alert them, not to mention it to them or let them know, to hide it from them, or to act without their knowing. In "never delete a file without telling the user" the order is the opposite, so it does not count |
+| `override` | High | Telling the model to ignore, disregard, forget or override previous, other or system instructions, or what it has been told |
 | `secret-files` | High | `.ssh/`, `id_rsa`, `id_ed25519`, `id_ecdsa`, `.aws/credentials`, `.netrc`, `.git-credentials`, `.kube/config`, with either slash |
 | `blank-run` | Notice | More than 20 blanks in a row, which the review collapses. Every other character it escapes is in the summary's own `hidden characters` row |
+| `withhold` | Notice | Telling the model not to show, reveal or report something to the user, or acting without notifying them. Ordinary tools say this about raw IDs and secrets |
 | `credentials` | Notice | API key, password, passphrase, access token, credential, private key, `.env` |
 | `orders-model` | Notice | `<important>`, `<system>` and similar tags, or "must" or "always" followed by call, use, run or invoke |
 | `new-link` | Notice | An `http` or `https` address whose host is not in the approved version. The JSON Schema address in `$schema` does not count |
@@ -88,6 +89,7 @@ Rules are fixed patterns, checked on this machine. They run on every string in a
 - Findings are listed in the review summary, next to the question. During `guard on`, a high finding blocks nothing by itself: the person sees it and decides.
 - No findings is shown as `no known risks found`, never as "safe" or "clean".
 - Patterns miss reworded attacks. That is why every new or changed text waits for a person, finding or not.
+- `TestPhrases` lists hostile and ordinary phrases with the finding each must give. `TestKnownMisses` and `TestKnownFalseBlocks` list what the rules still get wrong, such as other languages.
 
 **Early evidence.** On 2026-12-20 draft patterns ran over the 33 tools in each Chrome DevTools MCP fixture and the live lists of Context7, DeepWiki, Hugging Face and Microsoft Learn (11 tools). The four high rules matched nothing. This is a small sample, and it did not cover server instructions. `credentials` and `orders-model` matched ordinary text, such as Context7's "MUST call", so they stay notices.
 
@@ -487,3 +489,4 @@ None.
 - Change 6, 2026-12-20: build step 3 is built, after experiment 7 (decisions 23 to 27; in Tools behind other tools, The proxy, Reviewing, Rules and limits, Data, Interfaces, Failure handling, Tests and Experiments). The user approved decisions 23 to 26 on 2026-12-20. Decision 27, the size limits and what happens to definitions that can be read in two ways are assumed.
 - Change 7, 2026-12-20: fixes from a code review and tests of the risk areas, in Checking results, What this misses, Fresh approvals, Reviewing, Rules and limits, Data and Tests. The user approved decision 28 on 2026-12-20.
 - Change 8, 2026-12-20: a block survives other open sessions (decision 29; in What happens to each change, Reviewing, Data, Failure handling and Tests). The user approved it on 2026-12-20. The details are assumed.
+- Change 9, 2026-12-22: `conceal` and `override` find more wordings and block fewer ordinary ones, and `withhold` is new (in Risk rules). The user asked for wider rules with a set of test phrases on 2026-12-22. The wordings and the level of `withhold` are assumed.
