@@ -83,6 +83,20 @@ func Compare(before, after *catalog.Catalog) Result {
 	return r
 }
 
+// Values finds every difference between two values at path. Either can be nil,
+// but not both.
+func Values(path jsontext.Pointer, before, after jsontext.Value) []Change {
+	var r Result
+	switch {
+	case bytes.Equal(before, after):
+	case before == nil || after == nil:
+		r.add("", path, before, after)
+	default:
+		r.compare("", path, before, after)
+	}
+	return r.Changes
+}
+
 // compare records the differences between two values that are not equal.
 func (r *Result) compare(tool string, path jsontext.Pointer, before, after jsontext.Value) {
 	switch {

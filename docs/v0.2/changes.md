@@ -5,3 +5,11 @@ Each line records one approved change. Lines are never rewritten; a correction i
 - Change 1, 2026-12-22: initial design, approved by the user on 2026-12-22, including the decisions marked as assumed.
 - Change 2, 2026-12-22: `apps` reads the settings of Claude Desktop on Windows from `%LOCALAPPDATA%\Claude-Data` first and skips folders that the app left. Found by step 2a. Approved by the user on 2026-12-22.
 - Change 3, 2026-12-22: small gaps in internal types or wording that a build step finds are settled in that step, closest to this design, and recorded here. Anything that changes behavior, safety, data or a promise to users is still asked first. Approved by the user on 2026-12-22.
+- Change 4, 2026-12-22: `ability.Line` gets `Names`, `Lead` and `Rest`, so that a screen can escape and cut the untrusted parts on their own and fill a row with earlier words. Approved by the user on 2026-12-22.
+- Change 5, 2026-12-22: small gaps settled while building 1a, under change 3:
+  - A missing value in a difference is written `none`, and a schema as the value of `additionalProperties` as `a schema`. An input inside another one is named `a.b`, and the items of a list `a[]`.
+  - A change where the new value is not valid either, by the same test as in condition 5, is `unclear`, not looser or stricter.
+  - An `enum` is valid if it has at least one value and no value twice. `1` and `1.0` are the same value.
+  - Condition 4 also holds for a `$schema` inside the schema that changed or above it.
+  - A text change that only moves blanks says `only blank text changed`.
+  - `required` for a property that is new is said in its `new-input` line, without `must-send`.

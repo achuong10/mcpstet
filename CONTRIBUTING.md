@@ -36,6 +36,10 @@ go test -race ./...
 go test ./internal/catalog -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s
 go test ./internal/diff -run '^$' -fuzz '^FuzzCompare$' -fuzztime 20s
 go test ./internal/words -run '^$' -fuzz '^FuzzWordEdits$' -fuzztime 20s
+go test ./internal/risk -run '^$' -fuzz '^FuzzFindingPlaces$' -fuzztime 20s
+go test ./internal/ability -run '^$' -fuzz '^FuzzEveryChangeHasALine$' -fuzztime 20s
+go test ./internal/ability -run '^$' -fuzz '^FuzzAnyDefinition$' -fuzztime 20s
+go test ./internal/ability -run '^$' -fuzz '^FuzzAcceptsLessIsTrue$' -fuzztime 20s
 go test ./internal/gate -run '^$' -fuzz '^FuzzList$' -fuzztime 20s
 go test ./internal/gate -run '^$' -fuzz '^FuzzResult$' -fuzztime 20s
 go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
@@ -51,6 +55,7 @@ go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
 | `internal/words` | Word by word comparison of two texts. No I/O |
 | `internal/gate` | What passes, is held or is blocked. No I/O |
 | `internal/risk` | Fixed patterns for dangerous text |
+| `internal/ability` | What a new or changed tool can newly do, by fixed rules. No I/O |
 | `internal/guard` | Starts servers, passes messages and stores approvals |
 | `internal/clients` | Claude Code's settings |
 | `internal/jsonedit` | Changes one JSON value and keeps every other byte |
@@ -66,7 +71,9 @@ go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
 - Add a test for every bug fix, and a fixture under `testdata` when the bug needs a
   real export.
 - Only `internal/guard` may start programs, only `cmd/mcpstet/guard.go` may import it, and
-  nothing may import `net` or `net/http`. `TestImportRules` checks this.
+  nothing may import `net` or `net/http`. `internal/ability` may import only
+  `internal/catalog`, `internal/diff`, `internal/risk`, `internal/words` and the standard
+  library, but not `os`. `TestImportRules` checks this.
 - New dependencies need a strong reason. Today there are two, both from `golang.org/x`.
   A new one also needs its license in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt),
   which ships with the binaries.

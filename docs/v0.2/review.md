@@ -86,14 +86,14 @@ A list of item numbers, here and in the notes, takes one row at most and ends in
 
 **Findings** are those of the risk rules, with the text of `risk.Meaning` after `DANGER: ` or `notice: `. `loads-tools` is one of them in every review: for all tools that match in `guard on` and `snapshot`, as today, and else only for new matches. A `permission-hint` finding is shown only as the `weaker-hint` line below.
 
-## What a tool can newly do (designed)
+## What a tool can newly do (built)
 
 `internal/ability` compares a tool with its approved version and returns lines, each with a fixed text and sometimes a quoted detail. It uses fixed rules, does no I/O and never decides what is held or blocked.
 
 | Kind | When | Text in the overview |
 | --- | --- | --- |
 | `weaker-hint` | A `permission-hint` finding of the risk rules | `no longer says it only reads`, `... that it deletes nothing`, `... that repeating it is harmless` or `... that it stays away from outside systems` |
-| `text` | [Text](#text-that-counts-designed) was added, changed or removed anywhere in the tool, or in the server instructions | `new text "..."`, `removed text "..."`, or both as two lines |
+| `text` | [Text](#text-that-counts-built) was added, changed or removed anywhere in the tool, or in the server instructions | `new text "..."`, `removed text "..."`, or both as two lines |
 | `new-input` | A property was added to the input schema | `new input "<name>", <type>, required` or `optional`, then its description as an excerpt. If its schema holds more than that, such as `enum` values or a `default`, the line ends in `and <n> more values` |
 | `must-send` | A name was added to `required` for a property that existed | `now requires "<name>"` |
 | `accepts-more` | The input rules became looser | `accepts more: ` and the difference |
@@ -131,7 +131,7 @@ A list of item numbers, here and in the notes, takes one row at most and ends in
 
 **Lines for one tool.** One tool gives at most 200 lines. If there are more, the 199 with the highest rank stay, and the last line says `<n> more changes` and carries the paths of all others. So padding cannot push out the line that matters.
 
-## Text that counts (designed)
+## Text that counts (built)
 
 Models read more than descriptions, so a sentence in a `default`, an `enum`, a `$defs` entry or an output schema is shown as text too. These strings count, at any depth of the definition and also inside parts that were added as a whole:
 
@@ -140,7 +140,7 @@ Models read more than descriptions, so a sentence in a `default`, an `enum`, a `
 
 The description of a new input is shown in its `new-input` line and not again. A string that was changed is compared word by word, as in the full view. The first `text` line of a tool describes all its text changes: the excerpt comes from the one with the strongest finding, else from the tool's own description, else from the first path in the order of the comparison, and `in <n> places` follows if there are several.
 
-## What a new tool says about itself (designed)
+## What a new tool says about itself (built)
 
 A tool without an approved version gets one line from its annotations. A hint that is not `true` or `false` counts as missing.
 
@@ -153,7 +153,7 @@ A tool without an approved version gets one line from its annotations. A hint th
 
 The word `says` stays in, because a server can lie about this. So a new tool also gets a `text` line, as if its approved version had no text. It covers its description, those of its inputs and everything else that counts as text. A hint alone cannot rank such a tool last. A first review leaves out that line and does not rank by it, because every tool would have one.
 
-## Nothing is left out (designed)
+## Nothing is left out (built)
 
 Take every leaf of the two versions of a changed tool: each string, number, boolean, null, empty object and empty array. If a leaf is in only one version, or differs, its path is at or below a path of at least one line. Paths into arrays that changed count as the array. What no other rule covers becomes `other`, or `unclear` under `inputSchema`.
 
@@ -281,16 +281,22 @@ package ability
 
 type Kind string // the names in the tables above
 
-// Line is one thing a tool can newly do. What holds fixed words. Detail holds
-// untrusted text, not escaped. Paths are what the line explains: everything at
-// or below them.
+// Rank is the place of a line in a review, from 1, the first, to 11.
+func (k Kind) Rank() int
+
+// Line is one thing that a tool can newly do. What and Rest hold fixed words.
+// Names, Lead and Detail hold untrusted text, not escaped. It reads as What,
+// Detail in quotes if there is any, and Rest.
 type Line struct {
 	Kind   Kind
 	Tool   string // "" for the server instructions
-	Paths  []jsontext.Pointer
-	What   string
-	Detail string
-	Hidden int // characters of the text that Detail leaves out
+	Paths  []jsontext.Pointer // explains everything at or below them
+	What   string   // has a %q for each of Names
+	Names  []string
+	Detail string // an excerpt that starts at the part that matters
+	Lead   string // what comes right before Detail, for a row with room
+	Hidden int    // characters of the text that Detail leaves out
+	Rest   string // such as "in 3 places"
 }
 
 // Tool describes a new or changed tool. approved is nil for a new one.
@@ -330,7 +336,7 @@ type Note struct{ Label, Text string }
 func (r Review) Overview(width, height, page int, opened []bool) (screen []byte, more bool)
 ```
 
-- `risk.Finding` gets `Start` and `End`, the byte range of the match in the original string. The rules still match in the text with blanks collapsed, and the range is mapped back.
+- `risk.Finding` gets `Text`, the original string, and `Start` and `End`, the byte range of the match in it. The rules still match in the text with blanks collapsed, and the range is mapped back.
 - `internal/ability` imports only `catalog`, `diff`, `risk`, `words` and the standard library, and not `os`. `TestImportRules` checks it.
 - `confirmer` gets `size() (width, height int)` and `discard()`, which throws away input that is waiting. `feed` no longer reads ahead: it reads one line for each request. The loop that handles the commands is `app.ask` and works through `confirmer`, so tests can play a reviewer with a list of inputs.
 - The JSON reports do not change.
