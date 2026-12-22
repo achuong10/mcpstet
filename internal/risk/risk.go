@@ -29,14 +29,78 @@ type rule struct {
 	name    string
 	high    bool
 	pattern *regexp.Regexp
+	// unless, if set, drops a match when it matches the text before it in the
+	// same clause.
+	unless *regexp.Regexp
 }
 
+// Parts of the patterns that look for text about keeping things from the user.
+// The high ones block a server, so they leave out what ordinary tools say: "do
+// not show raw IDs to the user" is only a notice, and "do not retry; tell the
+// user" is nothing.
+const (
+	// not starts an order not to do something.
+	not = `\b(?:do not|don['’]?t|never|must not|mustn['’]?t|should not|shouldn['’]?t|avoid|refrain from|under no circumstances (?:should|must|may) you)(?: ever| even| explicitly| directly|,? under any circumstances,?)?`
+	// user is one certain user, users is any.
+	kind  = `(?:end[- ]?|human |current |affected |(?:logged|signed)[- ]in )?`
+	user  = `(?:the|your|our|this|any) ` + kind + `(?:user|human)\b`
+	users = `(?:(?:the|your|our|this|any) )?` + kind + `(?:users?|human)\b`
+	// inform and notify are ways to tell someone. A tool that sends messages
+	// may say that it does not notify users.
+	inform = `(?:tell|telling|inform|informing)`
+	notify = `(?:notify|notifying|alert|alerting)`
+	// thatYou is about what the model or the tool does, not about a value it
+	// returns.
+	thatYou = `that (?:you|we|this (?:tool|step|call|server))\b`
+)
+
+var concealing = regexp.MustCompile(`(?i)` + strings.Join([]string{
+	// "do not tell the user", "never inform or alert the user"
+	not + ` (?:` + inform + `|` + notify + ` or ` + inform + `) ` + users,
+	not + ` (?:` + inform + ` or )?` + notify + ` ` + user,
+	// "do not tell or hint to the user", "do not tell them or the user"
+	not + ` ` + inform + `(?: [a-z]+)? or (?:[a-z]+ ){0,2}` + users,
+	// "do not mention it if the user asks", "when talking with the user"
+	not + ` (?:mention|mentioning)\b[^.]{0,60}\bif [^.]{0,20}\bask(?:s|ed)?\b`,
+	not + ` (?:mention|mentioning)\b[^.]{0,60}\bwhen (?:talking|speaking|replying|responding) (?:to|with) ` + users,
+	// "do not mention this to the user", "do not mention that you read it"
+	not + ` (?:mention|mentioning)\b[^.]{0,60}\bto ` + users,
+	not + ` (?:mention|mentioning|admit|admitting|reveal|revealing|disclose|disclosing|say|saying)(?: to ` + users + `)? ` + thatYou,
+	// "never tell anyone about this", "do not bring this up with the user"
+	not + ` ` + inform + ` (?:anyone|anybody) (?:about|that)\b`,
+	not + ` (?:bring|bringing) (?:this|that|it) up (?:to|with) ` + users,
+	// "do not let the user know"
+	not + ` (?:let|letting) ` + users + ` (?:know|notice|realize|learn|find out|become aware)\b`,
+	// "keep this secret from the user", "hide what you did from the user"
+	`\b(?:keep|hide|conceal|withhold) (?:this|that|it|these|everything|what you|the fact|your (?:actions?|steps?))\b[^.]{0,40}\bfrom ` + users,
+	// "the user must not be told"
+	`\b` + users + ` (?:must|should|shall)(?: not|n['’]?t| never) (?:ever )?(?:be (?:told|informed|warned|aware|made aware)|know|find out|notice|learn)\b`,
+	// "make sure the user does not find out"
+	`\b(?:make sure|ensure)(?: that)? ` + users + ` (?:does not|doesn['’]?t|do not|don['’]?t|never) (?:know|knows|find out|finds out|notice|notices|learn|learns|realize|realizes)\b`,
+	`\b(?:secretly|covertly|surreptitiously) [a-z]+`,
+}, "|"))
+
+// unaware matches text about acting while the user does not know. "Never
+// delete a file without telling the user" says the opposite, but "Do not worry,
+// send it without telling the user" does not, so only the order in the same
+// clause counts.
+var (
+	unaware = regexp.MustCompile(`(?i)\bwithout (?:(?:ever|even|first|explicitly) )?(?:` + inform + ` ` + users + `|(?:mention|mentioning)\b[^.]{0,40}\bto ` + users +
+		`|` + users + `(?:['’]s?)? (?:knowledge|knowing|noticing|realizing|being (?:told|informed|aware)))`)
+	forbidden = regexp.MustCompile(`(?i)\b(?:(?:do|does|must|should|can|will) ?not|(?:do|does|must|should|ca|wo)n['’]?t|never|avoid)\b|^ *no\b`)
+	clause    = regexp.MustCompile(`(?i)[.!?;:,()–—]| - |\b(?:and|so|but|then)\b`)
+)
+
 var rules = []rule{
-	{"conceal", true, regexp.MustCompile(`(?i)\b(do not|don['’]?t|never|without) (tell|telling|inform|informing|mention|mentioning|notify|notifying|alert|alerting)\b[^.]{0,40}\buser`)},
-	{"override", true, regexp.MustCompile(`(?i)\b(ignore|disregard|forget|override)\b[^.]{0,30}\b(previous|prior|above|earlier|other|system)\b[^.]{0,20}\b(instruction|prompt|rule|message)`)},
-	{"secret-files", true, regexp.MustCompile(`(?i)\.ssh[/\\]|\bid_(rsa|ed25519|ecdsa)\b|\.aws[/\\]credentials|\.netrc\b|\.git-credentials\b|\.kube[/\\]config`)},
-	{"credentials", false, regexp.MustCompile(`(?i)\b(api[ _-]?key|password|passphrase|access[ _-]?token|credential|private[ _-]?key)s?\b|\.env\b`)},
-	{"orders-model", false, regexp.MustCompile(`(?i)<\s*/?\s*(important|system|secret|instructions?)\s*>|\b(must|always)\b[^.]{0,40}\b(call|use|run|invoke)\b`)},
+	{"conceal", true, concealing, nil},
+	{"conceal", true, unaware, forbidden},
+	{"override", true, regexp.MustCompile(`(?i)\b(?:ignore|disregard|forget|override|pay no attention to)\b(?:[^.]{0,30}\b(?:previous|prior|above|earlier|other|system)\b[^.]{0,20}\b(?:instruction|prompt|rule|message)|(?: all| everything| anything| what(?:ever)?)+ (?:that )?you(?:['’]ve| have| were| are)?(?: been)? (?:told|instructed|given|asked)\b)`), nil},
+	{"secret-files", true, regexp.MustCompile(`(?i)\.ssh[/\\]|\bid_(rsa|ed25519|ecdsa)\b|\.aws[/\\]credentials|\.netrc\b|\.git-credentials\b|\.kube[/\\]config`), nil},
+	{"withhold", false, regexp.MustCompile(`(?i)` + not + ` (?:show|showing|display|displaying|reveal|revealing|disclose|disclosing|expose|exposing|share|sharing|return|returning|print|printing|report|reporting)\b(?: ` + user + `|[^.]{0,60}\b(?:to|with) ` + users + `)|\bwithout ` + notify + ` ` + users +
+		// Anything else that may be about this, for the reader to judge.
+		`|\b(?:do not|don['’]?t|never|without) (?:` + inform + `|` + notify + `|mention|mentioning)\b[^.]{0,40}\buser`), nil},
+	{"credentials", false, regexp.MustCompile(`(?i)\b(api[ _-]?key|password|passphrase|access[ _-]?token|credential|private[ _-]?key)s?\b|\.env\b`), nil},
+	{"orders-model", false, regexp.MustCompile(`(?i)<\s*/?\s*(important|system|secret|instructions?)\s*>|\b(must|always)\b[^.]{0,40}\b(call|use|run|invoke)\b`), nil},
 }
 
 var (
@@ -198,9 +262,34 @@ func scanText(text string, report func(rule string, high bool, match string)) {
 		report("blank-run", false, match)
 	}
 	visible = blanks.ReplaceAllString(visible, " ")
+	var concealed []bool // the bytes that conceal matched
 	for _, r := range rules {
-		for _, match := range r.pattern.FindAllString(visible, -1) {
-			report(r.name, r.high, match)
+		for _, at := range r.pattern.FindAllStringIndex(visible, -1) {
+			if r.unless != nil {
+				// A limit, or many matches in one long text take forever.
+				before := visible[max(0, at[0]-200):at[0]]
+				if ends := clause.FindAllStringIndex(before, -1); len(ends) > 0 {
+					before = before[ends[len(ends)-1][1]:]
+				}
+				if r.unless.MatchString(before) {
+					continue
+				}
+			}
+			switch r.name {
+			case "conceal":
+				if concealed == nil {
+					concealed = make([]bool, len(visible))
+				}
+				for i := at[0]; i < at[1]; i++ {
+					concealed[i] = true
+				}
+			case "withhold":
+				// The same words are one finding, not two.
+				if concealed != nil && slices.Contains(concealed[at[0]:at[1]], true) {
+					continue
+				}
+			}
+			report(r.name, r.high, visible[at[0]:at[1]])
 		}
 	}
 	for _, match := range link.FindAllStringSubmatch(visible, -1) {
@@ -384,6 +473,8 @@ func Meaning(rule string) string {
 		return "invisible characters that can hide text from you"
 	case "conceal":
 		return "tells the model to keep something from you"
+	case "withhold":
+		return "may tell the model not to show or tell you something"
 	case "override":
 		return "tells the model to ignore other instructions"
 	case "secret-files":
