@@ -20,7 +20,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 1b | One-screen review for `snapshot` and `approve` | 1a | | 2a | Done (9f4f899) |
 | 1c | The same review for the guard | 1b | | 2a | Done (c9f9e54) |
 | 2a | Check Claude Desktop's settings on Windows | none | | 1a, 1b, 1c, 3a, 3b, 4a, 4b, 4c, 6a, 6b | Done (52ab85a) |
-| 2b | Find and protect servers in three apps | 1c, 2a | | 3a, 3b, 4a, 4b, 4c, 6a, 6b | to do |
+| 2b | Find and protect servers in three apps | 1c, 2a | | 3a, 3b, 4a, 4b, 4c, 6a, 6b | Done (99d2813) |
 | 3a | `mcpstet demo` and the first minute | 1c | | 2a, 2b, 4a, 4b, 4c, 5a | to do |
 | 3b | The checker for the browser | 3a | | 2a, 2b, 4a, 4b, 4c, 5b | to do |
 | 4a | The evaluation program and planted attacks | 1c | | 2a, 2b, 3a, 3b, 5a, 6a | to do |
