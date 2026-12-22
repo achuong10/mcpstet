@@ -96,19 +96,22 @@ func TestSessionsHoldTogether(t *testing.T) {
 	const sessions, each = 8, 10
 	failures := make(chan error, sessions)
 	var all sync.WaitGroup
+	start := make(chan struct{})
 	for n := range sessions {
+		store, err := Open(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		// All start before any saves. One that starts later also has what the
+		// others saved by then, and takes it back when its server does not
+		// list it.
+		state, err := load(store)
+		if err != nil {
+			t.Fatal(err)
+		}
 		all.Go(func() {
-			store, err := Open(id)
-			if err != nil {
-				failures <- err
-				return
-			}
-			defer store.Close()
-			state, err := load(store)
-			if err != nil {
-				failures <- err
-				return
-			}
+			<-start
 			var definitions []string
 			for i := range each {
 				if definitions = append(definitions, def(fmt.Sprintf("t%d-%d", n, i), "x")); n == 0 && i == each/2 {
@@ -124,6 +127,7 @@ func TestSessionsHoldTogether(t *testing.T) {
 			}
 		})
 	}
+	close(start)
 	all.Wait()
 	close(failures)
 	for err := range failures {
