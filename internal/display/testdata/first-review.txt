@@ -1,0 +1,20 @@
+chrome-devtools: first review, 33 tools
+
+Notices: 2, in [1] [2]
+
+[1] "fill_form"  new, does not rule out deleting
+      notice: mentions passwords or keys
+[2] "take_snapshot"  new, does not rule out deleting
+      notice: orders the model to do something
+
+The other 31 tools:
+Does not rule out deleting  23  [3] "click" [4] "close_page" [5] "drag" +20
+Says it only reads           8  [26] "get_console_message" +7
+
+Candidate:
+      sha256:5798e1fdad8d4766d06ba1edd66c9b1989ccc453115fab3835f5816fc96c55c8
+Not opened yet: 33 of 33
+
+Type a number to read an item in full, list for all names, all for everything,
+q to stop.
+Type chrome-devtools to approve this list: 

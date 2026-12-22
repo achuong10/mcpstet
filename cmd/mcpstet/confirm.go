@@ -28,7 +28,7 @@ type confirmer interface {
 	// ready fails if nobody can read the review and answer.
 	ready() error
 	// show writes a review. paint colors it, or is nil.
-	show(w io.Writer, r display.Review, paint func([]byte) []byte) error
+	show(w io.Writer, r display.Printout, paint func([]byte) []byte) error
 	answer() (string, error)
 	// stopped gets a signal when the reviewer presses Ctrl+C while nothing is
 	// being read. It is nil if that ends the program anyway.
@@ -62,7 +62,7 @@ func (t *terminal) ready() error {
 }
 
 // show pages a review that is taller than the terminal.
-func (t *terminal) show(w io.Writer, r display.Review, paint func([]byte) []byte) error {
+func (t *terminal) show(w io.Writer, r display.Printout, paint func([]byte) []byte) error {
 	width, height, err := term.GetSize(int(t.out.Fd()))
 	if err != nil {
 		width, height = 0, 0
@@ -129,7 +129,7 @@ func readLimited(r *bufio.Reader, limit int) (string, error) {
 // of width columns, and waits for next before each further screen. One row
 // is kept for the question that follows. The reviewer can skip to the
 // summary, which is always shown. With no size, it writes everything.
-func page(w io.Writer, r display.Review, paint func([]byte) []byte, width, height int, next func() (string, error)) error {
+func page(w io.Writer, r display.Printout, paint func([]byte) []byte, width, height int, next func() (string, error)) error {
 	plain := splitLines(r.Body)
 	summary := len(plain)
 	plain = append(plain, splitLines(r.Summary)...)

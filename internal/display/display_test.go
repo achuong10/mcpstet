@@ -111,8 +111,8 @@ func TestQuoteLines(t *testing.T) {
 		// Text that looks like a label stays inside quotes.
 		{"[5000 spaces]", []string{`"[5000 spaces]"`}},
 	} {
-		if got := quoteLines(tc.in); fmt.Sprint(got) != fmt.Sprint(tc.want) {
-			t.Errorf("quoteLines(%.20q) = %q, want %q", tc.in, got, tc.want)
+		if got := quoteLines(tc.in, wrapRunes); fmt.Sprint(got) != fmt.Sprint(tc.want) {
+			t.Errorf("quoteLines(%.20q, wrapRunes) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
 }
@@ -130,7 +130,7 @@ func FuzzHunks(f *testing.F) {
 		if !slices.Equal(grouped, edits) {
 			t.Fatal("hunks lost or reordered edits")
 		}
-		printText(io.Discard, before, after, new(words.Budget))
+		wrapped(io.Discard).text(before, after, new(words.Budget))
 	})
 }
 
@@ -665,7 +665,7 @@ func TestCharName(t *testing.T) {
 
 func TestQuoteLinesWrap(t *testing.T) {
 	words := strings.Repeat("word ", 40)
-	lines := quoteLines(words + "end\nnext")
+	lines := quoteLines(words+"end\nnext", wrapRunes)
 	if len(lines) != 4 {
 		t.Fatalf("want 4 lines, got %q", lines)
 	}
@@ -690,7 +690,7 @@ func TestQuoteLinesWrap(t *testing.T) {
 		t.Errorf("the line break stays at the end of its line: %s", lines[2])
 	}
 	// Text with no blank breaks at the limit.
-	if got := quoteLines(strings.Repeat("x", 170)); len(got) != 3 || len(got[0]) != wrapRunes+2 {
+	if got := quoteLines(strings.Repeat("x", 170), wrapRunes); len(got) != 3 || len(got[0]) != wrapRunes+2 {
 		t.Errorf("hard breaks: %q", got)
 	}
 }

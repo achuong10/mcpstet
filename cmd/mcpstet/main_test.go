@@ -30,7 +30,7 @@ func (r reviewer) ready() error {
 	return nil
 }
 
-func (r reviewer) show(w io.Writer, review display.Review, _ func([]byte) []byte) error {
+func (r reviewer) show(w io.Writer, review display.Printout, _ func([]byte) []byte) error {
 	_, err := w.Write(append(review.Body, review.Summary...))
 	return err
 }
@@ -501,7 +501,7 @@ func numbered(n int) []byte {
 }
 
 func TestPage(t *testing.T) {
-	review := display.Review{Body: numbered(25), Summary: []byte("\nSummary\n  tools  1\n")}
+	review := display.Printout{Body: numbered(25), Summary: []byte("\nSummary\n  tools  1\n")}
 	answers := func(says ...string) func() (string, error) {
 		return func() (string, error) {
 			if len(says) == 0 {
@@ -574,7 +574,7 @@ func TestPage(t *testing.T) {
 
 	// Long lines take more than one row.
 	b.Reset()
-	wide := display.Review{Body: []byte(strings.Repeat(strings.Repeat("x", 100)+"\n", 6)), Summary: []byte("s\n")}
+	wide := display.Printout{Body: []byte(strings.Repeat(strings.Repeat("x", 100)+"\n", 6)), Summary: []byte("s\n")}
 	if err := page(&b, wide, nil, 40, 10, answers("", "")); err != nil {
 		t.Fatal(err)
 	}

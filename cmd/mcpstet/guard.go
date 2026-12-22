@@ -319,7 +319,7 @@ func (a app) protect(settings *clients.Settings, s clients.Server, program strin
 	if !typeable.MatchString(label) {
 		label = s.ID
 	}
-	var review display.Review
+	var review display.Printout
 	if approved == nil {
 		review, err = display.Inventory(label, list)
 	} else {
@@ -438,7 +438,7 @@ func advice(s clients.Server, command []string, approved, list *catalog.Catalog)
 	if name := risk.Package(command); name != "" {
 		found = append(found, display.Finding{Where: "the command", What: risk.Meaning("unpinned-package"), Match: name})
 	}
-	found = append(found, findings(append(loaders, state.Findings()...))...)
+	found = append(found, display.FromRisk(append(loaders, state.Findings()...))...)
 
 	out := findingsText(found)
 	if len(loaders) > 0 {
@@ -493,21 +493,6 @@ func newLoaders(state gate.State) []risk.Finding {
 		before[f.Tool] = true
 	}
 	return slices.DeleteFunc(risk.Loaders(&catalog.Catalog{Tools: state.Held.Tools}), func(f risk.Finding) bool { return before[f.Tool] })
-}
-
-func findings(found []risk.Finding) []display.Finding {
-	out := make([]display.Finding, len(found))
-	for i, f := range found {
-		out[i] = display.Finding{High: f.High, Tool: f.Tool, Path: f.Path, What: risk.Meaning(f.Rule), Match: f.Match}
-		if f.Tool == "" {
-			out[i].Where = "the instructions"
-		}
-		if f.Rule == "loads-tools" {
-			// The match is the name, which is there already.
-			out[i].Match = ""
-		}
-	}
-	return out
 }
 
 // findingsText lists findings, dangerous ones first.
@@ -643,7 +628,7 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 		return true, invalid(err)
 	}
 	listed := len(held.Tools) > 0 || held.Instructions != nil
-	var review display.Review
+	var review display.Printout
 	if listed {
 		if review, err = comparison(label, approved, candidate).Approval(); err != nil {
 			return true, invalid(err)
@@ -660,7 +645,7 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 	found := state.Findings()
 	loaders := newLoaders(state)
 	shown := slices.Concat(loaders, found, state.DefinitionFindings())
-	review.Summary = append(review.Summary, findingsText(findings(shown))...)
+	review.Summary = append(review.Summary, findingsText(display.FromRisk(shown))...)
 	if len(loaders) > 0 {
 		review.Summary = append(review.Summary, partlyProtected...)
 	}
@@ -721,7 +706,7 @@ func (a app) reviewSeen(id, label string) (bool, error) {
 		return true, invalid(err)
 	}
 	found := gate.State{Held: gate.Held{Definitions: seen}}.DefinitionFindings()
-	review.Summary = append(review.Summary, findingsText(findings(found))...)
+	review.Summary = append(review.Summary, findingsText(display.FromRisk(found))...)
 	if err := a.ask(review, label); err != nil {
 		return true, err
 	}
@@ -738,7 +723,7 @@ func notReviewed(recorded []gate.Definition) []gate.Definition {
 
 // definitions shows a title and compares definitions with the recorded ones, in one section for
 // each tool that returned them and each server behind it. Both are in order.
-func definitions(title string, recorded, list []gate.Definition) (display.Review, error) {
+func definitions(title string, recorded, list []gate.Definition) (display.Printout, error) {
 	var sections []display.Section
 	for len(list) > 0 {
 		first := list[0]
@@ -755,11 +740,11 @@ func definitions(title string, recorded, list []gate.Definition) (display.Review
 		list = list[len(after):]
 		old, err := catalog.New(before)
 		if err != nil {
-			return display.Review{}, err
+			return display.Printout{}, err
 		}
 		new, err := catalog.New(after)
 		if err != nil {
-			return display.Review{}, err
+			return display.Printout{}, err
 		}
 		sections = append(sections, display.Section{Via: first.Via, Server: first.Server, Result: diff.Compare(old, new), After: new})
 	}

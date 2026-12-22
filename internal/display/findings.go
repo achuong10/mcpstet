@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"fmt"
+
+	"github.com/achuong10/mcpstet/internal/risk"
 )
 
 // Finding is something a risk rule matched.
 type Finding struct {
+	// Rule is the name of the rule, or "" if it does not matter.
+	Rule string
 	High bool
 	// Where is MCPstet's own name for the place, or "" if it is in Tool.
 	Where string
@@ -17,6 +21,28 @@ type Finding struct {
 	What  string
 	Match string
 }
+
+// FromRisk describes what the risk rules found.
+func FromRisk(found []risk.Finding) []Finding {
+	out := make([]Finding, len(found))
+	for i, f := range found {
+		out[i] = Finding{Rule: f.Rule, High: f.High, Tool: f.Tool, Path: f.Path, What: risk.Meaning(f.Rule), Match: f.Match}
+		if f.Tool == "" {
+			out[i].Where = "the instructions"
+		}
+		if f.Rule == ruleLoadsTools {
+			// The match is the name, which is there already.
+			out[i].Match = ""
+		}
+	}
+	return out
+}
+
+// Rules that the overview treats in their own way.
+const (
+	ruleLoadsTools     = "loads-tools"
+	rulePermissionHint = "permission-hint"
+)
 
 // danger marks a high finding.
 const danger = ": DANGER: "

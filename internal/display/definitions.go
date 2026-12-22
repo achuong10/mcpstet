@@ -21,7 +21,7 @@ type Section struct {
 
 // Definitions shows new and changed definitions found in results, in the way
 // the tools of a server are shown. The title names the server.
-func Definitions(title string, sections []Section) (Review, error) {
+func Definitions(title string, sections []Section) (Printout, error) {
 	return renderReview(func(w io.Writer) {
 		budget := new(words.Budget)
 		fmt.Fprintf(w, "\n%s\n", Line(title))
@@ -31,7 +31,7 @@ func Definitions(title string, sections []Section) (Review, error) {
 				where = " for server " + Quote(s.Server)
 			}
 			fmt.Fprintf(w, "\nIn results of %s%s:\n", Quote(s.Via), where)
-			Comparison{Result: s.Result}.printTools(w, budget)
+			Comparison{Result: s.Result}.printTools(wrapped(w), budget)
 		}
 	}, func(w io.Writer) {
 		var hidden, refs places

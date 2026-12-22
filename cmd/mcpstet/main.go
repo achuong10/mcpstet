@@ -310,7 +310,7 @@ func (a app) approve(store *baseline.Store, in input, candidate *catalog.Catalog
 var errStopped = errors.New("the review was stopped; nothing was written")
 
 // ask shows a review and returns nil only if the reviewer accepts it.
-func (a app) ask(review display.Review, server string) error {
+func (a app) ask(review display.Printout, server string) error {
 	var paint func([]byte) []byte
 	if a.color {
 		paint = display.Colorize
