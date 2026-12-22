@@ -54,6 +54,7 @@ go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
 | `internal/baseline` | Baseline format and safe storage |
 | `internal/diff` | Pure comparison, no I/O |
 | `internal/display` | Escaping, the review screen and the JSON report |
+| `internal/demo` | The made-up server and its changes, for `mcpstet demo`. No I/O |
 | `internal/words` | Word by word comparison of two texts. No I/O |
 | `internal/gate` | What passes, is held or is blocked. No I/O |
 | `internal/risk` | Fixed patterns for dangerous text |

@@ -146,4 +146,43 @@ func TestRealTerminal(t *testing.T) {
 			t.Errorf("exit %d, saved %v\n%q", code, saved(p), c.shown())
 		}
 	})
+	demo := func(t *testing.T) *console {
+		c, err := openConsole(t, exe, "demo")
+		if errors.Is(err, errors.ErrUnsupported) {
+			t.Skip(err)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	const next = "or type q to leave:"
+	t.Run("the demo to its end", func(t *testing.T) {
+		t.Parallel()
+		c := demo(t)
+		answer := func(after string, n int, text string) {
+			c.until(after, n)
+			time.Sleep(500 * time.Millisecond)
+			c.typed(text + enter)
+		}
+		for n := range 4 {
+			answer(next, n+1, "")
+		}
+		answer(question, 1, "1")
+		answer("End of [1]. Press Enter to go back.", 1, "")
+		answer(question, 2, "tickets")
+		if code := c.wait(); code != exitOK || !strings.Contains(c.shown(), "You approved the change.") {
+			t.Errorf("exit %d\n%q", code, c.shown())
+		}
+	})
+	t.Run("Ctrl+C in the demo", func(t *testing.T) {
+		t.Parallel()
+		c := demo(t)
+		c.until(next, 1)
+		time.Sleep(500 * time.Millisecond)
+		c.typed("\x03")
+		if code := c.wait(); code != exitOK || !strings.Contains(c.shown(), "You left the demo.") {
+			t.Errorf("exit %d\n%q", code, c.shown())
+		}
+	})
 }

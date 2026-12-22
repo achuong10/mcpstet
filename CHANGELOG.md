@@ -17,6 +17,8 @@ command line or the report format; the baseline format changes only with a new
 - The guard also checks tool definitions inside the results of servers that load tools on
   demand. It records them when first seen, and holds them when they change or look
   dangerous. `guard review <server> --seen` reviews the recorded ones.
+- `mcpstet demo` plays a change by a made-up server through the real checks. It changes
+  nothing. `mcpstet` without a command says how to start.
 - Risk findings in the guard's reviews, for hidden text, orders to keep something from the
   user, private key files and others.
 

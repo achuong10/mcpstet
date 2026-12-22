@@ -39,20 +39,24 @@ since you approved them. In a repository it compares saved lists. On your own
 computer, mcpstet guard watches your apps' local servers while you work.
 
 Usage:
+  mcpstet demo
+  mcpstet guard    on | status | review | off
   mcpstet snapshot <export.json> --name <server> [--dir <project>]
   mcpstet verify   <export.json> --name <server> [--dir <project>] [--json]
   mcpstet diff     <export.json> --name <server> [--dir <project>] [--json]
   mcpstet approve  <export.json> --name <server> [--dir <project>]
-  mcpstet guard    on | status | review | off
   mcpstet --version
 
-Commands:
+On your computer:
+  demo       See how the guard works. Changes nothing.
+  guard      Hold back tools that change until you approve them.
+             Run mcpstet guard --help for its commands and options.
+
+In a repository and in CI:
   snapshot   Record the first approved list. Asks for confirmation.
   verify     Check a list against the baseline. Prints tool names only.
   diff       Show every change in full.
   approve    Review the changes and replace the baseline. Asks for confirmation.
-  guard      Hold back tools that change until you approve them.
-             Run mcpstet guard --help for its commands and options.
 
 Options:
   --name     Server name that selects the baseline (required)
@@ -74,6 +78,14 @@ Exit codes:
   2  invalid arguments, export or baseline
   3  missing file, I/O failure, conflicting write or no terminal to confirm
   4  not approved, or the review was stopped
+`
+
+// firstUse is for somebody who does not know the commands yet.
+const firstUse = `MCPstet holds back changes to your AI's tools until you approve them.
+
+  mcpstet demo       See it work. Changes nothing
+  mcpstet guard on   Protect the servers on this computer
+  mcpstet --help     Everything else, including checks for CI
 `
 
 // failure is an error with an exit code.
@@ -136,7 +148,9 @@ func (a app) run(args []string) int {
 
 func (a app) command(args []string) (int, error) {
 	if len(args) == 0 {
-		return 0, invalid(errors.New("no command given; run mcpstet --help"))
+		// Not 0, or a CI step with a missing command would pass.
+		io.WriteString(a.stderr, firstUse)
+		return exitInvalid, nil
 	}
 	name, rest := args[0], args[1:]
 	switch name {
@@ -145,6 +159,8 @@ func (a app) command(args []string) (int, error) {
 	case "version", "-v", "-version", "--version":
 		return a.print([]byte("mcpstet "+version()+"\n"), exitOK)
 	case "snapshot", "verify", "diff", "approve":
+	case "demo":
+		return a.demo(rest)
 	case "guard":
 		return a.guard(rest)
 	default:

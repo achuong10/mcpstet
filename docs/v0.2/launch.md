@@ -28,7 +28,7 @@ This is what stands between a working guard and a stranger who uses it: installi
 
 A protected server whose program is gone gets the new path when `guard on` reviews it again, as built.
 
-## The first minute (designed)
+## The first minute (built)
 
 `mcpstet` without a command prints this to stderr. It still exits 2, so that a CI step with a missing command does not pass:
 

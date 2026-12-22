@@ -42,7 +42,7 @@ The guard decides what is held and what is blocked. Nothing here changes that.
 | [review.md](review.md) | What a change makes possible, the one-screen review, and approving | built |
 | [apps.md](apps.md) | Finding and protecting servers in Claude Code, Claude Desktop and Cursor | built, not tried by hand yet |
 | [evaluation.md](evaluation.md) | Measuring the review on real changes, and publishing the result | designed |
-| [demo.md](demo.md) | `mcpstet demo` and the browser demo | designed |
+| [demo.md](demo.md) | `mcpstet demo` and the browser demo | `mcpstet demo` built, the browser demo designed |
 | [launch.md](launch.md) | Installing, first run, README, project page and release gates | designed |
 | [decisions.md](decisions.md) | Numbered decisions and their reasons | |
 | [changes.md](changes.md) | Approved changes to this design | |

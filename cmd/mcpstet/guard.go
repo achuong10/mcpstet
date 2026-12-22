@@ -621,7 +621,7 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 	loaders := newLoaders(state)
 	notes := partlyNote(loaders)
 	if state.Blocked() {
-		notes = append(notes, display.Note{Text: "Blocked until you approve. To read a fixed server again: mcpstet guard on " + label})
+		notes = append(notes, display.BlockedNote(label))
 	}
 	review, err := display.Subject{
 		Server: label, Approved: approved, List: candidate,

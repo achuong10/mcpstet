@@ -61,7 +61,7 @@ All commands take a file and a required logical server name. The name selects a 
 | diff | Show changed fields and old and new values | Never |
 | approve | Display the full diff against an existing valid baseline and request confirmation | Replace only after review |
 
-[v0.2](v0.2/demo.md) adds `demo`. It is designed and not built.
+[`demo`](v0.2/demo.md#in-the-terminal-built) takes no file, name or options, writes no files, and exits 0 unless it gets an argument or cannot print. `mcpstet` without a command prints the first commands to try on stderr and exits 2.
 
 | Flag or argument | Meaning |
 | --- | --- |
@@ -341,6 +341,7 @@ Still not checked: prompts, resources, `serverInfo` and capabilities.
 | `internal/baseline` | Baseline format and safe storage |
 | `internal/diff` | Pure comparison, no I/O |
 | `internal/display` | Escaping, the review screen and the JSON report |
+| `internal/demo` | The made-up server and its changes, for `mcpstet demo`. No I/O |
 
 The packages that only `mcpstet guard` uses are in [its own design](DESIGN-GUARD.md).
 

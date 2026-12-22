@@ -43,3 +43,11 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - `--config` with the current project's `.mcp.json` counts as Claude Code. With any other file, variables are filled in as Claude Code does, as before.
   - `--app` with an app that is not there says `No settings of Cursor on this computer.`
   - `guard off` does not print restart lines. It says that the change takes effect when the servers reconnect, as before.
+- Change 9, 2026-12-22: small gaps settled while building 3a, under change 3:
+  - The approved text ends in a full stop, `Read a ticket.`, so that the new text only adds sentences.
+  - `q` leaves the story at every step. It says that nothing was changed, and exits 0.
+  - Ctrl+C in the story says the same. In the review it counts as a refusal, as in a real one.
+  - Without an interactive terminal the item is shown in full before the overview, and the rows about commands are left out too.
+  - `demo --help` is an argument like any other: exit 2, and the message says that the demo takes none.
+  - `TestImportRules` also keeps files, settings and the guard out of `cmd/mcpstet/demo.go`.
+  - The note on a blocked server is made in one place, `display.BlockedNote`, for the guard and the demo.

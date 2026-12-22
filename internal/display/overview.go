@@ -36,6 +36,11 @@ type Note struct {
 	Text  string
 }
 
+// BlockedNote is for a server that is stopped because of what it changed.
+func BlockedNote(server string) Note {
+	return Note{Text: "Blocked until you approve. To read a fixed server again: mcpstet guard on " + server}
+}
+
 // NoteCandidate is the label of the digest of the list under review.
 const NoteCandidate = "Candidate"
 
