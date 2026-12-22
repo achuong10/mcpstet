@@ -61,6 +61,8 @@ All commands take a file and a required logical server name. The name selects a 
 | diff | Show changed fields and old and new values | Never |
 | approve | Display the full diff against an existing valid baseline and request confirmation | Replace only after review |
 
+[v0.2](v0.2/demo.md) adds `demo`. It is designed and not built.
+
 | Flag or argument | Meaning |
 | --- | --- |
 | `--name` | Required server name |
@@ -174,7 +176,7 @@ Golden vectors for the fixture, which `internal/catalog` tests check:
 
 ## Display rules
 
-These rules apply to the review screen. They are the main reason to use this tool.
+These rules apply to the review screen. They are the main reason to use this tool. [v0.2: review](v0.2/review.md) is designed and not built. For `snapshot` and `approve` it replaces the summary below.
 
 **Hidden characters.** Escape a character when this is true:
 
@@ -220,6 +222,8 @@ People will review this file in pull requests. Write it with two-space indentati
 Recompute fingerprints when loading. They catch corruption and bad merges, not tampering. Reject unsupported versions, mismatched names, malformed records and duplicates. Allow up to 64 MiB and check the serialized size before writing.
 
 ## Writing and confirmation
+
+[v0.2: review](v0.2/review.md) is designed and not built. It changes the paging and the question of `snapshot` and `approve`: a name without Enter at the end of input no longer approves, and typed-ahead input is thrown away.
 
 **Storage.** Open the project folder with `os.Root`. Refuse `.mcpstet` unless `Lstat` reports a plain directory, and the baseline unless it reports a regular file. This catches Windows junctions, which do not carry Go's symlink flag. Do not check folders above the project, since some systems put a link there.
 

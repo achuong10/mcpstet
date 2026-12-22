@@ -1,0 +1,57 @@
+# MCPstet v0.2 | Design
+
+Status: designed
+Code: `cmd/mcpstet`, `internal/ability`, `internal/words`, `internal/clients`, `internal/demo`, `internal/display`, `eval`
+
+An MCP server can change what it tells your AI after you approved it. Version 0.2 stops the change, says on one screen what the tool can newly do, and asks you. It makes the [guard](../DESIGN-GUARD.md) ready for people who have never seen it: a review you can finish, setup that finds your apps, a demo that needs no setup, and published measurements.
+
+The guard decides what is held and what is blocked. Nothing here changes that.
+
+## Problems this design solves
+
+| Problem today | Answer | Module |
+| --- | --- | --- |
+| The first review of Chrome DevTools MCP is 854 lines for 33 tools. Nobody reads that, so people approve blindly | One screen, riskiest first, with every tool one number away | [review](review.md) |
+| `guard on` finds Claude Code only, and fails if Claude Code was never started | It finds three apps and skips the ones that are missing | [apps](apps.md) |
+| Several other tools hold changed definitions too. Nothing shows that this review is better | Results on 23,821 recorded real changes, with the misses | [evaluation](evaluation.md) |
+| The value is clear only to people who know MCP well | A demo that shows a server changing, in a browser or with one command | [demo](demo.md) |
+| The guard is unreleased and needs Go to build. The README starts with CI and export files | Package managers, a new README and a project page | [launch](launch.md) |
+
+## Not in v0.2
+
+- **Remote servers.** They need sign-in, token storage and network code. They get their own design.
+- **A Code Mode layer, App screens, Codex and prompts or resources.** [DESIGN-GUARD.md](../DESIGN-GUARD.md#layers-on-top) says when they follow.
+- **A review by a language model.** Guard decision 10 stands.
+- **A web page or an app for approving.** Decision 3.
+
+## Assumptions
+
+- People run at most a few dozen local servers, and most changes touch a few tools. [Evaluation](evaluation.md) measures the second part.
+- Claude Desktop does not fill in `${NAME}` in its settings. Its documentation shows an unexpanded one as a fault, but does not say so outright.
+- Cursor's documentation now redirects to Grok Build (checked 2026-12-22), which still reads `~/.cursor/mcp.json` and `.cursor/mcp.json`. The two are one app here, called `Cursor`.
+- The checking code runs in a browser. `catalog`, `diff`, `risk`, `gate`, `display` and `baseline` all compile for `js/wasm` with Go 1.27.5. A test program with `gate` and `display` was 5.6 MB, or 1.5 MB with gzip (measured 2026-12-22). It was not run in a browser.
+
+## How to cite
+
+"review: Commands at the prompt" names a section of a module. "Decision 5" is a decision of this design, and "guard decision 5" is one in [DESIGN-GUARD.md](../DESIGN-GUARD.md#decisions).
+
+## Modules
+
+| Module | What it holds | Status |
+| --- | --- | --- |
+| [review.md](review.md) | What a change makes possible, the one-screen review, and approving | designed |
+| [apps.md](apps.md) | Finding and protecting servers in Claude Code, Claude Desktop and Cursor | designed |
+| [evaluation.md](evaluation.md) | Measuring the review on real changes, and publishing the result | designed |
+| [demo.md](demo.md) | `mcpstet demo` and the browser demo | designed |
+| [launch.md](launch.md) | Installing, first run, README, project page and release gates | designed |
+| [decisions.md](decisions.md) | Numbered decisions and their reasons | |
+| [changes.md](changes.md) | Approved changes to this design | |
+| [slices.md](slices.md) | The build steps, in order, and what is done | |
+
+## Edits to other files at approval
+
+Made on 2026-12-22. They only point here, because nothing is built yet. Each text there changes when its part is built.
+
+- `docs/DESIGN-GUARD.md`: Reviewing, step 2, points to [review](review.md). Finding and changing client settings, Interfaces and the `Not checked` line point to [apps](apps.md). Guard decision 11 is marked as extended by decision 2 here.
+- `docs/DESIGN.md`: Writing and confirmation, its paging, and the summary in Display rules point to [review](review.md) for `snapshot` and `approve`. A name without Enter at the end of input no longer approves. The command contract gains `demo`.
+- `CONTRIBUTING.md`: names this folder as a design source and `eval` as a separate Go module.
