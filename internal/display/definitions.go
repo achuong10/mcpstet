@@ -7,6 +7,7 @@ import (
 
 	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/diff"
+	"github.com/achuong10/mcpstet/internal/words"
 )
 
 // Section compares the tool definitions that one tool returned in its results.
@@ -22,7 +23,7 @@ type Section struct {
 // the tools of a server are shown. The title names the server.
 func Definitions(title string, sections []Section) (Review, error) {
 	return renderReview(func(w io.Writer) {
-		cells := maxReviewCells
+		budget := new(words.Budget)
 		fmt.Fprintf(w, "\n%s\n", Line(title))
 		for _, s := range sections {
 			where := ""
@@ -30,7 +31,7 @@ func Definitions(title string, sections []Section) (Review, error) {
 				where = " for server " + Quote(s.Server)
 			}
 			fmt.Fprintf(w, "\nIn results of %s%s:\n", Quote(s.Via), where)
-			Comparison{Result: s.Result}.printTools(w, &cells)
+			Comparison{Result: s.Result}.printTools(w, budget)
 		}
 	}, func(w io.Writer) {
 		var hidden, refs places

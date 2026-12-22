@@ -1,0 +1,336 @@
+package ability
+
+import (
+	"encoding/json/jsontext"
+	"fmt"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/achuong10/mcpstet/internal/catalog"
+	"github.com/achuong10/mcpstet/internal/diff"
+)
+
+const (
+	// longText is how long a string may be before it counts as text whatever
+	// is in it.
+	longText = 40
+	// maxPaths limits the paths of texts inside parts that were added or
+	// removed as a whole. Another line explains those parts.
+	maxPaths = 200
+	// maxLead limits the words kept from before an excerpt. A row has no room
+	// for more.
+	maxLead = 100
+)
+
+// place is one text that was added, removed or changed.
+type place struct {
+	path jsontext.Pointer
+	// listed reports whether path is set. The empty path is the whole tool.
+	listed bool
+	// own marks the description of the tool itself.
+	own           bool
+	before, after string
+	// added and removed are the stretches of after and before that the other
+	// one lacks.
+	added, removed []stretch
+}
+
+// stretch is a byte range. It neither starts nor ends with a blank.
+type stretch struct{ start, end int }
+
+// isText reports whether a change is only about text, which the text lines
+// explain in full.
+func (c *comparison) isText(change diff.Change) bool {
+	key := change.Path.LastToken()
+	counts := false
+	for _, v := range []jsontext.Value{change.Before, change.After} {
+		if v == nil {
+			continue
+		}
+		if v.Kind() != '"' {
+			return false
+		}
+		counts = counts || countsAsText(key, catalog.Text(v))
+	}
+	return counts
+}
+
+// countsAsText reports whether a model may read a string as text. key is the
+// name of the field that holds it.
+func countsAsText(key, s string) bool {
+	return key == "description" || key == "title" || key == "$comment" || looksLikeText(s)
+}
+
+// looksLikeText reports whether a string or a name holds words. Some languages
+// write whole sentences without blanks.
+func looksLikeText(s string) bool {
+	n := 0
+	for _, r := range s {
+		n++
+		if n > longText || isBlank(r) || r > unicode.MaxASCII && unicode.IsLetter(r) {
+			return true
+		}
+	}
+	return false
+}
+
+func isBlank(r rune) bool { return unicode.IsSpace(r) || unicode.Is(unicode.Z, r) }
+
+// addTexts notes every text that differs between the two versions of the value
+// at path. Either can be nil.
+func (c *comparison) addTexts(path jsontext.Pointer, before, after jsontext.Value) {
+	key := path.LastToken()
+	if before != nil && after != nil && before.Kind() == '"' && after.Kind() == '"' {
+		p := place{path: path, listed: true, own: path == "/description", before: catalog.Text(before), after: catalog.Text(after)}
+		if countsAsText(key, p.before) || countsAsText(key, p.after) {
+			c.texts = append(c.texts, p)
+		}
+		return
+	}
+	if (before == nil) != (after == nil) && path != "" && looksLikeText(key) {
+		p := place{path: path, listed: true}
+		if before == nil {
+			p.after = key
+		} else {
+			p.before = key
+		}
+		c.texts = append(c.texts, p)
+	}
+	was, is := textsIn(path, key, before), textsIn(path, key, after)
+	// The same text on both sides, such as in a longer list, is not new.
+	count := map[string]int{}
+	for _, p := range was {
+		count[p.after]++
+	}
+	kept := map[string]int{}
+	for _, p := range is {
+		if count[p.after] > 0 {
+			count[p.after]--
+			kept[p.after]++
+			continue
+		}
+		c.texts = append(c.texts, p)
+	}
+	for _, p := range was {
+		if kept[p.after] > 0 {
+			kept[p.after]--
+			continue
+		}
+		p.before, p.after = p.after, ""
+		c.texts = append(c.texts, p)
+	}
+}
+
+// textsIn returns every text in v, each as the after of a place.
+func textsIn(path jsontext.Pointer, key string, v jsontext.Value) []place {
+	var out []place
+	if v == nil {
+		return nil
+	}
+	catalog.Walk(v, func(below []string, v jsontext.Value) {
+		at := func(names ...string) place {
+			var p place
+			if len(out) < maxPaths {
+				p.path, p.listed = path, true
+				for _, name := range append(below[:len(below):len(below)], names...) {
+					p.path = p.path.AppendToken(name)
+				}
+			}
+			return p
+		}
+		switch v.Kind() {
+		case '{':
+			for _, m := range catalog.Members(v) {
+				if looksLikeText(m.Key) {
+					p := at(m.Key)
+					p.after = m.Key
+					out = append(out, p)
+				}
+			}
+		case '"':
+			name := key
+			if len(below) > 0 {
+				name = below[len(below)-1]
+			}
+			if s := catalog.Text(v); countsAsText(name, s) {
+				p := at()
+				p.after = s
+				p.own = path == "" && len(below) == 1 && name == "description" || path == "/description" && len(below) == 0
+				out = append(out, p)
+			}
+		}
+	})
+	return out
+}
+
+// describeTexts turns the noted texts into one line about new text, one about
+// removed text, or both.
+func (c *comparison) describeTexts() {
+	if len(c.texts) == 0 {
+		return
+	}
+	var paths, removedPaths []jsontext.Pointer
+	added, removed := 0, 0
+	new, gone := -1, -1 // the texts to quote
+	byText := map[string]int{}
+	for i := range c.texts {
+		p := &c.texts[i]
+		for _, e := range c.budget.Diff(p.before, p.after) {
+			p.added = appendStretch(p.added, p.after, e.NewStart, e.NewEnd)
+			p.removed = appendStretch(p.removed, p.before, e.OldStart, e.OldEnd)
+		}
+		if p.listed {
+			paths = append(paths, p.path)
+		}
+		if len(p.added) > 0 {
+			added++
+			if new < 0 || p.own {
+				new = i
+			}
+			if _, ok := byText[p.after]; !ok {
+				byText[p.after] = i
+			}
+		}
+		if len(p.removed) > 0 {
+			removed++
+			if gone < 0 || p.own {
+				gone = i
+			}
+			if p.listed {
+				removedPaths = append(removedPaths, p.path)
+			}
+		}
+	}
+	for _, text := range c.first {
+		if i, ok := byText[text]; ok {
+			new = i
+			break
+		}
+	}
+	places := func(n int) string {
+		if n < 2 {
+			return ""
+		}
+		return fmt.Sprintf("in %d places", n)
+	}
+	if new >= 0 {
+		l := line{Line: Line{Kind: Text, Tool: c.tool, Paths: paths, What: "new text", Rest: places(added)}}
+		c.quote(&l, c.texts[new].after, c.texts[new].added)
+		c.lines = append(c.lines, l)
+		paths = removedPaths
+	}
+	if gone >= 0 {
+		l := line{Line: Line{Kind: Text, Tool: c.tool, Paths: paths, What: "removed text", Rest: places(removed)}}
+		// Findings are about new text only.
+		quoteFrom(&l.Line, c.texts[gone].before, c.texts[gone].removed, c.texts[gone].removed[0].start, 0)
+		c.lines = append(c.lines, l)
+	}
+	if new < 0 && gone < 0 {
+		c.add(Text, paths, "only blank text changed")
+	}
+}
+
+func appendStretch(list []stretch, s string, start, end int) []stretch {
+	part := strings.TrimLeftFunc(s[start:end], isBlank)
+	start = end - len(part)
+	end = start + len(strings.TrimRightFunc(part, isBlank))
+	if start == end {
+		return list
+	}
+	return append(list, stretch{start, end})
+}
+
+// quote sets the excerpt of l to the part of a new text that matters: the
+// finding in it, or else its first added word.
+func (c *comparison) quote(l *line, text string, added []stretch) {
+	f, ok := c.found[text]
+	if !ok {
+		quoteFrom(&l.Line, text, added, added[0].start, 0)
+		return
+	}
+	l.finding = notice
+	if f.High {
+		l.finding = high
+	}
+	end := f.End
+	// Up to the end of the word.
+	if i := strings.IndexFunc(text[end:], isBlank); i >= 0 {
+		end += i
+	} else {
+		end = len(text)
+	}
+	quoteFrom(&l.Line, text, added, f.Start, end)
+}
+
+// quoteFrom quotes the stretch that start is in, from there on and at least up
+// to end. Text between the stretches is not new, so it is neither quoted nor
+// counted.
+func quoteFrom(l *Line, text string, stretches []stretch, start, end int) {
+	found := false
+	for _, s := range stretches {
+		if found || s.end <= start || s.start >= max(end, start+1) {
+			l.Hidden += length(text[s.start:s.end])
+			continue
+		}
+		found = true
+		end = max(end, s.end)
+		if s.start < start {
+			before := text[s.start:start]
+			l.Hidden += length(before)
+			l.Lead = lead(before)
+		}
+	}
+	l.Detail = single(text[start:end])
+}
+
+// lead returns the last words of s. It ends in a space if s ends in a blank.
+func lead(s string) string {
+	start, n := len(s), 0
+	// From the end, because s can be megabytes long.
+	for rest := strings.TrimRightFunc(s, isBlank); rest != ""; {
+		i := strings.LastIndexFunc(rest, isBlank)
+		word := rest
+		if i >= 0 {
+			_, size := utf8.DecodeRuneInString(rest[i:])
+			word = rest[i+size:]
+		}
+		if n += utf8.RuneCountInString(word) + 1; n > maxLead {
+			break
+		}
+		start = len(rest) - len(word)
+		rest = strings.TrimRightFunc(rest[:start], isBlank)
+	}
+	words := single(s[start:])
+	if last, _ := utf8.DecodeLastRuneInString(s); isBlank(last) && words != "" {
+		words += " "
+	}
+	return words
+}
+
+// single returns s with every run of blanks as one space, and none around it.
+func single(s string) string { return strings.Join(strings.FieldsFunc(s, isBlank), " ") }
+
+func length(s string) int { return utf8.RuneCountInString(single(s)) }
+
+// value returns a JSON value for a line, and the name to quote if it is not
+// safe to show among fixed words.
+func value(v jsontext.Value) (text string, names []string) {
+	switch {
+	case v == nil:
+		return "none", nil
+	case v.Kind() == '"':
+		return "%q", []string{catalog.Text(v)}
+	case v.Kind() == 't', v.Kind() == 'f', v.Kind() == 'n', v.Kind() == '0' && len(v) <= 20:
+		return string(v), nil
+	}
+	return "%q", []string{string(v)}
+}
+
+func plural(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return strconv.Itoa(n) + " " + what + "s"
+}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/diff"
+	"github.com/achuong10/mcpstet/internal/words"
 )
 
 // One character from each class that can hide or disguise text.
@@ -116,86 +117,28 @@ func TestQuoteLines(t *testing.T) {
 	}
 }
 
-func applyEdits(before, after []string) string {
-	var out strings.Builder
-	at := 0
-	cells := maxReviewCells
-	for _, e := range wordEdits(before, after, &cells) {
-		out.WriteString(strings.Join(before[at:e.oldStart], ""))
-		out.WriteString(strings.Join(after[e.newStart:e.newEnd], ""))
-		at = e.oldEnd
-	}
-	out.WriteString(strings.Join(before[at:], ""))
-	return out.String()
-}
-
-// The review shows edits instead of the whole text, so applying them to the old
-// text must give exactly the new text.
-func FuzzWordEdits(f *testing.F) {
+// The review shows the edits in groups, and none may get lost on the way.
+func FuzzHunks(f *testing.F) {
 	f.Add("read the file now", "read every file right now")
-	f.Add("", "a")
-	f.Add("a  b", "a b")
-	f.Add("x y z x y z", "z y x")
+	f.Add("a "+strings.Repeat("x ", 200)+"b", "c "+strings.Repeat("x ", 200)+"d")
 	f.Fuzz(func(t *testing.T, before, after string) {
-		old, new := tokens(before), tokens(after)
-		if strings.Join(old, "") != before {
-			t.Fatal("tokens lost text")
-		}
-		if got := applyEdits(old, new); got != after {
-			t.Fatalf("edits give %q, want %q", got, after)
-		}
-		cells := maxReviewCells
-		edits := wordEdits(old, new, &cells)
-		if (len(edits) == 0) != (before == after) {
-			t.Fatal("edits and equality disagree")
-		}
-		var grouped []edit
-		for _, group := range hunks(edits, new) {
+		edits := new(words.Budget).Diff(before, after)
+		var grouped []words.Edit
+		for _, group := range hunks(edits, after) {
 			grouped = append(grouped, group...)
 		}
 		if !slices.Equal(grouped, edits) {
 			t.Fatal("hunks lost or reordered edits")
 		}
-		cells = maxReviewCells
-		printText(io.Discard, before, after, &cells)
+		printText(io.Discard, before, after, new(words.Budget))
 	})
-}
-
-func TestWordEditsFallBackOnHugeText(t *testing.T) {
-	// With 32,770 words, 65,540 x 65,540 cells wrap to a small number in a
-	// 32-bit int.
-	for _, count := range []int{3000, 32_770} {
-		words := func(prefix string) []string {
-			return tokens("start " + strings.Repeat(prefix+" ", count) + "end")
-		}
-		old, new := words("a"), words("b")
-		cells := maxReviewCells
-		if n := len(wordEdits(old, new, &cells)); n != 1 {
-			t.Errorf("%d words: got %d edits, want 1", count, n)
-		}
-		if applyEdits(old, new) != strings.Join(new, "") {
-			t.Errorf("%d words: the single edit does not give the new text", count)
-		}
-	}
-}
-
-func TestWordEditsShareABudget(t *testing.T) {
-	old, new := tokens("a b c d e f g"), tokens("a x c d e f y")
-	cells := 0
-	if n := len(wordEdits(old, new, &cells)); n != 1 {
-		t.Errorf("with no cells left: got %d edits, want 1", n)
-	}
-	// After the shared "a ", 11 tokens on each side need 12 x 12 cells.
-	cells = 1000
-	if n := len(wordEdits(old, new, &cells)); n != 2 || cells != 1000-144 {
-		t.Errorf("got %d edits and %d cells left, want 2 and %d", n, cells, 1000-144)
-	}
 }
 
 // An export full of long strings must not stall the review: past the budget,
 // each changed string shows as one change.
 func TestReviewSharesTheWordBudget(t *testing.T) {
-	// 1,999 tokens on each side take exactly maxCells.
+	// 1,999 tokens on each side take exactly what one string may cost, and the
+	// budget of a review covers 16 of those.
 	body := strings.Repeat("x ", 997) + "x"
 	export := func(edge string) string {
 		var b strings.Builder
@@ -210,7 +153,7 @@ func TestReviewSharesTheWordBudget(t *testing.T) {
 		return b.String()
 	}
 	out := review(t, comparison(t, export("A"), export("B")))
-	compared := maxReviewCells / maxCells
+	const compared = 16
 	if got := strings.Count(out, "change 1 of 2,"); got != compared {
 		t.Errorf("%d strings compared word by word, want %d", got, compared)
 	}
