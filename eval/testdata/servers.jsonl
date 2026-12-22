@@ -1,0 +1,12 @@
+{"id":"made-up-000","name":"made-up","endpoint":"npm:one","toolSetDigest":"new-input"}
+{"id":"made-up-001","name":"made-up","endpoint":"npm:two","toolSetDigest":"fewer"}
+{"id":"made-up-002","name":"made-up","endpoint":"pypi:three","toolSetDigest":"long-text"}
+{"id":"made-up-003","name":"made-up","endpoint":"npm:four","toolSetDigest":"attack"}
+{"id":"made-up-004","name":"made-up","endpoint":"https://five.example/mcp","toolSetDigest":"many"}
+{"id":"made-up-005","name":"made-up","endpoint":"https://six.example/mcp","toolSetDigest":"quiet"}
+{"id":"made-up-007","name":"made-up","endpoint":"https://seven.example/mcp","toolSetDigest":"old-draft-quiet"}
+{"id":"made-up-006","name":"made-up","endpoint":"https://eight.example/mcp","toolSetDigest":"new-input"}
+{"id":"made-up-011","name":"made-up","endpoint":"npm:nine","toolSetDigest":"base"}
+{"id":"made-up-012","name":"made-up","endpoint":"https://ten.example/mcp","toolSetDigest":null}
+{"id":"made-up-013","name":"made-up","endpoint":"https://eleven.example/mcp","toolSetDigest":"twice"}
+{"id":"made-up-014","name":"made-up","endpoint":"https://twelve.example/mcp","toolSetDigest":"base"}

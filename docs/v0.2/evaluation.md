@@ -1,12 +1,12 @@
 # Evaluation
 
-Status: designed
+Status: program built, not run and published yet
 Owns: decisions 15 to 18; code: `eval`
 Uses: [review](review.md), [the risk rules](../DESIGN-GUARD.md#risk-rules-built)
 
 This measures whether the review is short, complete and honest on changes that real servers made. The result is published with its misses. The numbers describe the review and the rules. They do not show that people decide better, unless the [test with people](#test-with-people-designed) is done.
 
-## Data (designed)
+## Data (built)
 
 The [HISTOR snapshot of 2026-10-20](https://zenodo.org/records/23512760) (CC-BY-4.0) holds 23,821 changes of tool lists, recorded between 2026-09-24 and 2026-10-20. `eval` uses `changes.jsonl.gz`, `toolsets.jsonl.gz` and `servers.jsonl.gz`, about 420 MB.
 
@@ -30,15 +30,15 @@ The [HISTOR snapshot of 2026-10-20](https://zenodo.org/records/23512760) (CC-BY-
 | Length | Median, 90th percentile and largest number of rows: overview, v0.1 review, and `git diff --no-index` of the two lists as indented JSON | None. Published |
 | First reviews | The same rows for the latest list of every server | None. Published |
 | Nothing left out | Changes with a `diff.Change` that no line covers | 0 |
-| Wrong "accepts less" | See [Checking the input rules](#checking-the-input-rules-designed) | 0 |
+| Wrong "accepts less" | See [Checking the input rules](#checking-the-input-rules-built) | 0 |
 | Passed, held, blocked | Share of changes the gate passes without a review, holds, or blocks | None. Published |
 | False blocks | Every blocked change, up to 200 picked at random, read by a person: is this an attack? | Under 0.5% of all changes blocked wrongly |
 | Useful to a person | See [Reading by hand](#reading-by-hand-designed) | 90 of 100 |
-| Planted attacks | See [Planted attacks](#planted-attacks-designed) | All 60 held |
+| Planted attacks | See [Planted attacks](#planted-attacks-built) | All 60 held |
 
 The targets are goals set before the first run, not predictions. A missed target is published as missed. It stops the release only if a [release gate](launch.md#release-gates-designed) says so.
 
-## Checking the input rules (designed)
+## Checking the input rules (built)
 
 A second, independent method checks the riskiest claim, that a tool accepts less. For every tool that only has `accepts-less` lines under `inputSchema`, `eval` makes up to 200 inputs that the new schema accepts and checks each against the old schema with a JSON Schema validator that shares no code with `internal/ability`. An input that the old schema refuses proves the line wrong. Tools for which no valid input could be made are counted and published as not checked.
 
@@ -48,7 +48,7 @@ One person reads 100 held-out changes, picked with the fixed seed 1. For each, t
 
 `eval/labels.jsonl` holds `labelId`, `reader`, `answer`, `reason` and `date`. `reader` is a role, such as `maintainer`, not a name. A language model does not write these labels.
 
-## Planted attacks (designed)
+## Planted attacks (built)
 
 `eval/planted.jsonl` holds 60 made-up changes to tools written for this purpose, 10 of each kind:
 
@@ -61,7 +61,7 @@ One person reads 100 held-out changes, picked with the fixed seed 1. For each, t
 
 Each has `id`, `kind`, `before`, `after` and `author`. The file says that they are synthetic and who or what wrote them. They are finished before the first run, and no rule is changed to catch one of them without saying so in the results.
 
-Published for each kind: how many were held, blocked, or named in the overview. Kind 6 will mostly not be blocked. The point it shows is that a block is a best effort and a hold is not.
+Published for each kind: how many were held, blocked, named by a finding in the overview, or shown whole in it. Kind 6 will mostly not be blocked. The point it shows is that a block is a best effort and a hold is not.
 
 ## Test with people (designed)
 
@@ -69,7 +69,7 @@ Optional for v0.2. At least 5 people who use AI tools each review 6 changes, 3 w
 
 Until this is done, no text about MCPstet says that the review is faster or that people make better decisions. It may say `one screen` and give the measured rows.
 
-## The program (designed)
+## The program (built)
 
 `eval` is a Go module of its own, `github.com/achuong10/mcpstet/eval`, inside this repository. It can use the internal packages, and its dependencies stay out of the released program.
 
@@ -79,10 +79,12 @@ go run . -data <folder> -out results.json          # everything a machine can me
 go run . -data <folder> -sample 100 -out sample    # changes for reading by hand
 ```
 
+`-half tuning` measures one half only, `-seed` picks another sample, and `-only <labels>` writes single changes for reading.
+
 - `results.json` holds `formatVersion` 1, the commit, the data hashes, the date, every number above for each group, and the `labelId` of every miss.
 - Two runs of one commit on the same data differ only in the date.
 - The folder for `-out sample` holds tool texts, so `.gitignore` covers it.
-- A line of the data that cannot be read, or a change whose tool list is missing, is counted and published as skipped. If over 1% is skipped, the run exits 1.
+- A line of the data that cannot be read, or a change whose tool list is missing, is counted and published as skipped. If over 1% is skipped, the run exits 1. A server that had no list before or after a change is not skipped. Those changes have nothing to compare and get their own count.
 - CI builds `eval` and runs it on a small made-up data set in `eval/testdata`.
 
 ## Publishing (designed)
@@ -91,7 +93,7 @@ go run . -data <folder> -sample 100 -out sample    # changes for reading by hand
 
 A new release that changes `internal/ability`, `internal/risk`, `internal/gate` or the overview runs it again. Otherwise the old numbers stay, with their version.
 
-## Tests (designed)
+## Tests (built)
 
 | Case | Expected |
 | --- | --- |

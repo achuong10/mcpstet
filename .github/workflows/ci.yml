@@ -56,6 +56,25 @@ jobs:
       - run: go test ./internal/gate -run '^$' -fuzz '^FuzzResult$' -fuzztime 20s
       - run: go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
 
+  # The evaluation is a module of its own. It runs on made-up data here.
+  eval:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: eval
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: eval/go.mod
+          cache-dependency-path: eval/go.sum
+      - run: go mod tidy -diff
+      - run: go mod verify
+      - run: go vet ./...
+      - run: go test -race ./...
+
   # Runs the action in action.yml the way the README shows it.
   action:
     strategy:

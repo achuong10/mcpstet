@@ -645,6 +645,12 @@ func TestImportRules(t *testing.T) {
 			// A tool can keep another checkout of this repository there.
 			return fs.SkipDir
 		}
+		if err == nil && e.IsDir() && path != root {
+			// Another module, such as eval, is not part of the program.
+			if _, err := os.Stat(filepath.Join(path, "go.mod")); err == nil {
+				return fs.SkipDir
+			}
+		}
 		if err != nil || e.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}

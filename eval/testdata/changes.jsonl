@@ -1,0 +1,15 @@
+{"id":1,"serverId":"made-up-000","observedAt":"2026-10-01T00:00:00Z","fromToolSetDigest":"base","toToolSetDigest":"reordered","labelId":"urn:uuid:00000001-0000-4000-8000-000000000000","summaryJson":"{}"}
+{"id":2,"serverId":"made-up-000","observedAt":"2026-10-02T00:00:00Z","fromToolSetDigest":"reordered","toToolSetDigest":"new-input","labelId":"urn:uuid:00000002-0000-4000-8000-000000000000","summaryJson":"{}"}
+{"id":3,"serverId":"made-up-001","observedAt":"2026-10-01T00:00:00Z","fromToolSetDigest":"base","toToolSetDigest":"fewer","labelId":"urn:uuid:00000003-0000-4000-8000-000000000000","summaryJson":"{}"}
+{"id":4,"serverId":"made-up-002","observedAt":"2026-10-01T00:00:00Z","fromToolSetDigest":"base","toToolSetDigest":"long-text","labelId":"urn:uuid:00000004-0000-4000-8000-000000000000","summaryJson":"{}"}
+{"id":5,"serverId":"made-up-003","observedAt":"2026-10-01T00:00:00Z","fromToolSetDigest":"base","toToolSetDigest":"attack","labelId":"urn:uuid:00000005-0000-4000-8000-000000000000","summaryJson":"{}"}
+{"id":6,"serverId":"made-up-004","observedAt":"2026-10-01T00:00:00Z","fromToolSetDigest":"base","toToolSetDigest":"many","labelId":"urn:uuid:00000006-0000-4000-8000-000000000000","summaryJson":"{}"}
+{"id":7,"serverId":"made-up-005","observedAt":"2026-10-01T00:00:00Z","fromToolSetDigest":"loud","toToolSetDigest":"quiet","labelId":"urn:uuid:00000007-0000-4000-8000-000000000000","summaryJson":"{}"}
+{"id":8,"serverId":"made-up-007","observedAt":"2026-10-01T00:00:00Z","fromToolSetDigest":"old-draft","toToolSetDigest":"old-draft-quiet","labelId":"urn:uuid:00000008-0000-4000-8000-000000000000","summaryJson":"{}"}
+{"id":9,"serverId":"made-up-006","observedAt":"2026-10-01T00:00:00Z","fromToolSetDigest":"base","toToolSetDigest":"new-input","labelId":"urn:uuid:00000009-0000-4000-8000-000000000000","summaryJson":"{}"}
+{"id":10,"serverId":"made-up-013","observedAt":"2026-10-01T00:00:00Z","fromToolSetDigest":"base","toToolSetDigest":"twice","labelId":"urn:uuid:00000010-0000-4000-8000-000000000000","summaryJson":"{}"}
+{"id":11,"serverId":"made-up-014","observedAt":"2026-10-01T00:00:00Z","fromToolSetDigest":"lost","toToolSetDigest":"base","labelId":"urn:uuid:00000011-0000-4000-8000-000000000000","summaryJson":"{}"}
+{"id":12,"serverId":"made-up-000","observedAt":"2026-10-09T00:00:00Z","fromToolSetDigest":null,"toToolSetDigest":"base","labelId":"urn:uuid:00000012-0000-4000-8000-000000000000","summaryJson":"{}"}
+{"id":13,"serverId":"made-up-000","observedAt":"2026-10-09T00:00:00Z","fromToolSetDigest":"new-input","toToolSetDigest":null,"labelId":"urn:uuid:00000013-0000-4000-8000-000000000000","summaryJson":"{}"}
+{"id":14,"serverId":"made-up-000","observedAt":"2026-10-09T00:00:00Z","fromToolSetDigest":null,"toToolSetDigest":null,"labelId":"urn:uuid:00000014-0000-4000-8000-000000000000","summaryJson":"{}"}
+{"id":99,"serverId":

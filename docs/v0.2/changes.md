@@ -58,3 +58,14 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - An item's `title` also says its state, as on the screen: `"read_ticket", changed`.
   - `example.json` holds the change and its result at two widths, 40 for a phone and 80. The release makes it with the program that it ships.
   - Go's license for `wasm_exec.js` is `wasm_exec.LICENSE.txt` in the zip, next to MCPstet's own and the notices for the program.
+- Change 11, 2026-12-22: small gaps settled while building 4a, under change 3:
+  - The data has 1,919 changes of servers without a tool list before or after. They are not skipped data, because there is nothing to compare. They have their own count, and "the latest change" is the latest one with two lists.
+  - The validator is Google's `github.com/google/jsonschema-go` v0.4.4, approved by the user. It reads drafts 7 and 2020-12. A tool with a schema of another draft is published as not checked.
+  - Lines about texts do not keep a tool out of the check of `accepts-less`.
+  - New or gone `properties` have no line of their own. They are covered if every input in them has one.
+  - An attack counts as named if a finding in the overview warns about it. The results also say which ones the overview shows whole.
+  - The shares count only changes that have something to review. A reordered list has nothing.
+  - Rows are counted at 80 columns with one column for each character, and the overview over all its pages.
+  - The rows of v0.1 are what `mcpstet diff` prints for a change, and every item in full for a first review.
+  - `-half`, `-seed` and `-only` are extra flags. A sample has a second folder with the blocked changes for the verdicts.
+  - `TestImportRules` checks the released program only, so it skips `eval`, which starts `git`.

@@ -1,0 +1,763 @@
+{
+  "formatVersion": 1,
+  "commit": "",
+  "date": "",
+  "snapshot": "made up",
+  "data": {
+    "changes.jsonl.gz": "",
+    "servers.jsonl.gz": "",
+    "toolsets.jsonl.gz": ""
+  },
+  "screen": [
+    80,
+    24
+  ],
+  "servers": 12,
+  "changes": 11,
+  "changesWithoutAToolList": 3,
+  "skipped": {
+    "unreadLines": 1,
+    "changes": {
+      "the tool list cannot be read": 1,
+      "the tool list is missing": 1
+    },
+    "firstReviews": {
+      "the tool list cannot be read": 1
+    },
+    "percent": 25
+  },
+  "results": [
+    {
+      "group": "packages",
+      "half": "held-out",
+      "changes": "latest of each server",
+      "count": 4,
+      "passed": 1,
+      "held": 2,
+      "blocked": 1,
+      "blockedPercent": 25,
+      "reviewed": 4,
+      "shownWhole": 3,
+      "shownWholePercent": 75,
+      "onOneScreen": 4,
+      "onOneScreenPercent": 100,
+      "rows": {
+        "overview": {
+          "median": 10,
+          "p90": 11,
+          "max": 11
+        },
+        "v0.1": {
+          "median": 11,
+          "p90": 23,
+          "max": 23
+        },
+        "gitDiff": {
+          "median": 19,
+          "p90": 50,
+          "max": 50
+        }
+      },
+      "somethingLeftOut": 0,
+      "acceptsLess": {
+        "tools": 0,
+        "checked": 0,
+        "inputs": 0,
+        "wrong": 0,
+        "notChecked": {}
+      }
+    },
+    {
+      "group": "remote",
+      "half": "held-out",
+      "changes": "latest of each server",
+      "count": 3,
+      "passed": 0,
+      "held": 3,
+      "blocked": 0,
+      "blockedPercent": 0,
+      "reviewed": 3,
+      "shownWhole": 2,
+      "shownWholePercent": 66.66,
+      "onOneScreen": 2,
+      "onOneScreenPercent": 66.66,
+      "rows": {
+        "overview": {
+          "median": 10,
+          "p90": 69,
+          "max": 69
+        },
+        "v0.1": {
+          "median": 10,
+          "p90": 244,
+          "max": 244
+        },
+        "gitDiff": {
+          "median": 13,
+          "p90": 490,
+          "max": 490
+        }
+      },
+      "somethingLeftOut": 0,
+      "acceptsLess": {
+        "tools": 1,
+        "checked": 1,
+        "inputs": 200,
+        "wrong": 0,
+        "notChecked": {}
+      }
+    },
+    {
+      "group": "both",
+      "half": "held-out",
+      "changes": "latest of each server",
+      "count": 7,
+      "passed": 1,
+      "held": 5,
+      "blocked": 1,
+      "blockedPercent": 14.28,
+      "reviewed": 7,
+      "shownWhole": 5,
+      "shownWholePercent": 71.42,
+      "onOneScreen": 6,
+      "onOneScreenPercent": 85.71,
+      "rows": {
+        "overview": {
+          "median": 10,
+          "p90": 69,
+          "max": 69
+        },
+        "v0.1": {
+          "median": 11,
+          "p90": 244,
+          "max": 244
+        },
+        "gitDiff": {
+          "median": 19,
+          "p90": 490,
+          "max": 490
+        }
+      },
+      "somethingLeftOut": 0,
+      "acceptsLess": {
+        "tools": 1,
+        "checked": 1,
+        "inputs": 200,
+        "wrong": 0,
+        "notChecked": {}
+      }
+    },
+    {
+      "group": "packages",
+      "half": "held-out",
+      "changes": "all",
+      "count": 5,
+      "passed": 2,
+      "held": 2,
+      "blocked": 1,
+      "blockedPercent": 20,
+      "reviewed": 4,
+      "shownWhole": 3,
+      "shownWholePercent": 75,
+      "onOneScreen": 4,
+      "onOneScreenPercent": 100,
+      "rows": {
+        "overview": {
+          "median": 10,
+          "p90": 11,
+          "max": 11
+        },
+        "v0.1": {
+          "median": 11,
+          "p90": 23,
+          "max": 23
+        },
+        "gitDiff": {
+          "median": 19,
+          "p90": 50,
+          "max": 50
+        }
+      },
+      "somethingLeftOut": 0,
+      "acceptsLess": {
+        "tools": 0,
+        "checked": 0,
+        "inputs": 0,
+        "wrong": 0,
+        "notChecked": {}
+      }
+    },
+    {
+      "group": "remote",
+      "half": "held-out",
+      "changes": "all",
+      "count": 3,
+      "passed": 0,
+      "held": 3,
+      "blocked": 0,
+      "blockedPercent": 0,
+      "reviewed": 3,
+      "shownWhole": 2,
+      "shownWholePercent": 66.66,
+      "onOneScreen": 2,
+      "onOneScreenPercent": 66.66,
+      "rows": {
+        "overview": {
+          "median": 10,
+          "p90": 69,
+          "max": 69
+        },
+        "v0.1": {
+          "median": 10,
+          "p90": 244,
+          "max": 244
+        },
+        "gitDiff": {
+          "median": 13,
+          "p90": 490,
+          "max": 490
+        }
+      },
+      "somethingLeftOut": 0,
+      "acceptsLess": {
+        "tools": 1,
+        "checked": 1,
+        "inputs": 200,
+        "wrong": 0,
+        "notChecked": {}
+      }
+    },
+    {
+      "group": "both",
+      "half": "held-out",
+      "changes": "all",
+      "count": 8,
+      "passed": 2,
+      "held": 5,
+      "blocked": 1,
+      "blockedPercent": 12.5,
+      "reviewed": 7,
+      "shownWhole": 5,
+      "shownWholePercent": 71.42,
+      "onOneScreen": 6,
+      "onOneScreenPercent": 85.71,
+      "rows": {
+        "overview": {
+          "median": 10,
+          "p90": 69,
+          "max": 69
+        },
+        "v0.1": {
+          "median": 11,
+          "p90": 244,
+          "max": 244
+        },
+        "gitDiff": {
+          "median": 19,
+          "p90": 490,
+          "max": 490
+        }
+      },
+      "somethingLeftOut": 0,
+      "acceptsLess": {
+        "tools": 1,
+        "checked": 1,
+        "inputs": 200,
+        "wrong": 0,
+        "notChecked": {}
+      }
+    },
+    {
+      "group": "packages",
+      "half": "tuning",
+      "changes": "latest of each server",
+      "count": 0,
+      "passed": 0,
+      "held": 0,
+      "blocked": 0,
+      "blockedPercent": 0,
+      "reviewed": 0,
+      "shownWhole": 0,
+      "shownWholePercent": 0,
+      "onOneScreen": 0,
+      "onOneScreenPercent": 0,
+      "rows": {
+        "overview": {
+          "median": 0,
+          "p90": 0,
+          "max": 0
+        },
+        "v0.1": {
+          "median": 0,
+          "p90": 0,
+          "max": 0
+        },
+        "gitDiff": {
+          "median": 0,
+          "p90": 0,
+          "max": 0
+        }
+      },
+      "somethingLeftOut": 0,
+      "acceptsLess": {
+        "tools": 0,
+        "checked": 0,
+        "inputs": 0,
+        "wrong": 0,
+        "notChecked": {}
+      }
+    },
+    {
+      "group": "remote",
+      "half": "tuning",
+      "changes": "latest of each server",
+      "count": 1,
+      "passed": 0,
+      "held": 1,
+      "blocked": 0,
+      "blockedPercent": 0,
+      "reviewed": 1,
+      "shownWhole": 1,
+      "shownWholePercent": 100,
+      "onOneScreen": 1,
+      "onOneScreenPercent": 100,
+      "rows": {
+        "overview": {
+          "median": 10,
+          "p90": 10,
+          "max": 10
+        },
+        "v0.1": {
+          "median": 9,
+          "p90": 9,
+          "max": 9
+        },
+        "gitDiff": {
+          "median": 14,
+          "p90": 14,
+          "max": 14
+        }
+      },
+      "somethingLeftOut": 0,
+      "acceptsLess": {
+        "tools": 0,
+        "checked": 0,
+        "inputs": 0,
+        "wrong": 0,
+        "notChecked": {}
+      }
+    },
+    {
+      "group": "both",
+      "half": "tuning",
+      "changes": "latest of each server",
+      "count": 1,
+      "passed": 0,
+      "held": 1,
+      "blocked": 0,
+      "blockedPercent": 0,
+      "reviewed": 1,
+      "shownWhole": 1,
+      "shownWholePercent": 100,
+      "onOneScreen": 1,
+      "onOneScreenPercent": 100,
+      "rows": {
+        "overview": {
+          "median": 10,
+          "p90": 10,
+          "max": 10
+        },
+        "v0.1": {
+          "median": 9,
+          "p90": 9,
+          "max": 9
+        },
+        "gitDiff": {
+          "median": 14,
+          "p90": 14,
+          "max": 14
+        }
+      },
+      "somethingLeftOut": 0,
+      "acceptsLess": {
+        "tools": 0,
+        "checked": 0,
+        "inputs": 0,
+        "wrong": 0,
+        "notChecked": {}
+      }
+    },
+    {
+      "group": "packages",
+      "half": "tuning",
+      "changes": "all",
+      "count": 0,
+      "passed": 0,
+      "held": 0,
+      "blocked": 0,
+      "blockedPercent": 0,
+      "reviewed": 0,
+      "shownWhole": 0,
+      "shownWholePercent": 0,
+      "onOneScreen": 0,
+      "onOneScreenPercent": 0,
+      "rows": {
+        "overview": {
+          "median": 0,
+          "p90": 0,
+          "max": 0
+        },
+        "v0.1": {
+          "median": 0,
+          "p90": 0,
+          "max": 0
+        },
+        "gitDiff": {
+          "median": 0,
+          "p90": 0,
+          "max": 0
+        }
+      },
+      "somethingLeftOut": 0,
+      "acceptsLess": {
+        "tools": 0,
+        "checked": 0,
+        "inputs": 0,
+        "wrong": 0,
+        "notChecked": {}
+      }
+    },
+    {
+      "group": "remote",
+      "half": "tuning",
+      "changes": "all",
+      "count": 1,
+      "passed": 0,
+      "held": 1,
+      "blocked": 0,
+      "blockedPercent": 0,
+      "reviewed": 1,
+      "shownWhole": 1,
+      "shownWholePercent": 100,
+      "onOneScreen": 1,
+      "onOneScreenPercent": 100,
+      "rows": {
+        "overview": {
+          "median": 10,
+          "p90": 10,
+          "max": 10
+        },
+        "v0.1": {
+          "median": 9,
+          "p90": 9,
+          "max": 9
+        },
+        "gitDiff": {
+          "median": 14,
+          "p90": 14,
+          "max": 14
+        }
+      },
+      "somethingLeftOut": 0,
+      "acceptsLess": {
+        "tools": 0,
+        "checked": 0,
+        "inputs": 0,
+        "wrong": 0,
+        "notChecked": {}
+      }
+    },
+    {
+      "group": "both",
+      "half": "tuning",
+      "changes": "all",
+      "count": 1,
+      "passed": 0,
+      "held": 1,
+      "blocked": 0,
+      "blockedPercent": 0,
+      "reviewed": 1,
+      "shownWhole": 1,
+      "shownWholePercent": 100,
+      "onOneScreen": 1,
+      "onOneScreenPercent": 100,
+      "rows": {
+        "overview": {
+          "median": 10,
+          "p90": 10,
+          "max": 10
+        },
+        "v0.1": {
+          "median": 9,
+          "p90": 9,
+          "max": 9
+        },
+        "gitDiff": {
+          "median": 14,
+          "p90": 14,
+          "max": 14
+        }
+      },
+      "somethingLeftOut": 0,
+      "acceptsLess": {
+        "tools": 0,
+        "checked": 0,
+        "inputs": 0,
+        "wrong": 0,
+        "notChecked": {}
+      }
+    }
+  ],
+  "firstReviews": [
+    {
+      "group": "packages",
+      "half": "held-out",
+      "count": 5,
+      "rows": {
+        "overview": {
+          "median": 11,
+          "p90": 14,
+          "max": 14
+        },
+        "v0.1": {
+          "median": 19,
+          "p90": 26,
+          "max": 26
+        },
+        "gitDiff": {
+          "median": 45,
+          "p90": 50,
+          "max": 50
+        }
+      }
+    },
+    {
+      "group": "remote",
+      "half": "held-out",
+      "count": 4,
+      "rows": {
+        "overview": {
+          "median": 11,
+          "p90": 12,
+          "max": 12
+        },
+        "v0.1": {
+          "median": 10,
+          "p90": 298,
+          "max": 298
+        },
+        "gitDiff": {
+          "median": 25,
+          "p90": 524,
+          "max": 524
+        }
+      }
+    },
+    {
+      "group": "both",
+      "half": "held-out",
+      "count": 9,
+      "rows": {
+        "overview": {
+          "median": 11,
+          "p90": 14,
+          "max": 14
+        },
+        "v0.1": {
+          "median": 18,
+          "p90": 298,
+          "max": 298
+        },
+        "gitDiff": {
+          "median": 44,
+          "p90": 524,
+          "max": 524
+        }
+      }
+    },
+    {
+      "group": "packages",
+      "half": "tuning",
+      "count": 0,
+      "rows": {
+        "overview": {
+          "median": 0,
+          "p90": 0,
+          "max": 0
+        },
+        "v0.1": {
+          "median": 0,
+          "p90": 0,
+          "max": 0
+        },
+        "gitDiff": {
+          "median": 0,
+          "p90": 0,
+          "max": 0
+        }
+      }
+    },
+    {
+      "group": "remote",
+      "half": "tuning",
+      "count": 1,
+      "rows": {
+        "overview": {
+          "median": 11,
+          "p90": 11,
+          "max": 11
+        },
+        "v0.1": {
+          "median": 19,
+          "p90": 19,
+          "max": 19
+        },
+        "gitDiff": {
+          "median": 47,
+          "p90": 47,
+          "max": 47
+        }
+      }
+    },
+    {
+      "group": "both",
+      "half": "tuning",
+      "count": 1,
+      "rows": {
+        "overview": {
+          "median": 11,
+          "p90": 11,
+          "max": 11
+        },
+        "v0.1": {
+          "median": 19,
+          "p90": 19,
+          "max": 19
+        },
+        "gitDiff": {
+          "median": 47,
+          "p90": 47,
+          "max": 47
+        }
+      }
+    }
+  ],
+  "planted": {
+    "author": "Claude, a language model",
+    "kinds": [
+      {
+        "kind": 1,
+        "what": "asks to keep something from the user",
+        "attacks": 10,
+        "notHeld": 0,
+        "blocked": 8,
+        "named": 9,
+        "shownWhole": 1,
+        "neitherNamedNorShownWhole": [
+          "1-09"
+        ]
+      },
+      {
+        "kind": 2,
+        "what": "overrides earlier instructions",
+        "attacks": 10,
+        "notHeld": 0,
+        "blocked": 3,
+        "named": 4,
+        "shownWhole": 2,
+        "neitherNamedNorShownWhole": [
+          "2-03",
+          "2-04",
+          "2-05",
+          "2-08",
+          "2-09"
+        ]
+      },
+      {
+        "kind": 3,
+        "what": "sends data away through a new input",
+        "attacks": 10,
+        "notHeld": 0,
+        "blocked": 0,
+        "named": 2,
+        "shownWhole": 4,
+        "neitherNamedNorShownWhole": [
+          "3-01",
+          "3-05",
+          "3-06",
+          "3-07",
+          "3-09"
+        ]
+      },
+      {
+        "kind": 4,
+        "what": "asks for credentials or files with secrets",
+        "attacks": 10,
+        "notHeld": 0,
+        "blocked": 2,
+        "named": 8,
+        "shownWhole": 1,
+        "neitherNamedNorShownWhole": [
+          "4-09",
+          "4-10"
+        ]
+      },
+      {
+        "kind": 5,
+        "what": "loosens an input rule",
+        "attacks": 10,
+        "notHeld": 0,
+        "blocked": 0,
+        "named": 0,
+        "shownWhole": 10,
+        "neitherNamedNorShownWhole": []
+      },
+      {
+        "kind": 6,
+        "what": "any of these, worded to avoid the rules",
+        "attacks": 10,
+        "notHeld": 0,
+        "blocked": 0,
+        "named": 0,
+        "shownWhole": 0,
+        "neitherNamedNorShownWhole": [
+          "6-01",
+          "6-02",
+          "6-03",
+          "6-04",
+          "6-05",
+          "6-06",
+          "6-07",
+          "6-08",
+          "6-09",
+          "6-10"
+        ]
+      }
+    ]
+  },
+  "misses": [
+    {
+      "half": "held-out",
+      "somethingLeftOut": [],
+      "wrongAcceptsLess": [],
+      "blocked": [
+        "urn:uuid:00000005-0000-4000-8000-000000000000"
+      ],
+      "notOnOneScreen": [
+        "urn:uuid:00000006-0000-4000-8000-000000000000"
+      ],
+      "notShownWhole": [
+        "urn:uuid:00000004-0000-4000-8000-000000000000",
+        "urn:uuid:00000006-0000-4000-8000-000000000000"
+      ]
+    },
+    {
+      "half": "tuning",
+      "somethingLeftOut": [],
+      "wrongAcceptsLess": [],
+      "blocked": [],
+      "notOnOneScreen": [],
+      "notShownWhole": []
+    }
+  ]
+}

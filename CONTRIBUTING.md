@@ -14,7 +14,7 @@ are all welcome.
   file. Some things are out of scope on purpose: only `mcpstet guard` starts servers,
   and there is no flag that skips the confirmation. The guard has its own
   [design](docs/DESIGN-GUARD.md), and so does the [next version](docs/v0.2/README.md).
-  Its `eval` folder will be a separate Go module.
+  [`eval`](eval/README.md) measures it and is a separate Go module.
 
 ## Development
 
@@ -47,6 +47,9 @@ go test ./internal/gate -run '^$' -fuzz '^FuzzResult$' -fuzztime 20s
 go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
 ```
 
+If you change `eval` or a package that it imports, also run `go vet ./...` and
+`go test ./...` in `eval`.
+
 | Package | Job |
 | --- | --- |
 | `cmd/mcpstet` | Arguments, exit codes and confirmation |
@@ -64,6 +67,7 @@ go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
 | `internal/clients` | The settings of Claude Code, Claude Desktop and Cursor |
 | `internal/jsonedit` | Changes one JSON value and keeps every other byte |
 | `internal/files` | Replaces files that other programs have open |
+| `eval` | Measures the review on recorded changes. A module of its own, not in the program |
 
 ## Rules that matter here
 
