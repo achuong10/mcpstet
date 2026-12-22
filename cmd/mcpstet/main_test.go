@@ -15,7 +15,8 @@ import (
 	"github.com/achuong10/mcpstet/internal/display"
 )
 
-// reviewer answers a confirmation in place of a person at a terminal.
+// reviewer answers every question in the same way, in place of a person at a
+// terminal of 80 by 24. One who says nothing closes the input.
 type reviewer struct {
 	says   string
 	absent bool
@@ -39,8 +40,17 @@ func (r reviewer) answer() (string, error) {
 	if r.during != nil {
 		r.during()
 	}
+	if r.says == "" {
+		return "", io.EOF
+	}
 	return r.says, nil
 }
+
+func (r reviewer) begin() {}
+
+func (r reviewer) size() (width, height int) { return 80, 24 }
+
+func (r reviewer) discard() error { return nil }
 
 func (r reviewer) stopped() <-chan os.Signal { return nil }
 
@@ -435,11 +445,11 @@ func TestWritesSayWhatToCommit(t *testing.T) {
 func TestDeclineSaysWhy(t *testing.T) {
 	p := newProject(t)
 	got := p.expect(4, p.run(reviewer{says: "Tickets"}, "", "snapshot", "before.json"))
-	if !strings.Contains(got.stderr, `not approved: the answer was "Tickets", not "tickets"; nothing was written`) {
-		t.Errorf("got %s", got.stderr)
+	if strings.Count(got.stdout, `No item or command "Tickets".`) != 3 || !strings.Contains(got.stderr, "mcpstet: not approved; nothing was written\n") {
+		t.Errorf("got %s%s", got.stdout, got.stderr)
 	}
 	got = p.expect(4, p.run(reviewer{}, "", "snapshot", "before.json"))
-	if !strings.Contains(got.stderr, "mcpstet: not approved; nothing was written\n") {
+	if !strings.Contains(got.stderr, "mcpstet: the review was stopped; nothing was written\n") {
 		t.Errorf("got %s", got.stderr)
 	}
 }

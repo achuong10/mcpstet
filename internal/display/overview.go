@@ -51,8 +51,8 @@ const (
 	maxFullWidth = 80
 	// Smaller screens get the overview in full, to be paged.
 	minWidth, minHeight = 60, 20
-	// narrowest is the width that rows are made for on any smaller screen.
-	narrowest = 20
+	// MinColumns is the width that rows are made for on any smaller screen.
+	MinColumns = 20
 	// maxItemLines is how many lines of an item the overview shows.
 	maxItemLines = 6
 	// itemIndent is where the lines of an item start.
@@ -65,7 +65,7 @@ func clampWidth(width, most int) int {
 	if width <= 0 {
 		width = 80
 	}
-	return max(min(width-1, most), narrowest)
+	return max(min(width-1, most), MinColumns)
 }
 
 // ApproveWord is what the reader types to approve. A server that is named like

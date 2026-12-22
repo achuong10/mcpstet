@@ -27,9 +27,17 @@ var errInterrupted = errors.New("interrupted")
 type confirmer interface {
 	// ready fails if nobody can read the review and answer.
 	ready() error
-	// show writes a review. paint colors it, or is nil.
-	show(w io.Writer, r display.Printout, paint func([]byte) []byte) error
+	// begin catches Ctrl+C from now on, until the program ends.
+	begin()
+	// size returns the columns and rows of the screen, or 0 if unknown.
+	size() (width, height int)
+	// discard throws away what was typed but not read yet.
+	discard() error
+	// answer reads one line. At the end of input it returns io.EOF, also if
+	// there is something before it.
 	answer() (string, error)
+	// show writes a review of the guard. paint colors it, or is nil.
+	show(w io.Writer, r display.Printout, paint func([]byte) []byte) error
 	// stopped gets a signal when the reviewer presses Ctrl+C while nothing is
 	// being read. It is nil if that ends the program anyway.
 	stopped() <-chan os.Signal
@@ -40,9 +48,9 @@ type confirmer interface {
 type terminal struct {
 	in, out *os.File
 
-	start sync.Once
-	lines chan line
-	stop  chan os.Signal
+	start    sync.Once
+	requests chan chan<- line
+	stop     chan os.Signal
 }
 
 type line struct {
@@ -61,50 +69,73 @@ func (t *terminal) ready() error {
 	return nil
 }
 
-// show pages a review that is taller than the terminal.
-func (t *terminal) show(w io.Writer, r display.Printout, paint func([]byte) []byte) error {
+func (t *terminal) size() (width, height int) {
 	width, height, err := term.GetSize(int(t.out.Fd()))
 	if err != nil {
-		width, height = 0, 0
+		return 0, 0
 	}
-	return page(w, r, paint, width, height, t.readLine)
+	return width, height
 }
 
-func (t *terminal) answer() (string, error) { return t.readLine() }
+func (t *terminal) discard() error { return discardInput(t.in) }
+
+// show pages a review that is taller than the terminal.
+func (t *terminal) show(w io.Writer, r display.Printout, paint func([]byte) []byte) error {
+	width, height := t.size()
+	return page(w, r, paint, width, height, func() (string, error) {
+		if err := t.discard(); err != nil {
+			return "", err
+		}
+		return t.answer()
+	})
+}
 
 func (t *terminal) stopped() <-chan os.Signal { return t.stop }
 
-// readLine reads one line from the reviewer. One goroutine reads the
-// terminal for the whole run, so no typed-ahead input is lost between the
-// pages and the answer.
-//
-// Ctrl+C is caught from the first read until the program exits. In a Windows
-// console it also ends the pending read, and the Ctrl+C event can arrive
-// afterwards on another thread: caught only during the read, that event
-// would end the process before it could say that nothing was written.
-func (t *terminal) readLine() (string, error) {
+// begin catches Ctrl+C until the program exits. In a Windows console it also
+// ends the pending read, and the Ctrl+C event can arrive afterwards on another
+// thread: caught only during the read, that event would end the process before
+// it could say that nothing was written.
+func (t *terminal) begin() {
 	t.start.Do(func() {
-		t.lines = make(chan line)
+		t.requests = make(chan chan<- line)
 		t.stop = make(chan os.Signal, 1)
 		signal.Notify(t.stop, os.Interrupt)
 		go t.feed()
 	})
+}
+
+// answer reads one line from the reviewer. Nothing reads ahead, so discard can
+// throw away all that was typed before the question.
+func (t *terminal) answer() (string, error) {
+	t.begin()
 	select {
-	case l := <-t.lines:
+	case <-t.stop: // pressed before the question
+		return "", errInterrupted
+	default:
+	}
+	// Room for one, so that feed can end a read that nobody waits for.
+	reply := make(chan line, 1)
+	select {
+	case t.requests <- reply:
+	case <-t.stop:
+		return "", errInterrupted
+	}
+	select {
+	case l := <-reply:
 		return l.text, l.err
 	case <-t.stop:
 		return "", errInterrupted
 	}
 }
 
+// feed reads one line for each request. A read cannot be stopped, so it needs a
+// goroutine of its own.
 func (t *terminal) feed() {
-	r := bufio.NewReader(t.in)
-	for {
-		text, err := readLimited(r, maxAnswer)
-		t.lines <- line{text, err}
-		if err != nil {
-			return
-		}
+	for reply := range t.requests {
+		// A new reader each time, so that none keeps the start of the next line.
+		text, err := readLimited(bufio.NewReader(t.in), maxAnswer)
+		reply <- line{text, err}
 	}
 }
 

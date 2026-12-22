@@ -233,8 +233,8 @@ func (a app) guardOn(settings *clients.Settings, in guardInput) (int, error) {
 		}
 	}
 	a.notCovered(left)
-	a.say("\nIt starts each server once to read its tools, and never calls a tool. You then\nreview the tools and decide. MCPstet checks what a server says about its tools,\nnot what its code does.\n\nContinue? [y/N]: ")
-	answer, err := a.confirm.answer()
+	a.say("\nIt starts each server once to read its tools, and never calls a tool. You then\nreview the tools and decide. MCPstet checks what a server says about its tools,\nnot what its code does.\n\n")
+	answer, err := a.prompt("Continue? [y/N]: ")
 	if err != nil {
 		a.say("\n")
 	}
@@ -330,7 +330,7 @@ func (a app) protect(settings *clients.Settings, s clients.Server, program strin
 	}
 	review.Summary = append(review.Summary, advice(s, command, approved, list)...)
 	a.say("\n")
-	if err := a.ask(review, label); err != nil {
+	if err := a.askOnce(review, label); err != nil {
 		return err
 	}
 	store, err := guard.Create(s.ID)
@@ -652,7 +652,7 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 	if risk.High(found) {
 		review.Summary = append(review.Summary, "\n  Blocked: this server does not start until you approve this list. If you do not\n  trust it, or it has been fixed since, do not approve. To read a fixed server\n  again, run mcpstet guard on "+label+".\n"...)
 	}
-	if err := a.ask(review, label); err != nil {
+	if err := a.askOnce(review, label); err != nil {
 		return true, err
 	}
 	// The approvals come last. If this is interrupted, everything is still
@@ -707,7 +707,7 @@ func (a app) reviewSeen(id, label string) (bool, error) {
 	}
 	found := gate.State{Held: gate.Held{Definitions: seen}}.DefinitionFindings()
 	review.Summary = append(review.Summary, findingsText(display.FromRisk(found))...)
-	if err := a.ask(review, label); err != nil {
+	if err := a.askOnce(review, label); err != nil {
 		return true, err
 	}
 	if err := store.ApproveFound(recorded, seen); err != nil {
@@ -715,6 +715,35 @@ func (a app) reviewSeen(id, label string) (bool, error) {
 	}
 	a.say("Approved. Marked %s as reviewed.\n", plural(len(seen), "tool"))
 	return true, nil
+}
+
+// askOnce shows a review with everything in full, and returns nil only if the
+// reviewer accepts it.
+func (a app) askOnce(review display.Printout, server string) error {
+	var paint func([]byte) []byte
+	if a.color {
+		paint = display.Colorize
+	}
+	err := a.confirm.show(a.stdout, review, paint)
+	if errors.Is(err, errInterrupted) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return declined(errStopped)
+	}
+	if err != nil {
+		return failed(err)
+	}
+	answer, err := a.prompt("\nType " + server + " to approve this list: ")
+	switch {
+	case err != nil:
+		return a.notAnswered(err)
+	case answer == server:
+		return nil
+	case answer == "":
+		return declined(errDeclined)
+	}
+	if r := []rune(answer); len(r) > 60 {
+		answer = string(r[:60]) + "..."
+	}
+	return declined(fmt.Errorf("not approved: the answer was %q, not %q; nothing was written", answer, server))
 }
 
 func notReviewed(recorded []gate.Definition) []gate.Definition {

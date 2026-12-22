@@ -176,7 +176,7 @@ Golden vectors for the fixture, which `internal/catalog` tests check:
 
 ## Display rules
 
-These rules apply to the review screen. They are the main reason to use this tool. [v0.2: review](v0.2/review.md) is designed and not built. For `snapshot` and `approve` it replaces the summary below.
+These rules apply to the review screen. They are the main reason to use this tool. `snapshot` and `approve` ask on [one screen](v0.2/review.md), whose full view of an item follows them too, but breaks its own rows at the width of the terminal. The summary at the end is for `verify`, `diff` and, until it gets the new screen, the guard.
 
 **Hidden characters.** Escape a character when this is true:
 
@@ -200,7 +200,7 @@ These rules apply to the review screen. They are the main reason to use this too
 - Collapse runs of more than 20 blank characters to a count outside the quotes, so padding cannot push text off screen.
 - Wrap text at 80 characters, preferring a break after a blank. Each piece is quoted, and only a piece that ends in `\n` ends a line of the text. A value that would make its line longer than 100 characters goes on the lines under its path.
 - `snapshot` lists each tool's model text first and leaves out `/name`, which the heading shows quoted. A whole added or removed tool in a review is listed the same way. Both passes print as they go, so the size limit still stops early.
-- End with a summary next to the prompt: tool counts, the instructions change, model text changes, hidden characters with their locations and kinds, external schema references, and the candidate digest.
+- `diff` and the guard end with a summary: tool counts, the instructions change, model text changes, hidden characters with their locations and kinds, external schema references, and the candidate digest.
 
 **Size.** Stop with exit 2 if a review or a JSON report would pass 64 MiB. Every value is listed with its full path, so one megabyte-long key with many children can turn a 5 MB export into terabytes of output. Indenting grows a deeply nested list many times over too, so check the size of the report and the baseline file while writing them, not after. The word comparison of one review has a fixed budget. Once it is spent, each further changed string shows as one change, so an export full of long strings cannot stall the review.
 
@@ -223,8 +223,6 @@ Recompute fingerprints when loading. They catch corruption and bad merges, not t
 
 ## Writing and confirmation
 
-[v0.2: review](v0.2/review.md) is designed and not built. It changes the paging and the question of `snapshot` and `approve`: a name without Enter at the end of input no longer approves, and typed-ahead input is thrown away.
-
 **Storage.** Open the project folder with `os.Root`. Refuse `.mcpstet` unless `Lstat` reports a plain directory, and the baseline unless it reports a regular file. This catches Windows junctions, which do not carry Go's symlink flag. Do not check folders above the project, since some systems put a link there.
 
 **snapshot.** Create the file exclusively, so an existing baseline is never replaced. Remove the file if a write fails. A crash can leave a partial file, which then loads as corrupted.
@@ -241,9 +239,10 @@ Never reread the candidate to construct the approved data. A failed write must p
 
 **Confirmation.** Both writes require an interactive terminal for input and output, detected with `golang.org/x/term`. The reviewer types the server name. Pass confirmation in through an internal interface so tests can supply it. Do not add a public flag that skips it. An approval with no changes exits 0 without prompting or writing.
 
-- **Paging.** A review taller than the terminal is shown a screen at a time, with one row kept for the question. Enter shows the next screen; `q` skips to the summary, which is always shown in full and kept on one screen when it fits. The output cannot go to a pager, because stdout must be the terminal, and starting one would be a subprocess.
-- **Refusal.** Any other answer, closed input or Ctrl+C writes nothing and exits 4. The message quotes a wrong answer next to the expected name.
-- One reader goroutine serves the pages and the answer, so typed-ahead input is not lost.
+- **The review.** `snapshot` and `approve` show [one screen](v0.2/review.md#commands-at-the-prompt-built) and open an item when its number is typed. An item with a dangerous finding has to be opened first. The output cannot go to a pager, because stdout must be the terminal, and starting one would be a subprocess.
+- **Refusal.** `q`, a third wrong input in a row, Ctrl+C or the end of input, also right after the name without Enter, writes nothing and exits 4.
+- **Early input.** What was typed or pasted before a question is there is thrown away, so it cannot answer it. One goroutine reads a line for each question and never ahead. If the waiting input cannot be thrown away, the command stops with exit 3.
+- **The guard** still shows its review in full, a screen at a time, with `q` to skip to the summary. The rules for early input and the end of input hold for it too.
 
 ## Approval in CI
 

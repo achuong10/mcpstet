@@ -78,11 +78,41 @@ mcpstet diff export.json --name tickets       # show every change
 mcpstet approve export.json --name tickets    # review, then accept the new list
 ```
 
-`snapshot` and `approve` show the review in the terminal, a screen at a time when it
-is long: Enter shows more, `q` skips to the summary. The summary right before the
-question lists hidden characters by name and any external schema references. Type
-the server name to approve. Any other answer, or Ctrl+C, writes nothing. Commit the
-resulting `.mcpstet/tickets.json`.
+`snapshot` and `approve` show one screen that says what each tool can newly do, the
+most important first. Type a number to read a tool in full, with every changed word,
+and the server name to approve. A tool with a dangerous finding has to be opened first.
+`q` or Ctrl+C writes nothing. This is the change from Chrome DevTools MCP 1.13.0 to
+1.14.0:
+
+```text
+chrome-devtools: 4 changed, 29 the same
+
+No known risks found.
+
+[1] "get_css_styles"  changed
+      new text "computed styles," +562
+      removed text "Rules are ordered from" +42
+      new input "computedProperties", array, optional "Additional CSS pro" +136
+      and 1 more value
+[2] "list_console_messages"  changed
+      removed text "Filter messages by the service worker ID shown by list" +14
+      accepts less: no longer takes "serviceWorkerId"
+[3] "resize_page"  changed
+      new text "Requests the specified page dimensions. Chrome may enforce" +94
+      removed text "Resizes the page's window so that the page has specifi" +12
+[4] "take_screenshot"  changed
+      new input "omitBackground", boolean, optional "Hide the default whi" +112
+
+Candidate:
+      sha256:5798e1fdad8d4766d06ba1edd66c9b1989ccc453115fab3835f5816fc96c55c8
+Not opened yet: 4 of 4
+
+Type a number to read an item in full, all for everything, q to stop.
+Type chrome-devtools to approve this list:
+```
+
+v0.1.0 shows the whole review instead, a screen at a time. Commit the resulting
+`.mcpstet/<name>.json`.
 
 When `verify` or `diff` finds changes, it prints the commands to run next. Colors are
 on in a terminal; set `NO_COLOR` to turn them off.
@@ -100,7 +130,7 @@ on in a terminal; set `NO_COLOR` to turn them off.
 | 1 | The tool list or instructions changed |
 | 2 | Invalid arguments, export or baseline |
 | 3 | Missing file, I/O failure, conflicting write or no terminal to confirm |
-| 4 | Not approved: the answer was not the server name, or the review was stopped |
+| 4 | Not approved, or the review was stopped |
 
 A failed check names what changed and what to run next:
 

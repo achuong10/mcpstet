@@ -28,6 +28,9 @@ func TestMain(m *testing.M) {
 		fakeServer(os.Args[2])
 		return
 	}
+	if os.Getenv(slowly) != "" {
+		runInConsole()
+	}
 	os.Exit(m.Run())
 }
 

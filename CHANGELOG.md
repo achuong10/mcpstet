@@ -20,6 +20,15 @@ command line or the report format; the baseline format changes only with a new
 - Risk findings in the guard's reviews, for hidden text, orders to keep something from the
   user, private key files and others.
 
+### Changed
+
+- `snapshot` and `approve` ask on one screen. It says what each tool can newly do, such as
+  new inputs and looser rules, lists risk findings first, and opens a tool in full when
+  you type its number. A tool with a dangerous finding has to be opened before you can
+  approve.
+- What was typed before a question appears no longer answers it, and the server name
+  without Enter no longer approves.
+
 ## [0.1.0] - 2026-12-20
 
 First release.

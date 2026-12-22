@@ -274,7 +274,7 @@ func FuzzBreakRows(f *testing.F) {
 		f.Add(text, 21)
 	}
 	f.Fuzz(func(t *testing.T, text string, width int) {
-		if !isValid(text) || width < narrowest || width > maxFullWidth {
+		if !isValid(text) || width < MinColumns || width > maxFullWidth {
 			return
 		}
 		rows := breakRows(`  + `+Quote(text), width)

@@ -13,3 +13,15 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - Condition 4 also holds for a `$schema` inside the schema that changed or above it.
   - A text change that only moves blanks says `only blank text changed`.
   - `required` for a property that is new is said in its `new-input` line, without `must-send`.
+- Change 6, 2026-12-22: small gaps settled while building 1b, under change 3:
+  - `Item` keeps the names of its tools as they came from the server in `Names`, and what a new tool says about itself in `Hint`. `Title` holds only MCPstet's own name for an item, so escaping happens in one place. `Review` gets `Color`.
+  - An item shows its findings before its lines, as in the examples. Findings of one tool with the same meaning are one line that ends in `in <n> places`.
+  - The heading leaves out counts of zero. Without items above the groups it says `All <n> tools:`.
+  - A name with right-to-left letters is counted in `+<n>` in a row with several names. `list` shows it.
+  - `+<n>` after an excerpt counts the blank right before it too, as in the example with `+14`.
+  - The last column of the terminal stays empty, because some consoles start a new row once it is used.
+  - A first review whose export lacks the server's answer keeps the note of today: `Instructions: not in the export, so they will not be checked`.
+  - `all` has a last stop too, or the overview would push the end off the screen. A stop with more items after it says `Press Enter to go on.`
+  - At a page prompt, Enter and `more` go on. Anything else goes back to the question and does not count as opened.
+  - After `list` comes the question without the overview, which would push the names off the screen.
+  - With several unopened dangerous items the refusal says `Open [1] [5] first. They have dangerous findings.`
