@@ -20,11 +20,9 @@ func (a app) demo(args []string) (int, error) {
 	if len(args) > 0 {
 		return 0, invalid(errors.New("demo takes no options or arguments"))
 	}
-	var attack demo.Change
-	for _, c := range demo.Changes() {
-		if c.ID == demo.Attack {
-			attack = c
-		}
+	attack, err := demo.Find(demo.Attack)
+	if err != nil {
+		return 0, failed(err)
 	}
 	result, err := demo.Check(attack.Before, attack.After)
 	if err != nil {

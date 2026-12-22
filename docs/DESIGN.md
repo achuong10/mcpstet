@@ -341,7 +341,8 @@ Still not checked: prompts, resources, `serverInfo` and capabilities.
 | `internal/baseline` | Baseline format and safe storage |
 | `internal/diff` | Pure comparison, no I/O |
 | `internal/display` | Escaping, the review screen and the JSON report |
-| `internal/demo` | The made-up server and its changes, for `mcpstet demo`. No I/O |
+| `internal/demo` | The made-up server and its changes, for `mcpstet demo` and the project page. No I/O |
+| `cmd/demo-wasm` | The same demo as a program for a web page |
 
 The packages that only `mcpstet guard` uses are in [its own design](DESIGN-GUARD.md).
 

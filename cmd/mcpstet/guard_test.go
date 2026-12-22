@@ -671,7 +671,7 @@ func TestImportRules(t *testing.T) {
 			case "os":
 				allowed = !strings.HasPrefix(rel, "internal/gate/")
 			}
-			if strings.HasPrefix(rel, "internal/demo/") || rel == "cmd/mcpstet/demo.go" {
+			if strings.HasPrefix(rel, "internal/demo/") || strings.HasPrefix(rel, "cmd/demo-wasm/") || rel == "cmd/mcpstet/demo.go" {
 				// The demo changes nothing, because it cannot.
 				switch own, _ := strings.CutPrefix(name, module); own {
 				case "os", "internal/guard", "internal/clients", "internal/baseline", "internal/files":

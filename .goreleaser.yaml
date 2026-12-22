@@ -19,8 +19,27 @@ builds:
     # Same bytes for the same commit. Go stamps the version from the tag.
     mod_timestamp: "{{ .CommitTimestamp }}"
 
+  # The checker of the demo on the project page.
+  - id: demo
+    main: ./cmd/demo-wasm
+    binary: mcpstet-demo
+    env:
+      - CGO_ENABLED=0
+    goos: [js]
+    goarch: [wasm]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    hooks:
+      # The example is what this program answers.
+      post: node cmd/demo-wasm/run.mjs pack "{{ .Path }}" dist/demo-files
+
 archives:
-  - formats: [tar.gz]
+  - id: mcpstet
+    ids: [mcpstet]
+    formats: [tar.gz]
     format_overrides:
       - goos: windows
         formats: [zip]
@@ -29,6 +48,15 @@ archives:
       - LICENSE
       - THIRD-PARTY-NOTICES.txt
       - README.md
+  - id: demo
+    ids: [demo]
+    formats: [zip]
+    name_template: "mcpstet-demo_{{ .Version }}"
+    files:
+      - LICENSE
+      - THIRD-PARTY-NOTICES.txt
+      - src: dist/demo-files/*
+        strip_parent: true
 
 checksum:
   name_template: checksums.txt

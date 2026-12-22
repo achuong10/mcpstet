@@ -51,3 +51,10 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - `demo --help` is an argument like any other: exit 2, and the message says that the demo takes none.
   - `TestImportRules` also keeps files, settings and the guard out of `cmd/mcpstet/demo.go`.
   - The note on a blocked server is made in one place, `display.BlockedNote`, for the guard and the demo.
+- Change 10, 2026-12-22: small gaps settled while building 3b, under change 3:
+  - The program is about 1.8 MB with gzip, not 1.5 MB. The texts on the page say so. The limit stays 2 MB.
+  - `check` counts Unicode characters, so a text that the field takes is never refused.
+  - A `width` that is not a number counts as 40, and a `description` that is not a text as `null`. An `id` that is not a text is an invalid one.
+  - An item's `title` also says its state, as on the screen: `"read_ticket", changed`.
+  - `example.json` holds the change and its result at two widths, 40 for a phone and 80. The release makes it with the program that it ships.
+  - Go's license for `wasm_exec.js` is `wasm_exec.LICENSE.txt` in the zip, next to MCPstet's own and the notices for the program.
