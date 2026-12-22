@@ -85,8 +85,8 @@ func measure(c *change, l lists) measured {
 	result := diff.Compare(l.before, l.after)
 	if m.items = len(r.Items); m.items > 0 {
 		screen, more := r.Overview(width, height, 0, make([]bool, m.items))
-		m.oneScreen = !more
-		m.whole = !more && !cut(screen)
+		m.oneScreen = !more && namesAll(screen, r.Items)
+		m.whole = m.oneScreen && !cut(screen)
 	}
 	m.rows.overview = overviewRows(r)
 	v01, err := display.Comparison{Server: "server", Result: result, Candidate: l.after}.Review()
@@ -116,12 +116,27 @@ func decide(approved *catalog.Catalog, served []byte) (string, error) {
 
 var (
 	quoted  = regexp.MustCompile(`"(\\.|[^"\\])*"`)
-	missing = regexp.MustCompile(`\+\d`)
+	missing = regexp.MustCompile(`\+\d|\d more (value|change)|(new|removed) text in \d+ places($|[^:])`)
 )
 
-// cut reports whether an overview says that it leaves something out. It does
-// that with "+<n>", outside of anything it quotes.
-func cut(screen []byte) bool { return missing.Match(quoted.ReplaceAll(screen, nil)) }
+// cut reports whether an overview says that it leaves something out, outside of
+// anything it quotes. It does that with "+<n>", "<n> more values", "<n> more
+// changes", or "in <n> places" after an excerpt from one of them. If all of
+// them are there, it says "in <n> places:" before them.
+func cut(screen []byte) bool {
+	own := bytes.Join(bytes.Fields(quoted.ReplaceAll(screen, []byte(" "))), []byte(" "))
+	return missing.Match(own)
+}
+
+// namesAll reports whether every tool stands on the screen with its number.
+func namesAll(screen []byte, items []display.Item) bool {
+	for i, it := range items {
+		if it.Title == "" && !bytes.Contains(screen, fmt.Appendf(nil, `[%d] "`, i+1)) {
+			return false
+		}
+	}
+	return true
+}
 
 // overviewRows counts the rows of all pages.
 func overviewRows(r display.Review) int {

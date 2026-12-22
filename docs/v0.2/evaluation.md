@@ -26,7 +26,7 @@ The [HISTOR snapshot of 2026-10-20](https://zenodo.org/records/23512760) (CC-BY-
 | Measure | How | Target |
 | --- | --- | --- |
 | Shown whole | Share of changes whose overview at 80 by 24 shows every item and line, with no text cut | 70% |
-| On one screen | Share where every item has at least its title row on the first screen | 95% |
+| On one screen | Share where every item has at least its number and name on the first screen | 95% |
 | Length | Median, 90th percentile and largest number of rows: overview, v0.1 review, and `git diff --no-index` of the two lists as indented JSON | None. Published |
 | First reviews | The same rows for the latest list of every server | None. Published |
 | Nothing left out | Changes with a `diff.Change` that no line covers | 0 |

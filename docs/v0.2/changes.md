@@ -69,3 +69,10 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - The rows of v0.1 are what `mcpstet diff` prints for a change, and every item in full for a first review.
   - `-half`, `-seed` and `-only` are extra flags. A sample has a second folder with the blocked changes for the verdicts.
   - `TestImportRules` checks the released program only, so it skips `eval`, which starts `git`.
+- Change 12, 2026-12-22: tools with exactly the same change share one title, and rows that are left over show more of the new texts. Found by step 4b on the `tuning` half: 65% of the remote changes fit on one screen, mostly because one change was repeated in every tool. Approved by the user on 2026-12-22. Small gaps settled with it, under change 3:
+  - Names give way before the change itself does. Names that do not fit are in `+<n>` and in `list`.
+  - `ability.Line` gets `Whole`, every added or removed part of a text.
+  - Blank rows are left out where that lets everything show.
+  - More than 6 lines of an item can show once all other items have theirs.
+  - `eval` counts a tool as on one screen only if its number and name are there, not if it is one of `+<n>`.
+  - A fault from step 1a, found by a fuzz test: if a finding was only blanks at the end of a text, its excerpt was empty. It now starts at the first added word.

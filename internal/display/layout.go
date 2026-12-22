@@ -58,7 +58,11 @@ func glyphs(s string, limit int) (shown []string, more int) {
 func excerpt(s string, hidden, room int) quoted {
 	// Every character takes a column, so no more than room can fit.
 	shown, more := glyphs(s, max(room, 0))
-	hidden += more
+	return fit(shown, hidden+more, room)
+}
+
+// fit quotes as many of the characters as fit in room columns.
+func fit(shown []string, hidden, room int) quoted {
 	width := 2
 	for _, g := range shown {
 		width += columns(g)
@@ -139,6 +143,13 @@ func (f *flow) next() {
 // empty reports whether the row holds nothing yet.
 func (f *flow) empty() bool { return f.row.Len() == f.blank }
 
+// clone returns a flow that goes on where f is.
+func (f *flow) clone() *flow {
+	c := &flow{width: f.width, indent: f.indent, rows: slices.Clone(f.rows), used: f.used, blank: f.blank, full: f.full}
+	c.row.WriteString(f.row.String())
+	return c
+}
+
 // room is how many columns are left after gap blanks.
 func (f *flow) room(gap int) int {
 	if f.full {
@@ -181,6 +192,41 @@ func (f *flow) quote(before string, q quoted, after string, gap int) {
 	}
 	f.put(before+q.text, gap)
 	f.words(strings.TrimLeft(after, " ,;"), 1)
+}
+
+// quoteRows adds a quoted text that can go on in the next rows, up to most rows
+// in all. In every row the quote is closed and opened again, so no row starts
+// with the text. It reports whether all of s is shown.
+func (f *flow) quoteRows(s string, hidden, most, gap int) bool {
+	shown, more := glyphs(s, max(most, 1)*f.width)
+	if f.room(gap) < minExcerpt && fit(shown, hidden+more, f.room(gap)).hidden != hidden {
+		f.next()
+	}
+	for ; most > 1; most-- {
+		if q := fit(shown, hidden+more, f.room(gap)); q.hidden == hidden {
+			break // the rest fits in this row
+		}
+		// As much as fits, up to the last blank unless that is far away.
+		n, width, room := 0, 2, f.room(gap)
+		for n < len(shown) && width+columns(shown[n]) <= room {
+			width += columns(shown[n])
+			n++
+		}
+		for k := n; k > n*2/3; k-- {
+			if shown[k-1] == " " {
+				n = k
+				break
+			}
+		}
+		if n > 0 {
+			f.put(`"`+strings.Join(shown[:n], "")+`"`, gap)
+			shown = shown[n:]
+		}
+		f.next()
+	}
+	q := fit(shown, hidden+more, f.room(gap))
+	f.quote("", q, "", gap)
+	return q.hidden == hidden
 }
 
 // words adds fixed text, which can go on in the next row at every blank.

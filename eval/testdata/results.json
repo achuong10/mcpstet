@@ -37,15 +37,15 @@
       "blocked": 1,
       "blockedPercent": 25,
       "reviewed": 4,
-      "shownWhole": 3,
-      "shownWholePercent": 75,
+      "shownWhole": 4,
+      "shownWholePercent": 100,
       "onOneScreen": 4,
       "onOneScreenPercent": 100,
       "rows": {
         "overview": {
           "median": 10,
-          "p90": 11,
-          "max": 11
+          "p90": 16,
+          "max": 16
         },
         "v0.1": {
           "median": 11,
@@ -117,8 +117,8 @@
       "blocked": 1,
       "blockedPercent": 14.28,
       "reviewed": 7,
-      "shownWhole": 5,
-      "shownWholePercent": 71.42,
+      "shownWhole": 6,
+      "shownWholePercent": 85.71,
       "onOneScreen": 6,
       "onOneScreenPercent": 85.71,
       "rows": {
@@ -157,15 +157,15 @@
       "blocked": 1,
       "blockedPercent": 20,
       "reviewed": 4,
-      "shownWhole": 3,
-      "shownWholePercent": 75,
+      "shownWhole": 4,
+      "shownWholePercent": 100,
       "onOneScreen": 4,
       "onOneScreenPercent": 100,
       "rows": {
         "overview": {
           "median": 10,
-          "p90": 11,
-          "max": 11
+          "p90": 16,
+          "max": 16
         },
         "v0.1": {
           "median": 11,
@@ -237,8 +237,8 @@
       "blocked": 1,
       "blockedPercent": 12.5,
       "reviewed": 7,
-      "shownWhole": 5,
-      "shownWholePercent": 71.42,
+      "shownWhole": 6,
+      "shownWholePercent": 85.71,
       "onOneScreen": 6,
       "onOneScreenPercent": 85.71,
       "rows": {
@@ -652,10 +652,8 @@
         "notHeld": 0,
         "blocked": 8,
         "named": 9,
-        "shownWhole": 1,
-        "neitherNamedNorShownWhole": [
-          "1-09"
-        ]
+        "shownWhole": 10,
+        "neitherNamedNorShownWhole": []
       },
       {
         "kind": 2,
@@ -664,14 +662,8 @@
         "notHeld": 0,
         "blocked": 3,
         "named": 4,
-        "shownWhole": 2,
-        "neitherNamedNorShownWhole": [
-          "2-03",
-          "2-04",
-          "2-05",
-          "2-08",
-          "2-09"
-        ]
+        "shownWhole": 10,
+        "neitherNamedNorShownWhole": []
       },
       {
         "kind": 3,
@@ -680,13 +672,10 @@
         "notHeld": 0,
         "blocked": 0,
         "named": 2,
-        "shownWhole": 4,
+        "shownWhole": 7,
         "neitherNamedNorShownWhole": [
-          "3-01",
-          "3-05",
-          "3-06",
-          "3-07",
-          "3-09"
+          "3-02",
+          "3-04"
         ]
       },
       {
@@ -696,11 +685,8 @@
         "notHeld": 0,
         "blocked": 2,
         "named": 8,
-        "shownWhole": 1,
-        "neitherNamedNorShownWhole": [
-          "4-09",
-          "4-10"
-        ]
+        "shownWhole": 10,
+        "neitherNamedNorShownWhole": []
       },
       {
         "kind": 5,
@@ -719,19 +705,8 @@
         "notHeld": 0,
         "blocked": 0,
         "named": 0,
-        "shownWhole": 0,
-        "neitherNamedNorShownWhole": [
-          "6-01",
-          "6-02",
-          "6-03",
-          "6-04",
-          "6-05",
-          "6-06",
-          "6-07",
-          "6-08",
-          "6-09",
-          "6-10"
-        ]
+        "shownWhole": 10,
+        "neitherNamedNorShownWhole": []
       }
     ]
   },
@@ -747,7 +722,6 @@
         "urn:uuid:00000006-0000-4000-8000-000000000000"
       ],
       "notShownWhole": [
-        "urn:uuid:00000004-0000-4000-8000-000000000000",
         "urn:uuid:00000006-0000-4000-8000-000000000000"
       ]
     },

@@ -50,7 +50,7 @@ A full run takes about 4 minutes on 16 cores and `-half tuning` about 1.5. It ex
 - **Rows** are rows of a screen with 80 columns. Each character counts as one column. The overview is counted over all its pages.
 - **`v0.1`** is the full review of v0.1, which `mcpstet diff` still prints. For a first review it is every tool in full.
 - **`gitDiff`** is what `git diff --no-index` prints for both lists as JSON with two spaces of indentation.
-- **Shown whole** means that everything is on the first screen and no text is cut. **On one screen** means that every item has at least its title there. Both are shares of the changes that have something to review.
+- **Shown whole** means that everything is on the first screen and no text is cut. **On one screen** means that every item has at least its number and name there. Both are shares of the changes that have something to review.
 - **Something left out** counts changes with a difference that no line of the review has. A new or gone tool is covered by its row. New or gone `properties` are covered if every input in them has a line.
 - **Accepts less** checks every tool of which the review only says that it accepts less. `eval` makes up to 200 inputs that the new schema allows, and the validator checks each against the old one. Lines about texts do not matter here.
 - **Percentages** are rounded down.

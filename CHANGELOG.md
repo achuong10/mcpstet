@@ -26,8 +26,8 @@ command line or the report format; the baseline format changes only with a new
 
 - `snapshot`, `approve` and the guard ask on one screen. It says what each tool can newly do, such as
   new inputs and looser rules, lists risk findings first, and opens a tool in full when
-  you type its number. A tool with a dangerous finding has to be opened before you can
-  approve.
+  you type its number. Tools with exactly the same change are listed together. A tool
+  with a dangerous finding has to be opened before you can approve.
 - `guard on` also shows how a server starts, with its command and the names of its
   environment variables, and what changed there.
 - What was typed before a question appears no longer answers it, and the server name

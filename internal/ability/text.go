@@ -22,6 +22,8 @@ const (
 	// maxLead limits the words kept from before an excerpt. A row has no room
 	// for more.
 	maxLead = 100
+	// maxWhole limits the characters of all parts of a text together.
+	maxWhole = 2000
 )
 
 // place is one text that was added, removed or changed.
@@ -218,6 +220,7 @@ func (c *comparison) describeTexts() {
 	if new >= 0 {
 		l := line{Line: Line{Kind: Text, Tool: c.tool, Paths: paths, What: "new text", Rest: places(added)}}
 		c.quote(&l, c.texts[new].after, c.texts[new].added)
+		l.Whole = whole(c.texts, new, func(p place) (string, []stretch) { return p.after, p.added })
 		c.lines = append(c.lines, l)
 		paths = removedPaths
 	}
@@ -225,11 +228,44 @@ func (c *comparison) describeTexts() {
 		l := line{Line: Line{Kind: Text, Tool: c.tool, Paths: paths, What: "removed text", Rest: places(removed)}}
 		// Findings are about new text only.
 		quoteFrom(&l.Line, c.texts[gone].before, c.texts[gone].removed, c.texts[gone].removed[0].start, 0)
+		l.Whole = whole(c.texts, gone, func(p place) (string, []stretch) { return p.before, p.removed })
 		c.lines = append(c.lines, l)
 	}
 	if new < 0 && gone < 0 {
 		c.add(Text, paths, "only blank text changed")
 	}
+}
+
+// whole returns the stretches of all texts, those of the first one first, or
+// nil if they are too long together.
+func whole(texts []place, first int, of func(place) (string, []stretch)) []string {
+	var out []string
+	seen := map[string]bool{}
+	left := maxWhole
+	add := func(p place) bool {
+		text, stretches := of(p)
+		for _, s := range stretches {
+			part := single(text[s.start:s.end])
+			if seen[part] {
+				continue
+			}
+			if left -= utf8.RuneCountInString(part); left < 0 {
+				return false
+			}
+			seen[part] = true
+			out = append(out, part)
+		}
+		return true
+	}
+	if !add(texts[first]) {
+		return nil
+	}
+	for i, p := range texts {
+		if i != first && !add(p) {
+			return nil
+		}
+	}
+	return out
 }
 
 func appendStretch(list []stretch, s string, start, end int) []stretch {
@@ -261,7 +297,12 @@ func (c *comparison) quote(l *line, text string, added []stretch) {
 	} else {
 		end = len(text)
 	}
-	quoteFrom(&l.Line, text, added, f.Start, end)
+	start := f.Start
+	if single(text[start:end]) == "" {
+		// Blanks at the end of the text, which show as nothing.
+		start, end = added[0].start, 0
+	}
+	quoteFrom(&l.Line, text, added, start, end)
 }
 
 // quoteFrom quotes the stretch that start is in, from there on and at least up

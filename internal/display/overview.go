@@ -66,8 +66,11 @@ const (
 	minWidth, minHeight = 60, 20
 	// MinColumns is the width that rows are made for on any smaller screen.
 	MinColumns = 20
-	// maxItemLines is how many lines of an item the overview shows.
+	// maxItemLines is how many lines of an item the overview shows before all
+	// others have theirs.
 	maxItemLines = 6
+	// maxBlanks is how many blank rows an overview has.
+	maxBlanks = 4
 	// itemIndent is where the lines of an item start.
 	itemIndent = 6
 )
@@ -155,56 +158,126 @@ func (f *flow) numbers(items []int, after string) {
 // a small screen, and if the size is unknown, it returns everything at once.
 func (r Review) Overview(width, height, page int, opened []bool) (screen []byte, more bool) {
 	everything := width < minWidth || height < minHeight
-	o := overview{Review: r, width: clampWidth(width, maxWidth), lines: maxItemLines, opened: opened}
-	if everything {
-		o.lines = -1
-	}
+	o := overview{Review: r, width: clampWidth(width, maxWidth), opened: opened}
 	groups := o.groups()
-	listed := len(r.Items)
-	for listed > 0 && r.Items[listed-1].group != "" {
-		listed--
-	}
-
-	// A page needs room for its tallest title and the row that says what follows.
-	least := 5
-	for i := range listed {
-		least = max(least, len(o.title(i, o.entries(i)))+1)
-	}
+	o.blocks = r.blocks()
+	listed := len(o.blocks)
 
 	heading, findings, notes := o.heading(), o.findings(), o.notes()
 	draw := func(paged bool) ([]byte, bool) {
-		help := o.help(paged, len(groups) > 0)
-		space := height - len(heading) - len(findings) - len(notes) - len(help) - r.QuestionRows(o.width)
-		var blank []line
-		if everything || space-4 >= least {
-			blank = []line{{}}
-			space -= 4
+		// A page needs room for its tallest title and the row that says what
+		// follows.
+		least, cut := 5, false
+		for b := range listed {
+			least = max(least, len(o.title(b, o.entries(b)))+1)
+			cut = cut || o.leavesNamesOut(b)
 		}
-		space = max(space, 2)
+		help := o.help(paged, len(groups) > 0 || cut)
+		space := height - len(heading) - len(findings) - len(notes) - len(help) - r.QuestionRows(o.width)
+		blanks := 0
+		if everything || space-maxBlanks >= least {
+			blanks = maxBlanks
+		}
 		end := groups
 		if len(groups) > 0 && listed > 0 {
-			end = slices.Concat(blank, groups)
+			end = slices.Concat([]line{{}}, groups)
 		}
+		if !everything && !paged {
+			// Titles are worth more than blank rows.
+			for titles := o.titles(0, listed, space) + len(end); max(space-blanks, 2) < titles; blanks-- {
+				if blanks == 0 {
+					return nil, true
+				}
+			}
+		}
+		room := func() int { return max(space-blanks, 2) }
 
 		on := pageOf{0, listed, true}
 		if paged {
-			on = o.page(page, listed, len(end), space)
-		} else if !everything && o.titles(0, listed, space)+len(end) > space {
-			return nil, true
+			on = o.page(page, listed, len(end), room())
 		}
 		if on.start == on.end {
 			end = groups
 		}
 		if !on.last {
-			end = []line{{text: plural(len(r.Items)-on.end, "more item") + ". Type more to see them."}}
+			// The groups alone can be on the next page.
+			shown := 0
+			if on.end > 0 {
+				shown = o.blocks[on.end-1].end
+			}
+			end = []line{{text: plural(len(r.Items)-shown, "more item") + ". Type more to see them."}}
 		}
-		items := o.items(on.start, on.end, space-len(end), everything)
-		return o.join(heading, blank, findings, blank, items, end, blank, notes, blank, help), !on.last
+		items, all := o.items(on.start, on.end, room()-len(end), everything)
+		if !all && !everything {
+			// So are texts, if all of them fit then.
+			for was := blanks; blanks > 0; {
+				blanks--
+				if more, all := o.items(on.start, on.end, room()-len(end), false); all {
+					items, was = more, blanks
+					break
+				}
+				if blanks == 0 {
+					blanks = was
+					break
+				}
+			}
+		}
+		// The last ones to go stand around the items.
+		blank := func(n int) []line {
+			if blanks < n {
+				return nil
+			}
+			return []line{{}}
+		}
+		return o.join(heading, blank(3), findings, blank(1), items, end, blank(2), notes, blank(4), help), !on.last
 	}
-	if screen, more = draw(false); screen == nil {
-		screen, more = draw(true)
+	// Every name is there if there is room. Else tools with the same change get
+	// fewer rows for their names, so that the whole list stays on one screen,
+	// and so that the names leave room for the change itself.
+	o.nameRows = maxRow
+	if everything {
+		return draw(false)
 	}
-	return screen, more
+	for o.nameRows = o.mostNameRows(height); o.nameRows > 0; o.nameRows-- {
+		o.bare = false
+		if screen, more = draw(false); screen != nil && (!o.bare || o.nameRows == 1) {
+			return screen, more
+		}
+	}
+	o.nameRows = 1
+	return draw(true)
+}
+
+// block is a part of the list with one title: one item, or all tools with the
+// same change.
+type block struct{ start, end int }
+
+// blocks returns those of all items that are not in a group.
+func (r Review) blocks() []block {
+	var out []block
+	for i, it := range r.Items {
+		switch {
+		case it.group != "":
+			return out
+		case it.twin > 0 && i > 0 && r.Items[i-1].twin == it.twin:
+			out[len(out)-1].end++
+		default:
+			out = append(out, block{i, i + 1})
+		}
+	}
+	return out
+}
+
+// mostNameRows is how many rows the names of one block take, up to most.
+func (o overview) mostNameRows(most int) int {
+	o.nameRows = most
+	rows := 1
+	for b, at := range o.blocks {
+		if at.end-at.start > 1 {
+			rows = max(rows, len(o.title(b, 0))-1)
+		}
+	}
+	return min(rows, most)
 }
 
 // line is one row of a review.
@@ -235,10 +308,13 @@ func (r Review) join(blocks ...[]line) []byte {
 // overview draws one screen.
 type overview struct {
 	Review
-	width int
-	// lines is how many lines of an item to show at most, or -1 for all.
-	lines  int
+	width  int
 	opened []bool
+	blocks []block
+	// nameRows is how many rows the names of one block may take.
+	nameRows int
+	// bare is set if tools with the same change got too few lines for it.
+	bare bool
 }
 
 func (o overview) heading() []line {
@@ -364,25 +440,25 @@ func (o overview) help(paged, groups bool) []line {
 	return styled(styleDim, f.done())
 }
 
-// pageOf is the part of the listed items on one page. The last page also has
+// pageOf is the part of the blocks on one page. The last page also has
 // the groups.
 type pageOf struct {
 	start, end int
 	last       bool
 }
 
-// titles counts the rows of the titles from start to end, and stops counting
-// above most.
+// titles counts the rows of the titles of the blocks from start to end, and
+// stops counting above most.
 func (o overview) titles(start, end, most int) int {
 	rows := 0
-	for i := start; i < end && rows <= most; i++ {
-		rows += len(o.title(i, o.entries(i)))
+	for b := start; b < end && rows <= most; b++ {
+		rows += len(o.title(b, o.entries(b)))
 	}
 	return rows
 }
 
-// page finds page n, or the last one if there are not that many. Every item
-// gets at least its title, and every page at least one item.
+// page finds page n, or the last one if there are not that many. Every block
+// gets at least its title, and every page at least one block.
 func (o overview) page(n, listed, groups, space int) pageOf {
 	start := 0
 	for ; ; n-- {
@@ -405,33 +481,45 @@ func (o overview) page(n, listed, groups, space int) pageOf {
 	}
 }
 
-// items draws the items from start to end in at most space rows: every title,
+// drawn is a block with the lines that it shows so far.
+type drawn struct {
+	list []entry
+	rows [][]line // of each entry
+	// whole says for each entry that more rows would show no more of it.
+	whole []bool
+	shown int
+	high  bool
+}
+
+// items draws the blocks from start to end in at most space rows: every title,
 // then the lines of dangerous items, and then a line for each of the others in
-// turn, as long as there is room.
-func (o overview) items(start, end, space int, everything bool) []line {
-	type drawn struct {
-		entries [][]line
-		shown   int
-	}
-	all := make([]drawn, end-start)
-	for k := range all {
-		i := start + k
-		all[k].entries = o.drawEntries(i)
+// turn, as long as there is room. What is left goes to texts that are cut and
+// to the lines of long items. all reports whether nothing is missing.
+func (o *overview) items(start, end, space int, everything bool) (out []line, all bool) {
+	blocks := make([]drawn, end-start)
+	for k := range blocks {
+		d := &blocks[k]
+		first := o.blocks[start+k].start
+		d.list, d.high = o.list(first), o.Items[first].High()
+		for _, e := range d.list {
+			rows, whole := o.drawEntry(e, 1)
+			d.rows, d.whole = append(d.rows, rows), append(d.whole, whole)
+		}
 		if everything {
-			all[k].shown = len(all[k].entries)
+			d.shown = len(d.list)
 		} else {
-			space -= len(o.title(i, len(all[k].entries)))
+			space -= len(o.title(start+k, len(d.list)))
 		}
 	}
-	// add shows one more line of an item if it fits.
-	add := func(k int) bool {
-		d := &all[k]
-		if d.shown == len(d.entries) || d.shown == o.lines {
+	// add shows one more line of a block if it fits.
+	add := func(k, most int) bool {
+		d := &blocks[k]
+		if d.shown == len(d.list) || d.shown == most {
 			return false
 		}
-		left := len(d.entries) - d.shown
+		left := len(d.list) - d.shown
 		// The title gets shorter when it no longer says that lines are left.
-		cost := len(d.entries[d.shown]) + len(o.title(start+k, left-1)) - len(o.title(start+k, left))
+		cost := len(d.rows[d.shown]) + len(o.title(start+k, left-1)) - len(o.title(start+k, left))
 		if cost > space {
 			return false
 		}
@@ -439,32 +527,117 @@ func (o overview) items(start, end, space int, everything bool) []line {
 		d.shown++
 		return true
 	}
-	if !everything {
-		for k := range all {
-			for o.Items[start+k].High() && add(k) {
-			}
-		}
-		for turn := range o.lines {
-			for k := range all {
-				if !o.Items[start+k].High() && all[k].shown == turn {
-					add(k)
+	// longer gives the space that is left to texts that are cut, but only to
+	// those that then show everything if onlyWhole is set.
+	longer := func(high, onlyWhole bool) {
+		for k := range blocks {
+			d := &blocks[k]
+			for n := 0; d.high == high && n < d.shown && space > 0; n++ {
+				if d.whole[n] {
+					continue
+				}
+				rows, whole := o.drawEntry(d.list[n], len(d.rows[n])+space)
+				if cost := len(rows) - len(d.rows[n]); cost <= space && (whole || !onlyWhole && cost > 0) {
+					space -= cost
+					d.rows[n], d.whole[n] = rows, whole
 				}
 			}
 		}
 	}
-	var out []line
-	for k, d := range all {
-		out = append(out, o.title(start+k, len(d.entries)-d.shown)...)
-		for _, rows := range d.entries[:d.shown] {
+	if !everything {
+		for k := range blocks {
+			for blocks[k].high && add(k, maxItemLines) {
+			}
+		}
+		for turn := range maxItemLines {
+			for k := range blocks {
+				if !blocks[k].high && blocks[k].shown == turn {
+					add(k, maxItemLines)
+				}
+			}
+		}
+		longer(true, false)
+		longer(false, true)
+		for k := range blocks {
+			for blocks[k].high && add(k, len(blocks[k].list)) {
+			}
+		}
+		for added := true; added; {
+			added = false
+			for k := range blocks {
+				added = add(k, len(blocks[k].list)) || added
+			}
+		}
+		longer(false, false)
+	}
+	all, o.bare = true, false
+	for k, d := range blocks {
+		at := o.blocks[start+k]
+		o.bare = o.bare || at.end-at.start > 1 && d.shown < min(len(d.list), maxItemLines)
+		all = all && d.shown == len(d.list) && !slices.Contains(d.whole[:d.shown], false)
+		out = append(out, o.title(start+k, len(d.list)-d.shown)...)
+		for _, rows := range d.rows[:d.shown] {
 			out = append(out, rows...)
 		}
 	}
-	return out
+	return out, all
 }
 
-// title draws the first row of an item, which says how many of its lines are
-// left out.
-func (o overview) title(i, left int) []line {
+// title draws the first row of a block, which says how many of its lines are
+// left out. Tools with the same change have their names in the next rows.
+func (o overview) title(b, left int) []line {
+	at := o.blocks[b]
+	if at.end-at.start == 1 {
+		return o.itemTitle(at.start, left)
+	}
+	f := newFlow(o.width, itemIndent)
+	f.words(fmt.Sprintf("The same change in %d tools:", at.end-at.start), 0)
+	f.linesLeft(left)
+	rows, _ := o.twinNames(at)
+	return append(styled(styleBold, f.done()), styled("", rows)...)
+}
+
+// twinNames draws the numbers and names of tools with the same change, and says
+// how many are left out.
+func (o overview) twinNames(at block) (rows []string, left int) {
+	f := indented(o.width, itemIndent)
+	names := make([]string, at.end-at.start)
+	for k := range names {
+		names[k] = o.Items[at.start+k].Names[0]
+	}
+	for k, name := range names {
+		before := number(at.start+k) + " "
+		text := shortName(name, o.width-itemIndent-len(before))
+		if !f.empty() && f.room(1) < len(before)+text.columns() {
+			f.next()
+		}
+		if len(f.rows)+1 >= o.nameRows {
+			left = f.names(names[k:], 1, func(n int) string { return number(at.start + k + n) })
+			break
+		}
+		f.quote(before, text, "", 1)
+	}
+	return f.done(), left
+}
+
+func (o overview) leavesNamesOut(b int) bool {
+	at := o.blocks[b]
+	if at.end-at.start == 1 {
+		return false
+	}
+	_, left := o.twinNames(at)
+	return left > 0
+}
+
+// linesLeft says how many lines are not shown.
+func (f *flow) linesLeft(left int) {
+	if left > 0 {
+		f.words("(+"+plural(left, "line")+")", 2)
+	}
+}
+
+// itemTitle draws the title of one item.
+func (o overview) itemTitle(i, left int) []line {
 	it := o.Items[i]
 	f := newFlow(o.width, itemIndent)
 	f.put(number(i), 0)
@@ -481,9 +654,7 @@ func (o overview) title(i, left int) []line {
 		f.fill("on %q", []string{it.Behind}, 1)
 	}
 	f.words(it.state(), 2)
-	if left > 0 {
-		f.words("(+"+plural(left, "line")+")", 2)
-	}
+	f.linesLeft(left)
 	return styled(styleBold, f.done())
 }
 
@@ -494,16 +665,17 @@ func (it Item) state() string {
 	return it.State
 }
 
-// names adds as many names as fit in the row, and "+<n>" for the others.
-// before, if any, returns what comes right before a name.
-func (f *flow) names(names []string, gap int, before func(k int) string) {
+// names adds as many names as fit in the row, and "+<n>" for the others, which
+// it counts. before, if any, returns what comes right before a name.
+func (f *flow) names(names []string, gap int, before func(k int) string) (left int) {
 	prefix := func(k int) string {
 		if before == nil {
 			return ""
 		}
 		return before(k) + " "
 	}
-	left, shown := len(names), false
+	left = len(names)
+	shown := false
 	for k, name := range names {
 		if hasRightToLeft(name) && left > 1 {
 			// Nothing could follow it, not even the count.
@@ -533,6 +705,7 @@ func (f *flow) names(names []string, gap int, before func(k int) string) {
 	if left > 0 {
 		f.put(strings.TrimSpace(missing(left)), gap)
 	}
+	return left
 }
 
 // entry is what the overview shows about an item: findings with the same
@@ -565,29 +738,32 @@ func (o overview) list(i int) []entry {
 	return out
 }
 
-// entries counts the lines of an item.
-func (o overview) entries(i int) int { return len(o.list(i)) }
+// entries counts the lines of a block.
+func (o overview) entries(b int) int { return len(o.list(o.blocks[b].start)) }
 
-func (o overview) drawEntries(i int) [][]line {
-	var out [][]line
-	for _, e := range o.list(i) {
-		f := indented(o.width, itemIndent)
-		if e.line != nil {
-			f.ability(*e.line)
-			out = append(out, styled("", f.done()))
-			continue
+// drawEntry draws a line. Its text, if any, takes up to most rows. whole
+// reports whether more of them would show no more of it.
+func (o overview) drawEntry(e entry, most int) (rows []line, whole bool) {
+	f := indented(o.width, itemIndent)
+	if e.line != nil {
+		if len(e.line.Whole) > 0 {
+			all := f.clone()
+			if all.wholeText(*e.line, most) {
+				return styled("", all.done()), true
+			}
 		}
-		f.words(e.finding.level()+e.finding.What, 0)
-		if e.places > 1 {
-			f.words(fmt.Sprintf("in %d places", e.places), 1)
-		}
-		style := styleYellow
-		if e.finding.High {
-			style = styleRed
-		}
-		out = append(out, styled(style, f.done()))
+		whole = f.ability(*e.line, most) && len(e.line.Whole) == 0
+		return styled("", f.done()), whole
 	}
-	return out
+	f.words(e.finding.level()+e.finding.What, 0)
+	if e.places > 1 {
+		f.words(fmt.Sprintf("in %d places", e.places), 1)
+	}
+	style := styleYellow
+	if e.finding.High {
+		style = styleRed
+	}
+	return styled(style, f.done()), true
 }
 
 const (
@@ -600,32 +776,63 @@ const (
 	maxRow = 2 * maxWidth
 )
 
-// ability adds what a tool can newly do. The excerpt gets what is left of the
-// row, and earlier words of the text fill it up.
-func (f *flow) ability(l ability.Line) {
+// wholeText adds a line with every part of its text, in at most most rows. If
+// that is not enough, it returns false.
+func (f *flow) wholeText(l ability.Line, most int) bool {
 	f.fill(l.What, l.Names, 1)
-	if l.Detail != "" {
-		if f.room(1) < minExcerpt && f.room(1) < excerpt(l.Detail, l.Hidden, minExcerpt).columns() {
-			f.next()
-		}
-		room := f.room(1)
-		if after := columns(l.Rest) + 1; l.Rest != "" && room-after >= minExcerpt {
-			room -= after
-		}
-		text := excerpt(l.Detail, l.Hidden, room)
-		for start := len(l.Lead); start > 0; {
-			// One more word of what comes before, if all of it still fits.
-			start = strings.LastIndexByte(strings.TrimRight(l.Lead[:start], " "), ' ') + 1
-			lead := l.Lead[start:]
-			longer := excerpt(lead+l.Detail, max(l.Hidden-utf8.RuneCountInString(lead), 0), maxRow)
-			if longer.columns() > room {
-				break
-			}
-			text = longer
-		}
-		f.quote("", text, "", 1)
+	if l.Rest != "" {
+		f.words(l.Rest+":", 1)
 	}
+	for _, part := range l.Whole {
+		if left := most - len(f.rows); left < 1 || !f.quoteRows(part, 0, left, 1) {
+			return false
+		}
+	}
+	return len(f.rows) < most
+}
+
+// ability adds what a tool can newly do. The excerpt gets what is left of the
+// row, or most rows, and earlier words of the text fill it up. It reports
+// whether more rows would show no more of the excerpt.
+func (f *flow) ability(l ability.Line, most int) (whole bool) {
+	f.fill(l.What, l.Names, 1)
+	if l.Detail == "" {
+		f.words(l.Rest, 1)
+		return true
+	}
+	before := l.Lead
+	hidden := func() int { return max(l.Hidden-utf8.RuneCountInString(before), 0) }
+	if most > 1 {
+		// As many of the words before it as still leave room for all of it.
+		quote := func(f *flow) bool { return f.quoteRows(before+l.Detail, hidden(), most, 1) }
+		for before != "" && !quote(f.clone()) {
+			_, before, _ = strings.Cut(before, " ")
+		}
+		whole = quote(f) && before == l.Lead
+		f.words(l.Rest, 1)
+		return whole
+	}
+	if f.room(1) < minExcerpt && f.room(1) < excerpt(l.Detail, l.Hidden, minExcerpt).columns() {
+		f.next()
+	}
+	room := f.room(1)
+	if after := columns(l.Rest) + 1; l.Rest != "" && room-after >= minExcerpt {
+		room -= after
+	}
+	text := excerpt(l.Detail, l.Hidden, room)
+	for start := len(l.Lead); start > 0; {
+		// One more word of what comes before, if all of it still fits.
+		start = strings.LastIndexByte(strings.TrimRight(l.Lead[:start], " "), ' ') + 1
+		lead := l.Lead[start:]
+		longer := excerpt(lead+l.Detail, max(l.Hidden-utf8.RuneCountInString(lead), 0), maxRow)
+		if longer.columns() > room {
+			break
+		}
+		text = longer
+	}
+	f.quote("", text, "", 1)
 	f.words(l.Rest, 1)
+	return text.hidden == hidden()
 }
 
 // groupName turns what one tool says about itself into the name of a group.
@@ -688,7 +895,7 @@ func (r Review) List(width int) []byte {
 	o := overview{Review: r, width: clampWidth(width, maxWidth)}
 	var out []line
 	for i := range r.Items {
-		out = append(out, o.title(i, 0)...)
+		out = append(out, o.itemTitle(i, 0)...)
 	}
 	for i := range out {
 		out[i].style = ""
