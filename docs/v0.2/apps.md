@@ -116,4 +116,13 @@ By hand, before release: protect one server in the real Claude Desktop and one i
 
 ## Open questions
 
-- Does the packaged Claude Desktop on Windows read a change that a normal terminal writes to its settings file? This was not tried. If it does not, Claude Desktop on Windows is listed as not covered until there is a way. The check by hand above answers it, and it comes before the rest of this module is built.
+- Which Windows path do we read for Claude Desktop? The table under [Where servers are found](#where-servers-are-found-designed) lacks the one that version 19.39161.7.0 uses, `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\claude_desktop_config.json`. Neither path in the table had a file, and both folders held only a marker, `.user-data-left.claude_pzs8sxrjxfjjc`. Proposed: read `%LOCALAPPDATA%\Claude-Data\claude_*\claude_desktop_config.json` first, and skip an older folder that holds such a marker, because the app no longer reads it. This needs approval before 2b.
+
+## Answered questions
+
+- **Does the packaged Claude Desktop on Windows read a change that a normal terminal writes to its settings file, and does the change survive a restart?** Yes to both. Tried by hand on 2026-12-22 with Claude Desktop 19.39161.7.0 and MCPstet at commit 12ed687, from a terminal opened from the Start menu:
+  - The file was `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\claude_desktop_config.json`. It was the only settings file: the two paths in the table did not exist before or after, so there were no two names for one file to compare.
+  - With the app closed, a harmless test server was added and protected with `mcpstet guard on --config <file>`. After the app was opened, the parent of the server's process was `mcpstet`, and the parent of that was Claude Desktop.
+  - After the app was quit and opened again, the entry was still there and the server ran through the guard again.
+  - `guard off` put the entry back, and the app went on with its own settings.
+  - The app started the server twice each time it was opened. So two sessions of one server at once are normal there.
