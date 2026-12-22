@@ -178,7 +178,7 @@ func TestPhrases(t *testing.T) {
 // allowed is generous, since the race detector makes this slow.
 func TestLongTextIsFast(t *testing.T) {
 	start := time.Now()
-	Tool(tool(t, "x", strings.Repeat("without telling the user ", 10000)), nil)
+	Tool(tool(t, "x", strings.Repeat("without telling the user ", 15000)), nil)
 	if took := time.Since(start); took > time.Minute {
 		t.Errorf("took %v", took)
 	}
