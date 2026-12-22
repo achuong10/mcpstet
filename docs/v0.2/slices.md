@@ -8,7 +8,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 - **Read only:** this section, the table, and your slice's entry, then the sections and decisions the entry lists. A section `<file>: <heading>` runs to the next heading of the same or higher level; match the heading's whole words, ignoring a trailing parenthetical such as "(designed)"; a cited heading whose words also start a longer heading means the shorter one. `<file>: <heading>, the <name> bullet` is that bullet or bold paragraph only. `<code file>` (`<name>`) is that function or block. Files without a folder are in `docs/v0.2`. Find a decision by searching for it in `decisions.md`; a guard decision is in `docs/DESIGN-GUARD.md`. Not other slices, not whole documents.
 - **Follow one hop:** if what you read cites something you need, read that one citation. Report what the entry was missing, so it can be added.
 - **Before starting:** every slice in your entry's **After** is Done in the table, and everything in **Needs built** exists. If not, or if your row says blocked, stop and say why.
-- **Ask first:** any change to the design beyond its status tags, any new dependency, and anything outside the working copy: pushing, opening or merging a pull request, tagging, releasing, publishing, starting a real MCP server, or changing the settings of a real app. If the design and the code disagree, stop and ask.
+- **Ask first:** any change to the design beyond its status tags and the small gaps of [change 3](changes.md), any new dependency, and anything outside the working copy: pushing, opening or merging a pull request, tagging, releasing, publishing, starting a real MCP server, or changing the settings of a real app. If the design and the code disagree, stop and ask.
 - **Stay in scope:** leave what **Not in this slice** names to its slice.
 - **Needs a person** lists what an agent must not do or decide. Do the rest, then stop and say exactly what the person has to do. Never fill in their result.
 - **Verify:** before each commit `go build ./cmd/mcpstet`, `go vet ./...`, `go test ./...`, and `gofmt -l .` and `go mod tidy -diff` print nothing. Before a push also `go generate ./cmd/mcpstet` leaves `git status` clean, and the fuzz runs listed in `CONTRIBUTING.md` pass. `go test -race ./...` needs a C compiler; without one, CI runs it. From 4a on, a slice that touches `eval` or a package it imports also runs `go vet ./...` and `go test ./...` in `eval`. Slices 6a and 6b use the commands of the site's repository.
@@ -19,7 +19,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 1a | Say what a tool can newly do | none | | 2a | to do |
 | 1b | One-screen review for `snapshot` and `approve` | 1a | | 2a | to do |
 | 1c | The same review for the guard | 1b | | 2a | to do |
-| 2a | Check Claude Desktop's settings on Windows | none | | 1a, 1b, 1c, 3a, 3b, 4a, 4b, 4c, 6a, 6b | to do |
+| 2a | Check Claude Desktop's settings on Windows | none | | 1a, 1b, 1c, 3a, 3b, 4a, 4b, 4c, 6a, 6b | Done (52ab85a) |
 | 2b | Find and protect servers in three apps | 1c, 2a | | 3a, 3b, 4a, 4b, 4c, 6a, 6b | to do |
 | 3a | `mcpstet demo` and the first minute | 1c | | 2a, 2b, 4a, 4b, 4c, 5a | to do |
 | 3b | The checker for the browser | 3a | | 2a, 2b, 4a, 4b, 4c, 5b | to do |
