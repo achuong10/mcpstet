@@ -13,7 +13,8 @@ are all welcome.
   [docs/DESIGN.md](docs/DESIGN.md), so a change in behavior starts as a change to that
   file. Some things are out of scope on purpose: only `mcpstet guard` starts servers,
   and there is no flag that skips the confirmation. The guard has its own
-  [design](docs/DESIGN-GUARD.md).
+  [design](docs/DESIGN-GUARD.md), and so does the [next version](docs/v0.2/README.md).
+  Its `eval` folder will be a separate Go module.
 
 ## Development
 

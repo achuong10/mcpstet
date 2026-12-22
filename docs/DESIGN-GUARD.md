@@ -175,6 +175,8 @@ The client starts `mcpstet guard run --id <id> -- <original command>` instead of
 
 ## Finding and changing client settings (built)
 
+[v0.2: apps](v0.2/apps.md) is designed and not built. It adds Claude Desktop and Cursor, and changes the `Not checked` line below.
+
 `guard on` reads `~/.claude.json`, or the one in `CLAUDE_CONFIG_DIR` if that is set: the top-level `mcpServers` (user scope) and `projects.<path>.mcpServers` (local scope). It also reads the `.mcp.json` of the project it is run in, as described in [Shared project servers](#shared-project-servers-built). `--config <file>` reads another file with a top-level `mcpServers` instead of all of these, which is also how Claude Desktop and Cursor store theirs.
 
 **The change.** Only `command` and `args` of a server entry change, and `env` stays as it is:
@@ -221,6 +223,8 @@ A project's `.mcp.json` is shared through Git, and teammates may not have MCPste
 - Claude Code asks before it first uses a shared server, but not a private one. The review in `guard on` takes the place of that question, and says so.
 
 ## Reviewing (built)
+
+[v0.2: review](v0.2/review.md) is designed and not built. It replaces the screen in step 2 and how the question in step 3 is asked.
 
 `guard review [server]` goes through the servers with held changes. It does not start any server.
 
@@ -278,6 +282,8 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 - Apart from definitions found in results, and the `server` argument of the call that returned one, no tool calls, results, arguments or environment values are ever stored.
 
 ## Interfaces (built)
+
+[v0.2: apps](v0.2/apps.md#interfaces-designed) is designed and not built. It adds `--app` to `guard on`, `guard off` and `guard status`, and `app` to the JSON.
 
 | Command | Options | Writes |
 | --- | --- | --- |
@@ -454,7 +460,7 @@ Made together with build step 1.
 8. **Held instructions are replaced by the approved text.** Rejected: sending none, which could drop safety guidance the user relies on. Assumed: instructions were not part of the question.
 9. **Edit the client's settings in place, without a backup copy.** The file can hold secrets, and the change can be undone from the entry itself. Rejected: a backup folder. Assumed: small and reversible.
 10. **Fixed rules only, no language model.** They work offline and cannot be talked round. Rejected: a model review in the first version. Assumed: the user accepted this order when it was proposed.
-11. **Claude Code and local servers first.** Rejected: many clients at once. Assumed: see Assumptions.
+11. **Claude Code and local servers first.** Rejected: many clients at once. Assumed: see Assumptions. Extended by [decision 2 of v0.2](v0.2/decisions.md): Claude Desktop and Cursor follow.
 12. **Store data in the home folder, not `%APPDATA%`.** Rejected: the usual Windows place, which packaged apps see differently. Assumed: technical.
 13. **Say "partly protected", record definitions when first seen, and hold them when they change.** Rejected: holding every new one, which makes searching unusable, and only warning, which misses changes that can be caught. Assumed: proposed to the user, who chose the direction but did not discuss the details.
 14. **A high finding inside a result does not stop the server.** Rejected: the rule for a server's own tools, because one bad entry in a public catalog would stop everything. Assumed: it narrows decision 3.
@@ -490,3 +496,4 @@ None.
 - Change 7, 2026-12-20: fixes from a code review and tests of the risk areas, in Checking results, What this misses, Fresh approvals, Reviewing, Rules and limits, Data and Tests. The user approved decision 28 on 2026-12-20.
 - Change 8, 2026-12-20: a block survives other open sessions (decision 29; in What happens to each change, Reviewing, Data, Failure handling and Tests). The user approved it on 2026-12-20. The details are assumed.
 - Change 9, 2026-12-22: `conceal` and `override` find more wordings, `conceal` blocks fewer ordinary ones, and `withhold` is new (in Risk rules). The user asked for wider rules with a set of test phrases on 2026-12-22. The wordings and the level of `withhold` are assumed.
+- Change 10, 2026-12-22: the [v0.2 design](v0.2/README.md) extends this one (decision 11; pointers in Finding and changing client settings, Reviewing and Interfaces). The user approved it on 2026-12-22.
