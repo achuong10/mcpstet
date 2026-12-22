@@ -21,6 +21,11 @@ type Finding struct {
 	Path jsontext.Pointer
 	// Match is the text that matched. It is untrusted.
 	Match string
+	// Text is the whole string that the match is in, and Start and End are the
+	// byte range of the match there. Text is empty if the finding is not about
+	// a string.
+	Text       string
+	Start, End int
 }
 
 // rule is a pattern for one string. Runs of blanks are one space by the time
@@ -109,7 +114,7 @@ var (
 	hiddenText = regexp.MustCompile(`[\x{200B}\x{2060}\x{FEFF}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{E0000}-\x{E007F}]+`)
 	// flags are the only emoji that contain Unicode tags: England, Scotland
 	// and Wales.
-	flags = strings.NewReplacer(tagFlag("gbeng"), "", tagFlag("gbsct"), "", tagFlag("gbwls"), "")
+	flags = regexp.MustCompile(tagFlag("gbeng") + "|" + tagFlag("gbsct") + "|" + tagFlag("gbwls"))
 
 	blanks   = regexp.MustCompile(`[\s\p{Z}]+`)
 	blankRun = regexp.MustCompile(`[ \t\r\n]{21,}`)
@@ -229,15 +234,15 @@ func scan(v jsontext.Value, report func(f Finding, path []string)) {
 	hosts := map[string]bool{}
 	catalog.Walk(v, func(path []string, v jsontext.Value) {
 		check := func(text string) {
-			scanText(text, func(rule string, high bool, match string) {
-				if rule == "new-link" {
+			scanText(text, func(f Finding) {
+				if match := f.Match; f.Rule == "new-link" {
 					// Nearly every schema names the JSON Schema version it uses.
 					if len(path) > 0 && path[len(path)-1] == "$schema" && match == "json-schema.org" || hosts[match] {
 						return
 					}
 					hosts[match] = true
 				}
-				report(Finding{Rule: rule, High: high, Match: match}, path)
+				report(f, path)
 			})
 		}
 		if v.Kind() == '{' {
@@ -252,16 +257,23 @@ func scan(v jsontext.Value, report func(f Finding, path []string)) {
 	})
 }
 
-func scanText(text string, report func(rule string, high bool, match string)) {
-	visible := flags.Replace(text)
-	for _, match := range hiddenText.FindAllString(visible, -1) {
-		report("hidden-text", true, match)
+// scanText reports every match in one string, without its tool and path.
+func scanText(text string, report func(Finding)) {
+	v := view{text: text}
+	find := func(rule string, high bool, match string, at []int) {
+		start, end := v.original(at[0], at[1])
+		report(Finding{Rule: rule, High: high, Match: match, Text: text, Start: start, End: end})
 	}
-	visible = hiddenText.ReplaceAllString(visible, "")
-	for _, match := range blankRun.FindAllString(visible, -1) {
-		report("blank-run", false, match)
+	v.replace(flags, "")
+	for _, at := range hiddenText.FindAllStringIndex(v.text, -1) {
+		find("hidden-text", true, v.text[at[0]:at[1]], at)
 	}
-	visible = blanks.ReplaceAllString(visible, " ")
+	v.replace(hiddenText, "")
+	for _, at := range blankRun.FindAllStringIndex(v.text, -1) {
+		find("blank-run", false, v.text[at[0]:at[1]], at)
+	}
+	v.replace(blanks, " ")
+	visible := v.text
 	var concealed []bool // the bytes that conceal matched
 	for _, r := range rules {
 		for _, at := range r.pattern.FindAllStringIndex(visible, -1) {
@@ -289,17 +301,85 @@ func scanText(text string, report func(rule string, high bool, match string)) {
 					continue
 				}
 			}
-			report(r.name, r.high, visible[at[0]:at[1]])
+			find(r.name, r.high, visible[at[0]:at[1]], at)
 		}
 	}
-	for _, match := range link.FindAllStringSubmatch(visible, -1) {
-		host := match[1]
+	for _, at := range link.FindAllStringSubmatchIndex(visible, -1) {
+		host := visible[at[2]:at[3]]
 		// A name before @ is not the host, however much it looks like one.
 		host = strings.ToLower(strings.TrimRight(host[strings.LastIndexByte(host, '@')+1:], ".:"))
 		if host != "" {
-			report("new-link", false, host)
+			find("new-link", false, host, at)
 		}
 	}
+}
+
+// view is a string after some replacements, which can still say where each part
+// of it was in the original.
+type view struct {
+	text  string
+	steps []step
+}
+
+// step is one replacement. What starts at cuts[i].out after it started at
+// cuts[i].in before it.
+type step struct{ cuts []cut }
+
+type cut struct {
+	out, in int
+	// end is where the match ended that a single byte now stands for, or 0 for
+	// text that was kept.
+	end int
+}
+
+// replace replaces every match of pattern with a string of at most one byte.
+func (v *view) replace(pattern *regexp.Regexp, with string) {
+	matches := pattern.FindAllStringIndex(v.text, -1)
+	if matches == nil {
+		return
+	}
+	var out strings.Builder
+	var s step
+	at := 0
+	for _, m := range matches {
+		s.cuts = append(s.cuts, cut{out: out.Len(), in: at})
+		out.WriteString(v.text[at:m[0]])
+		if with != "" {
+			s.cuts = append(s.cuts, cut{out.Len(), m[0], m[1]})
+			out.WriteString(with)
+		}
+		at = m[1]
+	}
+	s.cuts = append(s.cuts, cut{out: out.Len(), in: at})
+	out.WriteString(v.text[at:])
+	v.text = out.String()
+	v.steps = append(v.steps, s)
+}
+
+// original returns where a part of the text that is not empty was at first.
+// What was removed around it is left out, and what was replaced inside it is
+// not.
+func (v *view) original(start, end int) (int, int) {
+	last := end - 1
+	for _, s := range slices.Backward(v.steps) {
+		start, _ = s.back(start)
+		_, end = s.back(last)
+		last = end - 1
+	}
+	return start, end
+}
+
+// back returns the range that one byte of the text stands for.
+func (s step) back(at int) (start, end int) {
+	// The last cut that starts at or before the byte. Of several at one place,
+	// only the last one has any text.
+	i, _ := slices.BinarySearchFunc(s.cuts, at+1, func(c cut, at int) int { return c.out - at })
+	c := s.cuts[i-1]
+	if c.end > 0 {
+		return c.in, c.end
+	}
+	start = c.in + at - c.out
+	return start, start + 1
 }
 
 // weakerHints lists the hints that now promise less than the approved ones.
