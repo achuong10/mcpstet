@@ -2,6 +2,7 @@ package display
 
 import (
 	"cmp"
+	"encoding/json/jsontext"
 	"fmt"
 	"io"
 	"runtime"
@@ -23,6 +24,9 @@ type Item struct {
 	Title string
 	// Names are the tool, or all removed ones. They are untrusted.
 	Names []string
+	// Via is the tool whose results hold this one, and Behind the server behind
+	// it, if any. They are untrusted.
+	Via, Behind string
 	// State is "new", "changed", "removed", "missing from the export" or "".
 	State string
 	// Hint is what a new tool says about itself, or "".
@@ -43,6 +47,7 @@ type Item struct {
 // Ranks of what is not a line, see [ability.Kind.Rank].
 const (
 	rankHigh       = 1
+	rankStart      = 2
 	rankLoadsTools = 3
 	rankNotice     = 8
 	rankLast       = 11
@@ -65,22 +70,63 @@ func (it Item) High() bool {
 	return slices.ContainsFunc(it.Findings, func(f Finding) bool { return f.High })
 }
 
-// NewReview describes list for a person who decides about it. approved is what
-// was approved before, or nil for a first review.
+// Subject is what a person decides about in one review.
+type Subject struct {
+	Server string
+	// Approved is what was approved before, or nil for a first review.
+	Approved, List *catalog.Catalog
+	// Start is how the server starts, or nil in a review that starts nothing.
+	// With it, a changed tool that loads others always gets a finding, and else
+	// only if it did not do so before.
+	Start *Start
+	// Results are the definitions found in results, in order.
+	Results []Definition
+	Notes   []Note
+}
+
+// Definition is a tool that another tool returned in its results.
+type Definition struct {
+	Via string
+	// Server is the server behind that has it, or "".
+	Server string
+	// Content is the definition, and Approved the approved one or nil.
+	Content, Approved jsontext.Value
+}
+
+// NewReview is the review of a list on its own.
 func NewReview(server string, approved, list *catalog.Catalog, notes ...Note) (Review, error) {
-	r := Review{Server: server, First: approved == nil, Notes: notes}
-	b := builder{first: r.First, budget: new(words.Budget)}
-	_, err := render(func(w io.Writer) {
+	return Subject{Server: server, Approved: approved, List: list, Notes: notes}.Review()
+}
+
+// Review describes everything that is new for the person who decides about it.
+func (s Subject) Review() (Review, error) {
+	r := Review{Server: s.Server, First: s.Approved == nil, Notes: s.Notes}
+	results, err := inResults(s.Results)
+	if err != nil {
+		return Review{}, err
+	}
+	b := builder{first: r.First, allLoaders: s.Start != nil, budget: new(words.Budget)}
+	_, err = render(func(w io.Writer) {
 		b.screen = w.(*screen)
-		b.add(cmp.Or(approved, &catalog.Catalog{}), list)
+		if s.Start != nil {
+			b.start(*s.Start)
+		}
+		b.add(cmp.Or(s.Approved, &catalog.Catalog{}), s.List, results)
 	})
 	if err != nil {
 		return Review{}, err
 	}
 	r.Counts = b.counts
 	r.Items = b.items
+	for _, t := range results {
+		if t.old == nil {
+			r.Results.Added++
+		} else {
+			r.Results.Modified++
+		}
+	}
 	// Items on their own come first. Within a rank, the instructions were added
-	// first, then the tools by name, then the removed ones.
+	// first, then the tools by name, those from results, and the removed ones.
 	slices.SortStableFunc(r.Items, func(a, b Item) int {
 		return cmp.Or(boolRank(a.group != "")-boolRank(b.group != ""), a.rank-b.rank, strings.Compare(string(a.group), string(b.group)))
 	})
@@ -90,41 +136,75 @@ func NewReview(server string, approved, list *catalog.Catalog, notes ...Note) (R
 // builder makes the items of one review, under one limit for all their text.
 type builder struct {
 	*screen
-	first  bool
-	budget *words.Budget
-	counts diff.Counts
-	items  []Item
+	first bool
+	// allLoaders points out every tool that loads others.
+	allLoaders bool
+	budget     *words.Budget
+	counts     diff.Counts
+	items      []Item
 }
 
-func (b *builder) add(approved, list *catalog.Catalog) {
+// toolChange is one new or changed tool.
+type toolChange struct {
+	tool    catalog.Tool
+	old     *catalog.Tool
+	changes []change
+	found   []risk.Finding
+	// via and behind say where it was found, if it was in a result.
+	via, behind string
+}
+
+// inResults compares each definition with its approved version.
+func inResults(list []Definition) ([]toolChange, error) {
+	var out []toolChange
+	for _, d := range list {
+		t := toolChange{via: d.Via, behind: d.Server}
+		after, err := catalog.New([]jsontext.Value{d.Content})
+		if err != nil {
+			return nil, err
+		}
+		t.tool = after.Tools[0]
+		before := &catalog.Catalog{}
+		if d.Approved != nil {
+			if before, err = catalog.New([]jsontext.Value{d.Approved}); err != nil {
+				return nil, err
+			}
+			t.old = &before.Tools[0]
+		}
+		for changes := range (Comparison{Result: diff.Compare(before, after)}).byTool() {
+			t.changes = append(t.changes, changes...)
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+func (b *builder) add(approved, list *catalog.Catalog, results []toolChange) {
 	c := Comparison{Result: diff.Compare(approved, list), Candidate: list}
 	b.counts = c.Result.Counts
 	b.instructions(c)
 
 	before, after := byName(approved.Tools), byName(list.Tools)
 	gone := Item{Title: "gone", rank: rankLast}
-	approvedTool := func(name string) *catalog.Tool {
-		if was, ok := before[name]; ok {
-			return &was
-		}
-		return nil
-	}
-	tools := slices.Collect(c.byTool())
-	found := make([][]risk.Finding, len(tools))
-	sideBySide(len(tools), func(i int) {
-		name := tools[i][0].Tool
-		if t, ok := after[name]; ok {
-			found[i] = risk.Tool(t, approvedTool(name))
-		}
-	})
-	for i, changes := range tools {
+	var tools []toolChange
+	for changes := range c.byTool() {
 		name := changes[0].Tool
-		if t, ok := after[name]; ok {
-			b.tool(t, approvedTool(name), changes, found[i])
+		now, ok := after[name]
+		if !ok {
+			// They are printed together, after the others.
+			gone.Names = append(gone.Names, name)
 			continue
 		}
-		// They are printed together, after the others.
-		gone.Names = append(gone.Names, name)
+		t := toolChange{tool: now, changes: changes}
+		if was, ok := before[name]; ok {
+			t.old = &was
+		}
+		tools = append(tools, t)
+	}
+	tools = append(tools, results...)
+	sideBySide(len(tools), func(i int) { tools[i].found = risk.Tool(tools[i].tool, tools[i].old) })
+	for _, t := range tools {
+		b.tool(t)
 	}
 	if len(gone.Names) == 0 {
 		return
@@ -198,8 +278,9 @@ func (b *builder) instructions(c Comparison) {
 	b.finish(it, hidden, places{}, func(p printer) { c.printInstructionsText(p, b.budget) })
 }
 
-func (b *builder) tool(t catalog.Tool, old *catalog.Tool, changes []change, found []risk.Finding) {
-	it := Item{Names: []string{t.Name}, State: "changed"}
+func (b *builder) tool(c toolChange) {
+	t, old, changes, found := c.tool, c.old, c.changes, c.found
+	it := Item{Names: []string{t.Name}, Via: c.via, Behind: c.behind, State: "changed"}
 	if old == nil {
 		it.State = "new"
 	}
@@ -216,7 +297,7 @@ func (b *builder) tool(t catalog.Tool, old *catalog.Tool, changes []change, foun
 		}
 		it.Lines = append(it.Lines, l)
 	}
-	if risk.LoadsTools(t) && (old == nil || !risk.LoadsTools(*old)) {
+	if risk.LoadsTools(t) && (b.allLoaders || old == nil || !risk.LoadsTools(*old)) {
 		found = append(found, risk.Finding{Rule: ruleLoadsTools, Tool: t.Name})
 	}
 	it.Findings = FromRisk(found)

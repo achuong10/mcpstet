@@ -9,6 +9,7 @@ import (
 
 	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/jsonedit"
+	"github.com/achuong10/mcpstet/internal/risk"
 )
 
 const (
@@ -155,7 +156,7 @@ func TestDangerousDefinition(t *testing.T) {
 	if strings.Contains(string(out.Message), "evil") || out.Blocked || s.Blocked() || out.New != 1 || !slices.Equal(definitionNames(s.Found), []string{"a"}) {
 		t.Fatalf("%+v\n%s", out, out.Message)
 	}
-	if found := s.DefinitionFindings(); len(found) != 1 || !found[0].High {
+	if found := risk.Tool(s.Held.Definitions[0].tool(), nil); len(found) != 1 || !found[0].High {
 		t.Errorf("findings %+v", found)
 	}
 	// A harmless version after it is still a change that nobody reviewed.

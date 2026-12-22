@@ -3,17 +3,12 @@ package main
 import (
 	"bufio"
 	"errors"
-	"fmt"
-	"io"
 	"os"
 	"os/signal"
 	"strings"
 	"sync"
-	"unicode/utf8"
 
 	"golang.org/x/term"
-
-	"github.com/achuong10/mcpstet/internal/display"
 )
 
 // maxAnswer is the longest line read from the reviewer.
@@ -36,8 +31,6 @@ type confirmer interface {
 	// answer reads one line. At the end of input it returns io.EOF, also if
 	// there is something before it.
 	answer() (string, error)
-	// show writes a review of the guard. paint colors it, or is nil.
-	show(w io.Writer, r display.Printout, paint func([]byte) []byte) error
 	// stopped gets a signal when the reviewer presses Ctrl+C while nothing is
 	// being read. It is nil if that ends the program anyway.
 	stopped() <-chan os.Signal
@@ -78,17 +71,6 @@ func (t *terminal) size() (width, height int) {
 }
 
 func (t *terminal) discard() error { return discardInput(t.in) }
-
-// show pages a review that is taller than the terminal.
-func (t *terminal) show(w io.Writer, r display.Printout, paint func([]byte) []byte) error {
-	width, height := t.size()
-	return page(w, r, paint, width, height, func() (string, error) {
-		if err := t.discard(); err != nil {
-			return "", err
-		}
-		return t.answer()
-	})
-}
 
 func (t *terminal) stopped() <-chan os.Signal { return t.stop }
 
@@ -154,104 +136,4 @@ func readLimited(r *bufio.Reader, limit int) (string, error) {
 			b = append(b, c)
 		}
 	}
-}
-
-// page writes a review a screen at a time when it is taller than height rows
-// of width columns, and waits for next before each further screen. One row
-// is kept for the question that follows. The reviewer can skip to the
-// summary, which is always shown. With no size, it writes everything.
-func page(w io.Writer, r display.Printout, paint func([]byte) []byte, width, height int, next func() (string, error)) error {
-	plain := splitLines(r.Body)
-	summary := len(plain)
-	plain = append(plain, splitLines(r.Summary)...)
-	shown := plain
-	if paint != nil {
-		shown = append(splitLines(paint(r.Body)), splitLines(paint(r.Summary))...)
-	}
-	rows := make([]int, len(plain))
-	total, summaryRows := 0, 0
-	for i, l := range plain {
-		rows[i] = screenRows(l, width)
-		total += rows[i]
-		if i >= summary {
-			summaryRows += rows[i]
-		}
-	}
-	if width <= 0 || height < 3 || total < height {
-		_, err := io.WriteString(w, strings.Join(shown, ""))
-		return err
-	}
-	used := 0
-	for start := 0; start < len(plain); {
-		end := start
-		for end < len(plain) && (end == start || used+rows[end] <= height-1) {
-			used += rows[end]
-			end++
-		}
-		if start < summary && summary < end && end < len(plain) && summaryRows <= height-1 {
-			// Keep the summary on one screen.
-			end = summary
-		}
-		if _, err := io.WriteString(w, strings.Join(shown[start:end], "")); err != nil {
-			return err
-		}
-		if end == len(plain) {
-			return nil
-		}
-		hint := "Enter for more"
-		if end < summary {
-			hint += ", q to skip to the summary"
-		}
-		prompt := fmt.Sprintf("-- line %d of %d: %s --", end, len(plain), hint)
-		if paint != nil {
-			prompt = display.Dim(prompt)
-		}
-		if _, err := io.WriteString(w, prompt); err != nil {
-			return err
-		}
-		answer, err := next()
-		if err != nil {
-			// The cursor is still on the prompt line.
-			if paint != nil {
-				io.WriteString(w, "\r\x1b[2K")
-			} else {
-				io.WriteString(w, "\n")
-			}
-			if err == io.EOF {
-				return io.ErrUnexpectedEOF
-			}
-			return err
-		}
-		if paint != nil {
-			// Enter moved the cursor down. Remove the prompt, so the review
-			// reads on.
-			io.WriteString(w, "\x1b[1A\x1b[2K\r")
-		}
-		start, used = end, 0
-		if strings.EqualFold(answer, "q") && end < summary {
-			if _, err := fmt.Fprintf(w, "  [lines %d to %d of the review skipped]\n", end+1, summary); err != nil {
-				return err
-			}
-			start, used = summary, 1
-		}
-	}
-	return nil
-}
-
-// splitLines splits text after each line break.
-func splitLines(text []byte) []string {
-	lines := strings.SplitAfter(string(text), "\n")
-	if lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
-	return lines
-}
-
-// screenRows is how many terminal rows a line takes.
-func screenRows(l string, width int) int {
-	n := utf8.RuneCountInString(strings.TrimRight(l, "\r\n"))
-	if width <= 0 || n <= width {
-		return 1
-	}
-	return (n + width - 1) / width
 }

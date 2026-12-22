@@ -1,6 +1,6 @@
 # Review
 
-Status: built for `snapshot` and `approve`. What only the guard shows is designed
+Status: built
 Owns: decisions 1, 3 and 5 to 10; code: `internal/ability`, `internal/words`, `internal/display/overview.go`, `cmd/mcpstet/ask.go`, `cmd/mcpstet/confirm.go`
 Uses: [the risk rules](../DESIGN-GUARD.md#risk-rules-built), [the comparison rules](../DESIGN.md#input-and-comparison-rules), [the display rules](../DESIGN.md#display-rules)
 
@@ -195,7 +195,7 @@ The help names `more` only when there is another page, and `list` only when ther
 | Hidden characters | `Hidden characters: <n>, in [1] [4]` |
 | Outside references in schemas | `External references: <n>, in [2]` |
 | Partly protected | `Partly protected: "<tool>" +<n> can offer tools that MCPstet cannot list` |
-| Blocked | `Blocked until you approve. To read a fixed server again: mcpstet guard on` |
+| Blocked | `Blocked until you approve. To read a fixed server again: mcpstet guard on <server>` |
 | Shared by the project | `Your approval takes the place of Claude Code's own question.` |
 | Same list elsewhere | [As in apps](apps.md#the-same-server-in-several-apps-designed) |
 | Candidate, in `snapshot` and `approve` | The digest in two rows, so that the reader can compare it with CI |
@@ -328,8 +328,23 @@ type Review struct {
 	Counts diff.Counts
 }
 
-// Note is one entry under the items. Text is escaped.
-type Note struct{ Label, Text string }
+// Note is one entry under the items. Tools are untrusted names.
+type Note struct {
+	Label string
+	Tools []string
+	Text  string
+}
+
+// Subject is what a person decides about in one review.
+type Subject struct {
+	Server         string
+	Approved, List *catalog.Catalog // Approved is nil for a first review
+	Start          *Start           // nil in a review that starts nothing
+	Results        []Definition     // found in results
+	Notes          []Note
+}
+
+func (s Subject) Review() (Review, error)
 
 // Overview draws page 0, 1, ... of the first screen without the question, and
 // reports whether there is another one. opened has one entry for each item.

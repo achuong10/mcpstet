@@ -2,6 +2,7 @@ package display
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -21,12 +22,19 @@ type Review struct {
 	Items  []Item // by rank
 	Notes  []Note
 	Counts diff.Counts
+	// Results counts the tools found in results.
+	Results diff.Counts
 	// Color adds terminal colors.
 	Color bool
 }
 
-// Note is one entry under the items. Text is escaped.
-type Note struct{ Label, Text string }
+// Note is one entry under the items: a label, tools if it is about some, and
+// fixed text. The names of the tools are untrusted.
+type Note struct {
+	Label string
+	Tools []string
+	Text  string
+}
 
 // NoteCandidate is the label of the digest of the list under review.
 const NoteCandidate = "Candidate"
@@ -152,12 +160,18 @@ func (r Review) Overview(width, height, page int, opened []bool) (screen []byte,
 		listed--
 	}
 
+	// A page needs room for its tallest title and the row that says what follows.
+	least := 5
+	for i := range listed {
+		least = max(least, len(o.title(i, o.entries(i)))+1)
+	}
+
 	heading, findings, notes := o.heading(), o.findings(), o.notes()
 	draw := func(paged bool) ([]byte, bool) {
 		help := o.help(paged, len(groups) > 0)
 		space := height - len(heading) - len(findings) - len(notes) - len(help) - r.QuestionRows(o.width)
 		var blank []line
-		if everything || space-4 >= 5 {
+		if everything || space-4 >= least {
 			blank = []line{{}}
 			space -= 4
 		}
@@ -230,6 +244,19 @@ func (o overview) heading() []line {
 		f.words("first review, "+plural(n.Added, "tool"), 1)
 		return styled(styleBold, f.done())
 	}
+	text := counted(n)
+	if found := counted(o.Results); found != "" {
+		if text != "" {
+			text += "; "
+		}
+		text += found + " in its results"
+	}
+	f.words(cmp.Or(text, "no tools"), 1)
+	return styled(styleBold, f.done())
+}
+
+// counted lists the counts that are not zero.
+func counted(n diff.Counts) string {
 	var parts []string
 	for _, c := range []struct {
 		n    int
@@ -239,11 +266,7 @@ func (o overview) heading() []line {
 			parts = append(parts, fmt.Sprintf("%d %s", c.n, c.what))
 		}
 	}
-	if parts == nil {
-		parts = []string{"no tools"}
-	}
-	f.words(strings.Join(parts, ", "), 1)
-	return styled(styleBold, f.done())
+	return strings.Join(parts, ", ")
 }
 
 // findings is the row that says what the rules found. It never says "safe",
@@ -310,6 +333,7 @@ func (o overview) notes() []line {
 			// On its own, so it can be compared with the one in CI.
 			f.next()
 		}
+		f.names(n.Tools, 1, nil)
 		f.words(n.Text, 1)
 		out = append(out, styled("", f.done())...)
 	}
@@ -445,6 +469,12 @@ func (o overview) title(i, left int) []line {
 		gap = 2
 	}
 	f.names(it.Names, gap, nil)
+	if it.Via != "" {
+		f.fill("from %q", []string{it.Via}, 1)
+	}
+	if it.Behind != "" {
+		f.fill("on %q", []string{it.Behind}, 1)
+	}
 	f.words(it.state(), 2)
 	if left > 0 {
 		f.words("(+"+plural(left, "line")+")", 2)
@@ -678,6 +708,12 @@ func (r Review) Read(i, width int) []byte {
 	out := styled(styleBold, head.done())
 	if it.Title == "" {
 		out = append(out, styled(styleBold, breakRows("  "+Quote(it.Names[0]), width))...)
+		if it.Via != "" {
+			out = append(out, styled("", breakRows("  from "+Quote(it.Via), width))...)
+		}
+		if it.Behind != "" {
+			out = append(out, styled("", breakRows("  on "+Quote(it.Behind), width))...)
+		}
 		if it.Hint != "" {
 			out = append(out, styled("", breakRows("  "+it.Hint, width))...)
 		}

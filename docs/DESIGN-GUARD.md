@@ -86,8 +86,8 @@ Rules are fixed patterns, checked on this machine. They run on every string in a
 | `loads-tools` | Notice | A tool that looks like it finds or runs other tools. See [Tools behind other tools](#tools-behind-other-tools-built) |
 
 - A high finding blocks. A notice is only shown.
-- Findings are listed in the review summary, next to the question. During `guard on`, a high finding blocks nothing by itself: the person sees it and decides.
-- No findings is shown as `no known risks found`, never as "safe" or "clean".
+- Findings are listed first in each item of the [review](v0.2/review.md), and counted in its second row. During `guard on`, a high finding blocks nothing by itself: the person sees it and decides.
+- No findings is shown as `No known risks found`, never as "safe" or "clean".
 - Patterns miss reworded attacks. That is why every new or changed text waits for a person, finding or not.
 - `TestPhrases` lists hostile and ordinary phrases with the finding each must give. `TestKnownMisses` and `TestKnownFalseBlocks` list what the rules still get wrong, such as other languages.
 
@@ -224,13 +224,11 @@ A project's `.mcp.json` is shared through Git, and teammates may not have MCPste
 
 ## Reviewing (built)
 
-[v0.2: review](v0.2/review.md) is designed and not built. It replaces the screen in step 2 and how the question in step 3 is asked.
-
 `guard review [server]` goes through the servers with held changes. It does not start any server.
 
-1. Load the approvals and the held changes once. Build the new list from that copy: the approved list with the held items put in. Changed definitions found inside results, and screens, follow in sections of their own.
-2. Show it on the existing review screen, with a `findings` section in the summary. A new or changed tool that matches `loads-tools` for the first time gets the same warning as in `guard on`.
-3. Ask for the server name, under the existing [confirmation rules](DESIGN.md#writing-and-confirmation).
+1. Load the approvals and the held changes once. Build the new list from that copy: the approved list with the held items put in. Changed definitions found inside results, and screens, are items of their own.
+2. Show it on [one screen](v0.2/review.md), as `snapshot` and `approve` do. A new or changed tool that matches `loads-tools` for the first time gets the same note as in `guard on`.
+3. Ask for the server name, under the existing [confirmation rules](DESIGN.md#writing-and-confirmation). An item with a high finding has to be opened first.
 4. Write that same copy with the existing replace step, which stops if the approvals changed meanwhile. Check that before the first file is written too. Write `found.json` and `screens.json` first and `approved.json` last. If it is interrupted, the held changes are still there, and the review can be run again.
 5. Leave out held definitions that are approved already, such as after an interruption. If nothing else is held, delete the file without a question.
 6. Delete the held changes only if the file still holds what was reviewed. Newer changes stay held. `guard on` does the same with what was held before it read the server, and says so if there is more.

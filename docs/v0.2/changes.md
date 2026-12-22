@@ -25,3 +25,11 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - At a page prompt, Enter and `more` go on. Anything else goes back to the question and does not count as opened.
   - After `list` comes the question without the overview, which would push the names off the screen.
   - With several unopened dangerous items the refusal says `Open [1] [5] first. They have dangerous findings.`
+- Change 7, 2026-12-22: small gaps settled while building 1c, under change 3:
+  - The note for a blocked server names the server: `mcpstet guard on <server>`. Without a name, `guard on` leaves out servers that are protected already, so the designed text led to `Nothing to do`.
+  - The heading counts tools from results on their own: `tickets: 2 the same; 1 changed, 1 new in its results`.
+  - In `guard on`, a changed tool that loads others gets its notice also if it did so before. One that did not change is no item, so only the note `Partly protected` names it.
+  - `Note` gets `Tools`, and `Item` gets `Via` and `Behind`, so that names from a server are quoted and cut in one place.
+  - How the server starts shows the command as the settings have it, with references such as `${KEY}` as they are. In full it says which environment variables are gone, new or have another value, never the value.
+  - What a review can hold is one type, `display.Subject`. `internal/demo` can use it without `internal/guard`.
+  - The blank rows of an overview are also left out if the tallest title would not fit else.

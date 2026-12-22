@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json/jsontext"
 	"errors"
 	"flag"
 	"fmt"
@@ -17,7 +16,6 @@ import (
 	"github.com/achuong10/mcpstet/internal/baseline"
 	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/clients"
-	"github.com/achuong10/mcpstet/internal/diff"
 	"github.com/achuong10/mcpstet/internal/display"
 	"github.com/achuong10/mcpstet/internal/gate"
 	"github.com/achuong10/mcpstet/internal/guard"
@@ -319,18 +317,24 @@ func (a app) protect(settings *clients.Settings, s clients.Server, program strin
 	if !typeable.MatchString(label) {
 		label = s.ID
 	}
-	var review display.Printout
-	if approved == nil {
-		review, err = display.Inventory(label, list)
-	} else {
-		review, err = comparison(label, approved, list).Approval()
+	loaders := risk.Loaders(list)
+	var notes []display.Note
+	if approved == nil && raw != nil {
+		notes = append(notes, display.Note{Text: "The saved approvals could not be read, so everything is shown as new."})
 	}
+	notes = append(notes, partlyNote(loaders)...)
+	if s.Scope == clients.Shared {
+		notes = append(notes, display.Note{Text: "Your approval takes the place of Claude Code's own question."})
+	}
+	start := startOf(s)
+	// The command itself, since it can hold what the settings only refer to.
+	start.Package = risk.Package(command)
+	review, err := display.Subject{Server: label, Approved: approved, List: list, Start: &start, Notes: notes}.Review()
 	if err != nil {
 		return invalid(err)
 	}
-	review.Summary = append(review.Summary, advice(s, command, approved, list)...)
 	a.say("\n")
-	if err := a.askOnce(review, label); err != nil {
+	if err := a.ask(review); err != nil {
 		return err
 	}
 	store, err := guard.Create(s.ID)
@@ -351,8 +355,8 @@ func (a app) protect(settings *clients.Settings, s clients.Server, program strin
 	if err := settings.Protect(s, program, in.quiet); err != nil {
 		return failed(fmt.Errorf("the tools are approved, but the guard is not in front yet: %w; run mcpstet guard on again", err))
 	}
-	if risk.Loaders(list) != nil {
-		a.say("Approved. %s is partly protected.\n", label)
+	if loaders != nil {
+		a.say("Approved. %s is partly protected.\n%s", label, partlyProtected)
 	} else {
 		a.say("Approved. %s is protected.\n", label)
 	}
@@ -361,7 +365,7 @@ func (a app) protect(settings *clients.Settings, s clients.Server, program strin
 	}
 	if s.Scope == clients.Shared {
 		// Its advice would remove the guard or the project's own entry.
-		a.say("Claude Code may now warn that %s is defined in two scopes. That is expected.\nDo not remove either one. To undo this, run mcpstet guard off %s.\n", label, label)
+		a.say("The project shares this server. Your approval here took the place of Claude Code's\nown question about it.\nClaude Code may now warn that %s is defined in two scopes. That is expected.\nDo not remove either one. To undo this, run mcpstet guard off %s.\n", label, label)
 	}
 	return nil
 }
@@ -402,58 +406,43 @@ func approvedBefore(id string) (approved *catalog.Catalog, raw []byte, err error
 	return approved, raw, nil
 }
 
-func comparison(label string, approved, list *catalog.Catalog) display.Comparison {
-	return display.Comparison{
-		Server:          label,
-		BaselineDigest:  approved.Digest(),
-		CandidateDigest: list.Digest(),
-		Result:          diff.Compare(approved, list),
-		Candidate:       list,
+// partlyProtected explains the note after an approval.
+const partlyProtected = `It has tools that can offer others, which MCPstet cannot list. If you always allow
+such a tool, you allow every tool behind it, so let Claude Code ask you before each
+call. MCPstet only holds back the hidden tools that it recognizes in results, and
+only when they change or look dangerous.
+`
+
+// partlyNote names the tools that load others, if there are any.
+func partlyNote(loaders []risk.Finding) []display.Note {
+	if len(loaders) == 0 {
+		return nil
 	}
+	n := display.Note{Label: "Partly protected", Text: "can offer tools that MCPstet cannot list"}
+	for _, f := range loaders {
+		n.Tools = append(n.Tools, f.Tool)
+	}
+	return []display.Note{n}
 }
 
-// advice is what a reviewer should know about a server besides its tools.
-func advice(s clients.Server, command []string, approved, list *catalog.Catalog) []byte {
-	if approved == nil {
-		approved = &catalog.Catalog{}
+// startOf describes how a server starts, and how it did when its entry was
+// approved if that changed since.
+func startOf(s clients.Server) display.Start {
+	start := display.Start{
+		Command: append([]string{s.Command}, s.Args...),
+		Env:     slices.Sorted(maps.Keys(s.Env)),
 	}
-	// Everything new or changed is judged the way a held change is.
-	state := gate.State{Approved: approved}
-	old := map[string]string{}
-	for _, t := range approved.Tools {
-		old[t.Name] = t.Fingerprint
+	if s.Old == nil {
+		return start
 	}
-	for _, t := range list.Tools {
-		if old[t.Name] != t.Fingerprint {
-			state.Held.Tools = append(state.Held.Tools, t)
+	start.Before = &display.Start{Command: s.Old, Env: slices.Sorted(maps.Keys(s.OldEnv))}
+	for _, name := range start.Env {
+		if old, ok := s.OldEnv[name]; ok && old != s.Env[name] {
+			start.NewValues = append(start.NewValues, name)
 		}
 	}
-	if string(approved.Instructions) != string(list.Instructions) {
-		state.Held.Instructions = &gate.Instructions{Text: list.Instructions}
-	}
-	// Every one is shown, not just new ones: the person decides about the whole
-	// server.
-	loaders := risk.Loaders(list)
-	var found []display.Finding
-	if name := risk.Package(command); name != "" {
-		found = append(found, display.Finding{Where: "the command", What: risk.Meaning("unpinned-package"), Match: name})
-	}
-	found = append(found, display.FromRisk(append(loaders, state.Findings()...))...)
-
-	out := findingsText(found)
-	if len(loaders) > 0 {
-		out = append(out, partlyProtected...)
-	}
-	if s.Old != nil {
-		out = append(out, restarted(s)...)
-	}
-	if s.Scope == clients.Shared {
-		out = append(out, "\n  The project shares this server. Your approval here takes the place of Claude\n  Code's own question about it.\n"...)
-	}
-	return out
+	return start
 }
-
-const partlyProtected = "\n  Partly protected: this server can offer tools that MCPstet cannot list. If you\n  always allow the tools marked above, you allow every tool behind them. Let\n  Claude Code ask you before each of those calls. MCPstet only holds back the\n  hidden tools that it recognizes in results, and only when they change or look\n  dangerous.\n"
 
 // restarted says what changed in the settings of a shared server. The values
 // of environment variables can be secrets, so only their names are shown.
@@ -493,20 +482,6 @@ func newLoaders(state gate.State) []risk.Finding {
 		before[f.Tool] = true
 	}
 	return slices.DeleteFunc(risk.Loaders(&catalog.Catalog{Tools: state.Held.Tools}), func(f risk.Finding) bool { return before[f.Tool] })
-}
-
-// findingsText lists findings, dangerous ones first.
-func findingsText(found []display.Finding) []byte {
-	slices.SortStableFunc(found, func(a, b display.Finding) int {
-		switch {
-		case a.High == b.High:
-			return 0
-		case a.High:
-			return -1
-		}
-		return 1
-	})
-	return display.Findings(found)
 }
 
 func (a app) guardOff(settings *clients.Settings, in guardInput) (int, error) {
@@ -628,31 +603,19 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 		return true, invalid(err)
 	}
 	listed := len(held.Tools) > 0 || held.Instructions != nil
-	var review display.Printout
-	if listed {
-		if review, err = comparison(label, approved, candidate).Approval(); err != nil {
-			return true, invalid(err)
-		}
-	}
-	if len(held.Definitions) > 0 {
-		more, err := definitions(label+": changed in its results", recorded, held.Definitions)
-		if err != nil {
-			return true, invalid(err)
-		}
-		review.Body = append(review.Body, more.Body...)
-		review.Summary = append(review.Summary, more.Summary...)
-	}
-	found := state.Findings()
 	loaders := newLoaders(state)
-	shown := slices.Concat(loaders, found, state.DefinitionFindings())
-	review.Summary = append(review.Summary, findingsText(display.FromRisk(shown))...)
-	if len(loaders) > 0 {
-		review.Summary = append(review.Summary, partlyProtected...)
+	notes := partlyNote(loaders)
+	if state.Blocked() {
+		notes = append(notes, display.Note{Text: "Blocked until you approve. To read a fixed server again: mcpstet guard on " + label})
 	}
-	if risk.High(found) {
-		review.Summary = append(review.Summary, "\n  Blocked: this server does not start until you approve this list. If you do not\n  trust it, or it has been fixed since, do not approve. To read a fixed server\n  again, run mcpstet guard on "+label+".\n"...)
+	review, err := display.Subject{
+		Server: label, Approved: approved, List: candidate,
+		Results: definitions(recorded, held.Definitions), Notes: notes,
+	}.Review()
+	if err != nil {
+		return true, invalid(err)
 	}
-	if err := a.askOnce(review, label); err != nil {
+	if err := a.ask(review); err != nil {
 		return true, err
 	}
 	// The approvals come last. If this is interrupted, everything is still
@@ -678,6 +641,9 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 		return true, failed(err)
 	}
 	a.say("Approved. Reconnect %s with /mcp in Claude Code to use it.\n", label)
+	if len(loaders) > 0 {
+		a.say("%s is now partly protected.\n%s", label, partlyProtected)
+	}
 	if !dropped {
 		a.say("It changed again while you were reading. Run mcpstet guard review %s for the rest.\n", label)
 	}
@@ -701,13 +667,13 @@ func (a app) reviewSeen(id, label string) (bool, error) {
 	if len(seen) == 0 {
 		return false, nil
 	}
-	review, err := definitions(label+": seen in its results, not reviewed", nil, seen)
+	// Nothing on its own list is new, so this is not a first review.
+	none := &catalog.Catalog{}
+	review, err := display.Subject{Server: label, Approved: none, List: none, Results: definitions(nil, seen)}.Review()
 	if err != nil {
 		return true, invalid(err)
 	}
-	found := gate.State{Held: gate.Held{Definitions: seen}}.DefinitionFindings()
-	review.Summary = append(review.Summary, findingsText(display.FromRisk(found))...)
-	if err := a.askOnce(review, label); err != nil {
+	if err := a.ask(review); err != nil {
 		return true, err
 	}
 	if err := store.ApproveFound(recorded, seen); err != nil {
@@ -717,67 +683,20 @@ func (a app) reviewSeen(id, label string) (bool, error) {
 	return true, nil
 }
 
-// askOnce shows a review with everything in full, and returns nil only if the
-// reviewer accepts it.
-func (a app) askOnce(review display.Printout, server string) error {
-	var paint func([]byte) []byte
-	if a.color {
-		paint = display.Colorize
-	}
-	err := a.confirm.show(a.stdout, review, paint)
-	if errors.Is(err, errInterrupted) || errors.Is(err, io.ErrUnexpectedEOF) {
-		return declined(errStopped)
-	}
-	if err != nil {
-		return failed(err)
-	}
-	answer, err := a.prompt("\nType " + server + " to approve this list: ")
-	switch {
-	case err != nil:
-		return a.notAnswered(err)
-	case answer == server:
-		return nil
-	case answer == "":
-		return declined(errDeclined)
-	}
-	if r := []rune(answer); len(r) > 60 {
-		answer = string(r[:60]) + "..."
-	}
-	return declined(fmt.Errorf("not approved: the answer was %q, not %q; nothing was written", answer, server))
-}
-
 func notReviewed(recorded []gate.Definition) []gate.Definition {
 	return slices.DeleteFunc(slices.Clone(recorded), func(d gate.Definition) bool { return d.Reviewed })
 }
 
-// definitions shows a title and compares definitions with the recorded ones, in one section for
-// each tool that returned them and each server behind it. Both are in order.
-func definitions(title string, recorded, list []gate.Definition) (display.Printout, error) {
-	var sections []display.Section
-	for len(list) > 0 {
-		first := list[0]
-		var before, after []jsontext.Value
-		for _, d := range list[:min(len(list), catalog.MaxTools)] {
-			if d.Via != first.Via || d.Server != first.Server {
-				break
-			}
-			after = append(after, d.Content)
-			if old := gate.Lookup(recorded, d); old != nil {
-				before = append(before, old.Content)
-			}
+// definitions puts next to each definition the one that was recorded before.
+func definitions(recorded, list []gate.Definition) []display.Definition {
+	out := make([]display.Definition, len(list))
+	for i, d := range list {
+		out[i] = display.Definition{Via: d.Via, Server: d.Server, Content: d.Content}
+		if old := gate.Lookup(recorded, d); old != nil {
+			out[i].Approved = old.Content
 		}
-		list = list[len(after):]
-		old, err := catalog.New(before)
-		if err != nil {
-			return display.Printout{}, err
-		}
-		new, err := catalog.New(after)
-		if err != nil {
-			return display.Printout{}, err
-		}
-		sections = append(sections, display.Section{Via: first.Via, Server: first.Server, Result: diff.Compare(old, new), After: new})
 	}
-	return display.Definitions(title, sections)
+	return out
 }
 
 // serverStatus is one server in guard status.

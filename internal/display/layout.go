@@ -109,6 +109,8 @@ type flow struct {
 	rows          []string
 	row           strings.Builder
 	used          int
+	// blank is how many blanks the row starts with.
+	blank int
 	// full means that nothing may follow in this row.
 	full bool
 }
@@ -124,7 +126,7 @@ func indented(width, indent int) *flow {
 
 func (f *flow) start() {
 	f.row.WriteString(strings.Repeat(" ", f.indent))
-	f.used = f.indent
+	f.used, f.blank = f.indent, f.indent
 }
 
 func (f *flow) next() {
@@ -135,7 +137,7 @@ func (f *flow) next() {
 }
 
 // empty reports whether the row holds nothing yet.
-func (f *flow) empty() bool { return f.row.Len() == 0 || f.used == f.indent && f.row.Len() == f.indent }
+func (f *flow) empty() bool { return f.row.Len() == f.blank }
 
 // room is how many columns are left after gap blanks.
 func (f *flow) room(gap int) int {

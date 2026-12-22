@@ -25,30 +25,10 @@ const (
 	maxLabeledLine = 100
 )
 
-// Rows of the summary that comes right before a decision.
-const (
-	labelTools        = "tools"
-	labelInstructions = "instructions"
-	labelText         = "model text changes"
-	labelHidden       = "hidden characters"
-	labelRefs         = "external references"
-	labelFindings     = "risk findings"
-	labelCandidate    = "candidate"
-	labelWidth        = len(labelRefs) + 2
-)
-
-// noFindings avoids "safe" and "clean". The rules only know some patterns.
-const noFindings = "no known risks found"
+const labelInstructions = "instructions"
 
 // errTooLong means no person could review the output anyway.
 var errTooLong = fmt.Errorf("the review would be larger than %d MiB", maxReviewBytes>>20)
-
-// Printout is the review that the guard still shows: the body, which can be
-// long, and the summary, which is always shown in full right before the
-// question.
-type Printout struct {
-	Body, Summary []byte
-}
 
 // render collects output up to the limit. The panic keeps every print below
 // free of error plumbing and never leaves this function.
@@ -66,21 +46,6 @@ func render(print func(w io.Writer)) (out []byte, err error) {
 	return s.Bytes(), nil
 }
 
-// renderReview renders a body and a summary under one limit.
-func renderReview(body, summary func(w io.Writer)) (Printout, error) {
-	split := 0
-	out, err := render(func(w io.Writer) {
-		body(w)
-		split = w.(*screen).Len()
-		summary(w)
-	})
-	if err != nil {
-		return Printout{}, err
-	}
-	// Appending to the body must not reach the summary.
-	return Printout{Body: out[:split:split], Summary: out[split:]}, nil
-}
-
 type screen struct{ bytes.Buffer }
 
 func (s *screen) Write(p []byte) (int, error) {
@@ -96,19 +61,6 @@ func (c Comparison) Summary() ([]byte, error) { return render(c.printSummary) }
 // Review gives every change in full. Text a model reads comes first in each
 // tool.
 func (c Comparison) Review() ([]byte, error) { return render(c.printReview) }
-
-// Approval is the review, and then what deserves attention right before a
-// decision.
-func (c Comparison) Approval() (Printout, error) {
-	return renderReview(c.printReview, c.printTotals)
-}
-
-// Inventory lists a whole tool list for a first approval.
-func Inventory(server string, c *catalog.Catalog) (Printout, error) {
-	return renderReview(
-		func(w io.Writer) { printInventory(w, server, c) },
-		func(w io.Writer) { printInventoryTotals(w, server, c) })
-}
 
 func (c Comparison) printSummary(w io.Writer) {
 	n := c.Result.Counts
@@ -186,70 +138,6 @@ func (c Comparison) printInstructionsText(p printer, budget *words.Budget) {
 	default:
 		p.text(catalog.Text(change.Before), catalog.Text(change.After), budget)
 	}
-}
-
-func (c Comparison) printTotals(w io.Writer) {
-	n := c.Result.Counts
-	text := 0
-	var hidden places
-	if change := c.Result.Instructions; change != nil {
-		text++
-		if change.After != nil {
-			hidden.addText(labelInstructions, change.After)
-		}
-	}
-	text += hidden.addChanges(c.Result.Changes)
-	fmt.Fprintf(w, "\nSummary for %s\n", c.Server)
-	row(w, labelTools, fmt.Sprintf("%d added, %d removed, %d modified, %d unchanged", n.Added, n.Removed, n.Modified, n.Unchanged))
-	if change := c.Result.Instructions; change != nil {
-		row(w, labelInstructions, string(change.Kind))
-	}
-	row(w, labelText, strconv.Itoa(text))
-	hidden.print(w, labelHidden, true)
-	if c.Candidate != nil {
-		refs := externalRefs(c.Candidate)
-		refs.print(w, labelRefs, false)
-	}
-	row(w, labelCandidate, c.CandidateDigest)
-}
-
-func printInventory(w io.Writer, server string, c *catalog.Catalog) {
-	fmt.Fprintf(w, "%s: new baseline\n", server)
-	if c.Instructions != nil {
-		fmt.Fprintf(w, "\ninstructions\n")
-		wrapped(w).lines(" ", "", quoteLines(catalog.Text(c.Instructions), wrapRunes))
-	}
-	for _, tool := range c.Tools {
-		fmt.Fprintf(w, "\ntool %s\n", Quote(tool.Name))
-		wrapped(w).tool(" ", tool.Definition)
-	}
-}
-
-func printInventoryTotals(w io.Writer, server string, c *catalog.Catalog) {
-	var hidden places
-	instructions := "none"
-	switch {
-	case c.Instructions != nil:
-		instructions = plural(utf8.RuneCountInString(catalog.Text(c.Instructions)), "character")
-		hidden.addText(labelInstructions, c.Instructions)
-	case !c.HasServerResult:
-		instructions = "not in the export, so they will not be checked"
-	}
-	for _, tool := range c.Tools {
-		hidden.addHidden(tool.Name, "", tool.Definition)
-	}
-	fmt.Fprintf(w, "\nSummary for %s\n", server)
-	row(w, labelTools, strconv.Itoa(len(c.Tools)))
-	row(w, labelInstructions, instructions)
-	hidden.print(w, labelHidden, true)
-	refs := externalRefs(c)
-	refs.print(w, labelRefs, false)
-	row(w, labelCandidate, c.Digest())
-}
-
-// row prints one line of a summary.
-func row(w io.Writer, label, value string) {
-	fmt.Fprintf(w, "  %-*s%s\n", labelWidth, label, value)
 }
 
 // printer writes tool data for a reader.
@@ -591,13 +479,9 @@ func (p *places) addHidden(tool string, base jsontext.Pointer, v jsontext.Value)
 	})
 }
 
-// addChanges counts hidden characters in what is new, and returns how many
-// changes are in text that a model reads.
-func (p *places) addChanges(changes []diff.Change) (text int) {
+// addChanges counts hidden characters in what is new.
+func (p *places) addChanges(changes []diff.Change) {
 	for _, ch := range changes {
-		if ch.ModelText {
-			text++
-		}
 		if ch.After != nil {
 			key := ch.Path.LastToken()
 			if n := CountHidden(key); n > 0 && ch.Before == nil {
@@ -606,38 +490,10 @@ func (p *places) addChanges(changes []diff.Change) (text int) {
 			p.addHidden(ch.Tool, ch.Path, ch.After)
 		}
 	}
-	return text
 }
 
-// print shows the count and the first locations. A zero count is shown only
-// when always is set.
-func (p *places) print(w io.Writer, label string, always bool) {
-	if p.total == 0 && !always {
-		return
-	}
-	row(w, label, strconv.Itoa(p.total))
-	for _, text := range p.first {
-		fmt.Fprintf(w, "    in %s\n", text)
-	}
-	if more := p.found - len(p.first); more > 0 {
-		fmt.Fprintf(w, "    and in %s\n", plural(more, "more place"))
-	}
-}
-
-// externalRefs finds schemas whose real content lives somewhere else and can
+// addToolRefs counts schemas whose real content lives somewhere else and can
 // change while the export stays the same.
-func externalRefs(c *catalog.Catalog) places {
-	var refs places
-	refs.addRefs(c)
-	return refs
-}
-
-func (p *places) addRefs(c *catalog.Catalog) {
-	for _, tool := range c.Tools {
-		p.addToolRefs(tool)
-	}
-}
-
 func (p *places) addToolRefs(tool catalog.Tool) {
 	catalog.Walk(tool.Definition, func(path []string, v jsontext.Value) {
 		if v.Kind() != '"' || len(path) == 0 {
@@ -650,10 +506,12 @@ func (p *places) addToolRefs(tool catalog.Tool) {
 	})
 }
 
-// ExternalRefs warns about schemas whose real content lives somewhere else and
-// can change while the export stays the same.
+// ExternalRefs warns about schemas whose real content lives somewhere else.
 func ExternalRefs(w io.Writer, c *catalog.Catalog) {
-	refs := externalRefs(c)
+	var refs places
+	for _, tool := range c.Tools {
+		refs.addToolRefs(tool)
+	}
 	for _, text := range refs.first {
 		fmt.Fprintf(w, "mcpstet: warning: external schema reference in %s; its content is not checked\n", text)
 	}

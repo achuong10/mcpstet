@@ -176,7 +176,7 @@ Golden vectors for the fixture, which `internal/catalog` tests check:
 
 ## Display rules
 
-These rules apply to the review screen. They are the main reason to use this tool. `snapshot` and `approve` ask on [one screen](v0.2/review.md), whose full view of an item follows them too, but breaks its own rows at the width of the terminal. The summary at the end is for `verify`, `diff` and, until it gets the new screen, the guard.
+These rules apply to the review screen. They are the main reason to use this tool. Every command that asks does it on [one screen](v0.2/review.md). Its full view of an item follows these rules too, but breaks its own rows at the width of the terminal.
 
 **Hidden characters.** Escape a character when this is true:
 
@@ -188,7 +188,7 @@ These rules apply to the review screen. They are the main reason to use this too
 - This covers control characters, text-direction overrides, zero-width characters, Unicode tags and blank letters.
 - Apply it to human output, JSON reports and the baseline file. Leave the indentation and line breaks between JSON values alone.
 - In JSON, write `\uXXXX`, using a surrogate pair above U+FFFF. The parsed value and its fingerprint stay the same.
-- In human output, write `\u{202e}`. Quote values and show a literal backslash as `\\`, so real text cannot imitate an escape. The summary names each kind it found, such as `RIGHT-TO-LEFT OVERRIDE (U+202E)`, up to four per location.
+- In human output, write `\u{202e}`. Quote values and show a literal backslash as `\\`, so real text cannot imitate an escape. A review names each kind it found, such as `RIGHT-TO-LEFT OVERRIDE (U+202E)`, up to four per location.
 - Some emoji will show an escape because they use a variation selector.
 
 **Changes.** In human output:
@@ -200,7 +200,7 @@ These rules apply to the review screen. They are the main reason to use this too
 - Collapse runs of more than 20 blank characters to a count outside the quotes, so padding cannot push text off screen.
 - Wrap text at 80 characters, preferring a break after a blank. Each piece is quoted, and only a piece that ends in `\n` ends a line of the text. A value that would make its line longer than 100 characters goes on the lines under its path.
 - `snapshot` lists each tool's model text first and leaves out `/name`, which the heading shows quoted. A whole added or removed tool in a review is listed the same way. Both passes print as they go, so the size limit still stops early.
-- `diff` and the guard end with a summary: tool counts, the instructions change, model text changes, hidden characters with their locations and kinds, external schema references, and the candidate digest.
+- `diff` ends with a summary: tool counts, the instructions change, model text changes, hidden characters with their locations and kinds, external schema references, and the candidate digest.
 
 **Size.** Stop with exit 2 if a review or a JSON report would pass 64 MiB. Every value is listed with its full path, so one megabyte-long key with many children can turn a 5 MB export into terabytes of output. Indenting grows a deeply nested list many times over too, so check the size of the report and the baseline file while writing them, not after. The word comparison of one review has a fixed budget. Once it is spent, each further changed string shows as one change, so an export full of long strings cannot stall the review.
 
@@ -242,7 +242,6 @@ Never reread the candidate to construct the approved data. A failed write must p
 - **The review.** `snapshot` and `approve` show [one screen](v0.2/review.md#commands-at-the-prompt-built) and open an item when its number is typed. An item with a dangerous finding has to be opened first. The output cannot go to a pager, because stdout must be the terminal, and starting one would be a subprocess.
 - **Refusal.** `q`, a third wrong input in a row, Ctrl+C or the end of input, also right after the name without Enter, writes nothing and exits 4.
 - **Early input.** What was typed or pasted before a question is there is thrown away, so it cannot answer it. One goroutine reads a line for each question and never ahead. If the waiting input cannot be thrown away, the command stops with exit 3.
-- **The guard** still shows its review in full, a screen at a time, with `q` to skip to the summary. The rules for early input and the end of input hold for it too.
 
 ## Approval in CI
 

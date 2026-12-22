@@ -162,9 +162,6 @@ func TestNameWithoutEnterDoesNotApprove(t *testing.T) {
 	var out, errs bytes.Buffer
 	a := app{stdout: &out, stderr: &errs, confirm: halfTyped{text: "tickets"}}
 	p.expect(4, outcome{a.run([]string{"snapshot", p.path("before.json"), "--name", "tickets", "--dir", p.dir}), out.String(), errs.String()})
-	if err := a.askOnce(display.Printout{}, "tickets"); !errors.Is(err, errStopped) {
-		t.Errorf("guard: got %v", err)
-	}
 }
 
 func TestServersNamedLikeCommands(t *testing.T) {
