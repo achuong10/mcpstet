@@ -33,3 +33,13 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - How the server starts shows the command as the settings have it, with references such as `${KEY}` as they are. In full it says which environment variables are gone, new or have another value, never the value.
   - What a review can hold is one type, `display.Subject`. `internal/demo` can use it without `internal/guard`.
   - The blank rows of an overview are also left out if the tallest title would not fit else.
+- Change 8, 2026-12-22: small gaps settled while building 2b, under change 3:
+  - The search for Cursor's current project ends at the home folder. The design only said that the home folder is no project, so a folder above it could have been one.
+  - A third and later settings file of Claude Desktop is shown as `Claude Desktop, packaged app 2` and so on.
+  - An app whose servers are all protected says `nothing new to protect` in `guard on`. In `guard status` an app without servers says `no servers`, and one whose settings are damaged says `cannot be read`.
+  - `guard on` names the app where it starts a server: `Starting files (Claude Desktop) to read its tools...`. Under a name it says for a private or shared server of a project which project that is.
+  - After `guard review` the text names what the app of that server needs, not always `/mcp`.
+  - The advice for a shared Cursor server gives the path of its file from the current folder.
+  - `--config` with the current project's `.mcp.json` counts as Claude Code. With any other file, variables are filled in as Claude Code does, as before.
+  - `--app` with an app that is not there says `No settings of Cursor on this computer.`
+  - `guard off` does not print restart lines. It says that the change takes effect when the servers reconnect, as before.

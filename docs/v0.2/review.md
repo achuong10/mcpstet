@@ -197,7 +197,7 @@ The help names `more` only when there is another page, and `list` only when ther
 | Partly protected | `Partly protected: "<tool>" +<n> can offer tools that MCPstet cannot list` |
 | Blocked | `Blocked until you approve. To read a fixed server again: mcpstet guard on <server>` |
 | Shared by the project | `Your approval takes the place of Claude Code's own question.` |
-| Same list elsewhere | [As in apps](apps.md#the-same-server-in-several-apps-designed) |
+| Same list elsewhere | [As in apps](apps.md#the-same-server-in-several-apps-built) |
 | Candidate, in `snapshot` and `approve` | The digest in two rows, so that the reader can compare it with CI |
 | Not opened yet | `Not opened yet: <n> of <n>` |
 

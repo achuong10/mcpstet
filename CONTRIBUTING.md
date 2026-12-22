@@ -59,7 +59,7 @@ go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
 | `internal/risk` | Fixed patterns for dangerous text |
 | `internal/ability` | What a new or changed tool can newly do, by fixed rules. No I/O |
 | `internal/guard` | Starts servers, passes messages and stores approvals |
-| `internal/clients` | Claude Code's settings |
+| `internal/clients` | The settings of Claude Code, Claude Desktop and Cursor |
 | `internal/jsonedit` | Changes one JSON value and keeps every other byte |
 | `internal/files` | Replaces files that other programs have open |
 

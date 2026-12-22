@@ -345,7 +345,8 @@ owners, and dismiss approvals when new commits arrive.
 ## Guard your own machine
 
 The commands above check a saved list. `mcpstet guard` watches the real servers while you
-work. It sits between Claude Code and each local server, and you never handle an export.
+work. It sits between Claude Code, Claude Desktop or Cursor and each local server, and you never
+handle an export.
 
 It is not in v0.1.0. Until the next release, build it from this repository:
 `go install github.com/achuong10/mcpstet/cmd/mcpstet@main`
@@ -357,21 +358,23 @@ mcpstet guard review    # read the held changes and approve them
 mcpstet guard off --all # take the guard away again
 ```
 
-Reconnect with `/mcp` in Claude Code after `guard on`, `guard off` and a review.
+After `guard on`, `guard off` and a review, reconnect with `/mcp` in Claude Code, quit Claude
+Desktop completely and open it again, or restart Cursor.
 
 | When a server | The guard |
 | --- | --- |
 | Changes nothing, or drops a tool | Passes everything on |
 | Adds or changes a tool | Holds that tool back and sends a desktop notification. The others keep working |
-| Changes its instructions | Gives Claude Code the ones you approved |
+| Changes its instructions | Gives the app the ones you approved |
 | Makes a change that looks dangerous, such as "do not tell the user" | Stops the server until you have reviewed it |
 
 Only a person at a terminal can approve. No option skips the question. If a blocked server
 has been fixed, do not approve the dangerous text: run `mcpstet guard on <server>`, which
 reads its tools again.
 
-`guard on` finds servers in `~/.claude.json` and in the `.mcp.json` of the project you run it
-in. It never changes `.mcp.json`, which your team shares. You get a private entry with the
+`guard on` finds the servers in the settings of all three apps, and in the `.mcp.json` of the
+project you run it in. `--app` limits it to one app. It never changes `.mcp.json`, which your
+team shares. You get a private entry with the
 same name, and Claude Code uses that one. Claude Code may then warn that the server is
 defined in two scopes. That is expected: do not remove either one.
 
@@ -380,9 +383,12 @@ What it does not do:
 - It compares what a server says about its tools. A server can turn bad without changing a
   word of that. `guard on` warns about commands that always run the newest version, such as
   `npx package@latest`.
-- It covers local servers of Claude Code. Remote servers, plugin servers and claude.ai
-  connectors are not covered. `--config <file>` protects the local servers in another
-  file with `mcpServers`.
+- It covers local servers. Remote servers, plugin servers, claude.ai connectors and Claude
+  Desktop extensions are not covered. `--config <file>` protects the local servers in
+  another file with `mcpServers`.
+- It leaves a project's shared `.cursor/mcp.json` alone and tells you what you can do.
+- It was tried by hand with Claude Code, and with Claude Desktop on Windows. Cursor, and
+  Claude Desktop on macOS, are not tested yet.
 - Some servers offer only a few tools that find and run others. The guard shows such a
   server as partly protected. It records the hidden tools it recognizes in results, lets
   them through the first time, and holds them back if they change or look dangerous.

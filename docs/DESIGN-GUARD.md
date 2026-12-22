@@ -41,7 +41,7 @@ mcpstet guard review    # show held changes and approve them
 mcpstet guard off       # take the guard out again
 ```
 
-**First time.** `guard on` lists the servers it found and the command each one runs, says it will start them to read their tools, and asks to continue. For each server it shows the findings and the tool list on the existing review screen. The user types the server name to approve. The guard then goes in front of that server, and the command ends by saying to reconnect it with `/mcp` or restart Claude Code.
+**First time.** `guard on` lists the servers it found and the command each one runs, says it will start them to read their tools, and asks to continue. For each server it shows the findings and the tool list on the existing review screen. The user types the server name to approve. The guard then goes in front of that server, and the command ends by saying what each app needs to use it: `/mcp` or a restart.
 
 **Normally.** Nothing visible happens.
 
@@ -175,9 +175,9 @@ The client starts `mcpstet guard run --id <id> -- <original command>` instead of
 
 ## Finding and changing client settings (built)
 
-[v0.2: apps](v0.2/apps.md) is designed and not built. It adds Claude Desktop and Cursor, and changes the `Not checked` line below.
+`guard on` finds the servers of Claude Code, Claude Desktop and Cursor. [Apps](v0.2/apps.md) says where it looks and what differs between them. This section is about Claude Code, and about how an entry of any app is changed.
 
-`guard on` reads `~/.claude.json`, or the one in `CLAUDE_CONFIG_DIR` if that is set: the top-level `mcpServers` (user scope) and `projects.<path>.mcpServers` (local scope). It also reads the `.mcp.json` of the project it is run in, as described in [Shared project servers](#shared-project-servers-built). `--config <file>` reads another file with a top-level `mcpServers` instead of all of these, which is also how Claude Desktop and Cursor store theirs.
+For Claude Code it reads `~/.claude.json`, or the one in `CLAUDE_CONFIG_DIR` if that is set: the top-level `mcpServers` (user scope) and `projects.<path>.mcpServers` (local scope). It also reads the `.mcp.json` of the project it is run in, as described in [Shared project servers](#shared-project-servers-built). `--config <file>` reads another file with a top-level `mcpServers` instead of all of these and of the other apps.
 
 **The change.** Only `command` and `args` of a server entry change, and `env` stays as it is:
 
@@ -207,7 +207,7 @@ The client starts `mcpstet guard run --id <id> -- <original command>` instead of
 
 A private copy whose shared entry has changed is still protected. `guard status` adds that the old entry still runs, and to run `guard on` again in that project.
 
-It looks for `.mcp.json` in the current project and in every project listed in `~/.claude.json`. It also prints one fixed line: `Not checked: plugin servers, claude.ai connectors and other apps.`
+It looks for `.mcp.json` in the current project and in every project listed in `~/.claude.json`. It also prints one fixed line: `Not checked: plugin servers, claude.ai connectors, Claude Desktop extensions and other apps.`
 
 ## Shared project servers (built)
 
@@ -281,21 +281,19 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 
 ## Interfaces (built)
 
-[v0.2: apps](v0.2/apps.md#interfaces-designed) is designed and not built. It adds `--app` to `guard on`, `guard off` and `guard status`, and `app` to the JSON.
-
 | Command | Options | Writes |
 | --- | --- | --- |
-| `guard on [server...]` (change 2) | `--config`, `--timeout <seconds>`, `--no-notify` | Approvals, client settings |
-| `guard off [server...]` | `--config`, `--all` | Client settings. Approvals are kept |
+| `guard on [server...]` (change 2) | `--app`, `--config`, `--timeout <seconds>`, `--no-notify` | Approvals, client settings |
+| `guard off [server...]` | `--app`, `--config`, `--all` | Client settings. Approvals are kept |
 | `guard review [server]` | `--seen`, with a server | Approvals |
-| `guard status` | `--config`, `--json` | Never |
+| `guard status` | `--app`, `--config`, `--json` | Never |
 | `guard run` | `--id`, `--shared <sha256>`, `--no-notify`, `--` | Held changes. Used by the client, not by people |
 
 `guard on` and `guard review` need an interactive terminal, and no option skips the question. `guard off` without a server or `--all` is an error.
 
 Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard status` exits 1 when something is held or blocked. `guard run` exits 1 when the server is blocked, 3 when it cannot start, and otherwise with the server's own code.
 
-`guard status --json` prints one object with `formatVersion` 1 and `servers`. Each has `id` (absent if not protected), `name`, `state` (`protected`, `holding`, `blocked` or `not protected`), `partly` (true or false), `held` as a count, `seenNotReviewed` as a count, and `reason` when there is something else to say.
+`guard status --json` prints one object with `formatVersion` 1 and `servers`. Each has `app` (`claude-code`, `claude-desktop`, `cursor` or `file`), `id` (absent if not protected), `name`, `state` (`protected`, `holding`, `blocked` or `not protected`), `partly` (true or false), `held` as a count, `seenNotReviewed` as a count, and `reason` when there is something else to say.
 
 **The offline promise.** `snapshot`, `verify`, `diff` and `approve` still never start or contact a server. Only `internal/guard` may import `os/exec`, only `cmd/mcpstet/guard.go` may import `internal/guard`, `internal/gate` imports neither `os` nor `internal/guard`, and no package may import `net` or `net/http`.
 

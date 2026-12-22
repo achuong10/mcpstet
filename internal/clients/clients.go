@@ -1,5 +1,5 @@
-// Package clients finds the MCP servers in Claude Code's settings and puts the
-// guard in front of them. It changes single entries and leaves every other byte
+// Package clients finds the MCP servers in the settings of Claude Code, Claude
+// Desktop and Cursor, and puts the guard in front of them. It changes single entries and leaves every other byte
 // of the settings as it was.
 package clients
 
@@ -38,7 +38,7 @@ const (
 	// Shared servers are in a project's .mcp.json. The guard protects one with
 	// a private copy of its entry, which Claude Code uses instead.
 	Shared Scope = "shared"
-	// File servers are in a file named with --config.
+	// File servers are in a file with nothing but a list of servers.
 	File Scope = "file"
 )
 
@@ -71,17 +71,27 @@ type Server struct {
 	// guard may still be missing where Claude Code spells the path differently.
 	Copied bool
 
+	// EnvFile is a file with more variables that the app loads, or "". MCPstet
+	// does not read it.
+	EnvFile string
+
 	raw         jsontext.Value
 	fingerprint string
+	app         App
+	workspace   string
 }
 
 // Settings are the servers of one settings file, and of the projects it names.
 type Settings struct {
-	File    string
+	App  App
+	File string
+	// Title is what a person knows the file by.
+	Title   string
 	Servers []Server
 
-	plain bool // a file named with --config
-	cwd   string
+	cwd string
+	// workspace is Cursor's current project, or "".
+	workspace string
 }
 
 // document is the part of Claude Code's settings that matters here.
@@ -99,29 +109,18 @@ type project struct {
 // lenient reads settings, which other programs write.
 var lenient = jsontext.AllowInvalidUTF8(true)
 
-// Load reads the servers in a settings file with a top-level mcpServers, or in
-// Claude Code's own settings if file is "". cwd is the current folder.
-func Load(file, cwd string) (*Settings, error) {
-	s := &Settings{File: file, plain: file != "", cwd: cwd}
-	if !s.plain {
-		folder := os.Getenv("CLAUDE_CONFIG_DIR")
-		if folder == "" {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return nil, fmt.Errorf("cannot find your home folder: %w", err)
-			}
-			folder = home
-		}
-		s.File = filepath.Join(folder, ".claude.json")
-	}
-	var err error
-	if s.File, err = filepath.Abs(s.File); err != nil {
-		return nil, err
+// load reads the file with its top-level mcpServers and, in Claude Code's own
+// settings, the projects.
+func (p Place) load(cwd string) (*Settings, error) {
+	s := &Settings{App: p.App, File: p.File, Title: p.App.String(), cwd: cwd}
+	switch p.App {
+	case OtherFile:
+		s.Title = p.File
+	case Cursor:
+		home, _ := os.UserHomeDir()
+		s.workspace = cursorProject(cwd, home)
 	}
 	_, data, err := readSettings(s.File)
-	if errors.Is(err, fs.ErrNotExist) && !s.plain {
-		return nil, fmt.Errorf("cannot find Claude Code's settings at %s; start Claude Code once, or name another file with --config", s.File)
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -129,14 +128,14 @@ func Load(file, cwd string) (*Settings, error) {
 	if err := jsonv2.Unmarshal(data, &doc, lenient); err != nil {
 		return nil, fmt.Errorf("cannot read %s: %w", s.File, err)
 	}
-	scope := User
-	if s.plain {
-		scope = File
+	scope := File
+	if p.own {
+		scope = User
 	}
 	for _, name := range sortedKeys(doc.MCPServers) {
 		s.add(s.server(name, scope, "", doc.MCPServers[name]))
 	}
-	if !s.plain {
+	if p.own {
 		s.projects(doc.Projects)
 	}
 	return s, nil
@@ -145,10 +144,14 @@ func Load(file, cwd string) (*Settings, error) {
 func (s *Settings) add(server Server) { s.Servers = append(s.Servers, server) }
 
 func (s *Settings) server(name string, scope Scope, folder string, raw jsontext.Value) Server {
-	server := Server{Name: name, Scope: scope, Project: folder, raw: raw}
+	server := Server{Name: name, Scope: scope, Project: folder, raw: raw, app: s.App, workspace: s.workspace}
 	e, g, reason := readEntry(raw)
 	server.Command, server.Args, server.Env = e.Command, e.Args, e.Env
 	server.Guard, server.Reason = g, reason
+	if s.App == Cursor {
+		// Anything but a text is Cursor's to complain about.
+		jsonv2.Unmarshal(e.EnvFile, &server.EnvFile)
+	}
 	key := folder
 	if scope == Shared {
 		key = fold(folder)
@@ -297,7 +300,7 @@ func (s Server) CanProtect() bool { return s.Reason == "" || s.Fixable }
 // environment of this process.
 func (s Server) Launch() (command, env []string, dir string, err error) {
 	fill := func(text string) string {
-		filled, missing := expand(text, os.LookupEnv)
+		filled, missing := s.fill(text)
 		err = errors.Join(err, missing)
 		return filled
 	}
@@ -309,6 +312,7 @@ func (s Server) Launch() (command, env []string, dir string, err error) {
 	for _, name := range sortedKeys(s.Env) {
 		env = append(env, name+"="+fill(s.Env[name]))
 	}
+	dir = s.launchFolder()
 	if s.Project != "" {
 		dir = filepath.FromSlash(s.Project)
 		if info, statErr := os.Stat(dir); statErr != nil || !info.IsDir() {
@@ -596,8 +600,8 @@ func (s *Settings) edit(server Server, change func(data []byte, path []string) (
 	return err
 }
 
-// byteOrderMark can start a file that a Windows program wrote. Claude Code
-// ignores it.
+// byteOrderMark can start a file that a Windows program wrote. The apps ignore
+// it.
 var byteOrderMark = []byte("\uFEFF")
 
 // readSettings returns the byte order mark, if there is one, and the rest.

@@ -36,7 +36,7 @@ const exportDocs = "https://github.com/achuong10/mcpstet/blob/main/docs/EXPORT.m
 
 const usage = `mcpstet shows what changed in an MCP server's tool list and instructions
 since you approved them. In a repository it compares saved lists. On your own
-computer, mcpstet guard watches Claude Code's local servers while you work.
+computer, mcpstet guard watches your apps' local servers while you work.
 
 Usage:
   mcpstet snapshot <export.json> --name <server> [--dir <project>]

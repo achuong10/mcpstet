@@ -29,6 +29,10 @@ func TestMain(m *testing.M) {
 	if os.Getenv(slowly) != "" {
 		runInConsole()
 	}
+	// No test may see the settings of the apps on this computer.
+	for _, name := range []string{"LOCALAPPDATA", "APPDATA", "XDG_CONFIG_HOME"} {
+		os.Setenv(name, filepath.Join(os.TempDir(), "mcpstet-no-such-folder"))
+	}
 	os.Exit(m.Run())
 }
 
@@ -96,9 +100,18 @@ type desk struct {
 
 func newDesk(t *testing.T) desk {
 	t.Helper()
-	home, project := t.TempDir(), t.TempDir()
+	// The project is in the home folder, so that nothing looks for one in the
+	// folders of this computer.
+	home := t.TempDir()
+	project := filepath.Join(home, "project")
+	if err := os.Mkdir(project, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
+	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
+	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Chdir(project)
 	exe, err := os.Executable()
