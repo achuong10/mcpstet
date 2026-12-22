@@ -11,11 +11,12 @@ Uses: [Finding and changing client settings](../DESIGN-GUARD.md#finding-and-chan
 | App | Settings files |
 | --- | --- |
 | `Claude Code` | As built, including `.mcp.json` of the current project |
-| `Claude Desktop` | Windows: `%APPDATA%\Claude\claude_desktop_config.json`, and `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude_desktop_config.json` for the packaged app. macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`. Linux: `$XDG_CONFIG_HOME/Claude/claude_desktop_config.json`, or `~/.config` if that is not set |
+| `Claude Desktop` | Windows, in this order: `%LOCALAPPDATA%\Claude-Data\claude_*\claude_desktop_config.json`, `%APPDATA%\Claude\claude_desktop_config.json`, and `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude_desktop_config.json` for the packaged app. macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`. Linux: `$XDG_CONFIG_HOME/Claude/claude_desktop_config.json`, or `~/.config` if that is not set |
 | `Cursor` | `~/.cursor/mcp.json`, and `.cursor/mcp.json` of the current project |
 
 - An app without a settings file is skipped without a message. An app counts as found if at least one of its files exists.
 - **One file under two names.** A program that Claude Desktop starts can see the packaged file under both Windows paths. Files that `os.SameFile` calls the same are read once, under the first path in the table.
+- **Folders that Claude Desktop left.** On Windows it moved its data to `Claude-Data` and leaves a file `.user-data-left.<package>` in the old folder. A folder with such a file is skipped, because the app no longer reads it.
 - **Two different Claude Desktop files** are both read. The second one is shown as `Claude Desktop, packaged app`.
 - `--app claude-code`, `claude-desktop` or `cursor` limits `on`, `off` and `status` to one app. Another value is an error, exit 2. It cannot be used with `--config`.
 - `--config <file>` still reads only that file. If it is one of the files above, it is treated as that app.
@@ -106,6 +107,7 @@ type Problem struct {
 | Settings of all three apps, then `guard on` and `guard off` | Every file identical byte for byte |
 | Each app missing, one damaged, one a link | The others are handled, exit codes as above |
 | Two Windows paths for one file | One set of servers |
+| An older Windows folder with `.user-data-left.*`, next to `Claude-Data` | Only the file in `Claude-Data` is read |
 | Every Cursor variable, set, not set and unknown | Filled in, or refused by name. The settings keep the original text |
 | `${HOME}` in Claude Desktop | Passed on as it is |
 | `.cursor/mcp.json` in a project and in the home folder | Shown as shared, and read as the user's own |
@@ -116,12 +118,12 @@ By hand, before release: protect one server in the real Claude Desktop and one i
 
 ## Open questions
 
-- Which Windows path do we read for Claude Desktop? The table under [Where servers are found](#where-servers-are-found-designed) lacks the one that version 19.39161.7.0 uses, `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\claude_desktop_config.json`. Neither path in the table had a file, and both folders held only a marker, `.user-data-left.claude_pzs8sxrjxfjjc`. Proposed: read `%LOCALAPPDATA%\Claude-Data\claude_*\claude_desktop_config.json` first, and skip an older folder that holds such a marker, because the app no longer reads it. This needs approval before 2b.
+None.
 
 ## Answered questions
 
 - **Does the packaged Claude Desktop on Windows read a change that a normal terminal writes to its settings file, and does the change survive a restart?** Yes to both. Tried by hand on 2026-12-22 with Claude Desktop 19.39161.7.0 and MCPstet at commit 12ed687, from a terminal opened from the Start menu:
-  - The file was `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\claude_desktop_config.json`. It was the only settings file: the two paths in the table did not exist before or after, so there were no two names for one file to compare.
+  - The file was `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\claude_desktop_config.json`. It was the only settings file: the two older paths in the table did not exist before or after, so there were no two names for one file to compare.
   - With the app closed, a harmless test server was added and protected with `mcpstet guard on --config <file>`. After the app was opened, the parent of the server's process was `mcpstet`, and the parent of that was Claude Desktop.
   - After the app was quit and opened again, the entry was still there and the server ran through the guard again.
   - `guard off` put the entry back, and the app went on with its own settings.
