@@ -19,7 +19,8 @@ func openConsole(t *testing.T, exe string, args ...string) (*console, error) {
 	if err != nil {
 		return nil, errors.ErrUnsupported
 	}
-	command := append([]string{exe}, args...)
+	// It makes a terminal without a size, which gets another review.
+	command := append([]string{"sh", "-c", `stty rows 24 cols 80 && exec "$@"`, "sh", exe}, args...)
 	run := append([]string{"-q", "/dev/null"}, command...)
 	if runtime.GOOS == "linux" {
 		for i, word := range command {

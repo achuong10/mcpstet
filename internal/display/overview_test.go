@@ -314,8 +314,9 @@ func TestManyItems(t *testing.T) {
 	r.first(80, 20)
 	took := time.Since(start)
 	t.Logf("%d changed tools reach the overview in %v", n, took)
-	// The target is one second. A busy machine gets more.
-	if took > 10*time.Second {
+	// The target is one second. A busy machine gets more, and the race detector
+	// makes it many times slower.
+	if took > 10*time.Second && !raceDetector {
 		t.Errorf("it took %v", took)
 	}
 
