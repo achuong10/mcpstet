@@ -35,7 +35,7 @@ go generate ./cmd/mcpstet # must leave git status clean
 go test -race ./...
 go test ./internal/catalog -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s
 go test ./internal/diff -run '^$' -fuzz '^FuzzCompare$' -fuzztime 20s
-go test ./internal/display -run '^$' -fuzz '^FuzzWordEdits$' -fuzztime 20s
+go test ./internal/words -run '^$' -fuzz '^FuzzWordEdits$' -fuzztime 20s
 go test ./internal/gate -run '^$' -fuzz '^FuzzList$' -fuzztime 20s
 go test ./internal/gate -run '^$' -fuzz '^FuzzResult$' -fuzztime 20s
 go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
@@ -48,6 +48,7 @@ go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
 | `internal/baseline` | Baseline format and safe storage |
 | `internal/diff` | Pure comparison, no I/O |
 | `internal/display` | Escaping, the review screen and the JSON report |
+| `internal/words` | Word by word comparison of two texts. No I/O |
 | `internal/gate` | What passes, is held or is blocked. No I/O |
 | `internal/risk` | Fixed patterns for dangerous text |
 | `internal/guard` | Starts servers, passes messages and stores approvals |

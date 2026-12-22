@@ -12,6 +12,7 @@ import (
 
 	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/diff"
+	"github.com/achuong10/mcpstet/internal/words"
 )
 
 const (
@@ -136,29 +137,29 @@ func (c Comparison) instructionsNotInExport() bool {
 }
 
 func (c Comparison) printReview(w io.Writer) {
-	cells := maxReviewCells
+	budget := new(words.Budget)
 	c.printSummary(w)
-	c.printInstructions(w, &cells)
-	c.printTools(w, &cells)
+	c.printInstructions(w, budget)
+	c.printTools(w, budget)
 }
 
-// printTools shows every changed tool. cells is what is left for word
-// comparison in this review.
-func (c Comparison) printTools(w io.Writer, cells *int) {
+// printTools shows every changed tool. budget is for the word comparisons of
+// the whole review.
+func (c Comparison) printTools(w io.Writer, budget *words.Budget) {
 	for tool := range c.byTool() {
 		fmt.Fprintf(w, "\n%s tool %s\n", tool[0].toolKind(), Quote(tool[0].Tool))
 		slices.SortStableFunc(tool, func(a, b change) int {
 			return boolRank(b.ModelText) - boolRank(a.ModelText)
 		})
 		for _, ch := range tool {
-			ch.print(w, cells)
+			ch.print(w, budget)
 		}
 	}
 }
 
 // printInstructions shows the instructions as a tool description is shown.
-// cells is what is left for word comparison in this review.
-func (c Comparison) printInstructions(w io.Writer, cells *int) {
+// budget is for the word comparisons of the whole review.
+func (c Comparison) printInstructions(w io.Writer, budget *words.Budget) {
 	change := c.Result.Instructions
 	if change == nil {
 		return
@@ -173,7 +174,7 @@ func (c Comparison) printInstructions(w io.Writer, cells *int) {
 			fmt.Fprintln(w, "    the export has no initialize or server/discover result; check how it was made")
 		}
 	default:
-		printText(w, catalog.Text(change.Before), catalog.Text(change.After), cells)
+		printText(w, catalog.Text(change.Before), catalog.Text(change.After), budget)
 	}
 }
 
@@ -269,9 +270,9 @@ func (c Comparison) byTool() func(yield func([]change) bool) {
 	}
 }
 
-// print shows one change. cells is what is left for word comparison in this
+// print shows one change. budget is for the word comparisons of the whole
 // review.
-func (c change) print(w io.Writer, cells *int) {
+func (c change) print(w io.Writer, budget *words.Budget) {
 	if c.Path == "" {
 		if c.Before != nil {
 			printTool(w, "-", c.Before)
@@ -287,7 +288,7 @@ func (c change) print(w io.Writer, cells *int) {
 	case c.After == nil:
 		printLeaves(w, "  -", c.Before)
 	case c.Before.Kind() == '"' && c.After.Kind() == '"':
-		printText(w, catalog.Text(c.Before), catalog.Text(c.After), cells)
+		printText(w, catalog.Text(c.Before), catalog.Text(c.After), budget)
 	case c.Before.Kind() == '[' && c.After.Kind() == '[':
 		printItems(w, catalog.Items(c.Before), catalog.Items(c.After))
 	default:
@@ -297,8 +298,7 @@ func (c change) print(w io.Writer, cells *int) {
 }
 
 // printText shows the changed words of a string. Short strings are shown whole.
-// The word comparison takes its cells from *cells.
-func printText(w io.Writer, before, after string, cells *int) {
+func printText(w io.Writer, before, after string, budget *words.Budget) {
 	oldRunes, newRunes := utf8.RuneCountInString(before), utf8.RuneCountInString(after)
 	fmt.Fprintf(w, "    was %s, now %d\n", plural(oldRunes, "character"), newRunes)
 	if isShort(before) && isShort(after) {
@@ -306,11 +306,10 @@ func printText(w io.Writer, before, after string, cells *int) {
 		printLines(w, "  +", "", quoteLines(after))
 		return
 	}
-	old, new := tokens(before), tokens(after)
-	groups := hunks(wordEdits(old, new, cells), new)
+	groups := hunks(budget.Diff(before, after), after)
 	for i, group := range groups {
 		first, last := group[0], group[len(group)-1]
-		at := runes(new[:first.newStart]) + 1
+		at := utf8.RuneCountInString(after[:first.NewStart]) + 1
 		if len(groups) == 1 {
 			fmt.Fprintf(w, "    at character %d of the new text\n", at)
 		} else {
@@ -318,27 +317,27 @@ func printText(w io.Writer, before, after string, cells *int) {
 		}
 		limit := 0
 		if i > 0 {
-			limit = groups[i-1][len(groups[i-1])-1].newEnd
+			limit = groups[i-1][len(groups[i-1])-1].NewEnd
 		}
-		if text, more := textBefore(new, limit, first.newStart); text != "" {
+		if text, more := textBefore(after, limit, first.NewStart); text != "" {
 			printContext(w, text, more, false)
 		}
 		for j, e := range group {
 			if j > 0 {
-				printContext(w, strings.Join(new[group[j-1].newEnd:e.newStart], ""), false, false)
+				printContext(w, after[group[j-1].NewEnd:e.NewStart], false, false)
 			}
-			if e.oldStart < e.oldEnd {
-				printLines(w, "  -", "", quoteLines(strings.Join(old[e.oldStart:e.oldEnd], "")))
+			if e.OldStart < e.OldEnd {
+				printLines(w, "  -", "", quoteLines(before[e.OldStart:e.OldEnd]))
 			}
-			if e.newStart < e.newEnd {
-				printLines(w, "  +", "", quoteLines(strings.Join(new[e.newStart:e.newEnd], "")))
+			if e.NewStart < e.NewEnd {
+				printLines(w, "  +", "", quoteLines(after[e.NewStart:e.NewEnd]))
 			}
 		}
-		limit = len(new)
+		limit = len(after)
 		if i+1 < len(groups) {
-			limit = groups[i+1][0].newStart
+			limit = groups[i+1][0].NewStart
 		}
-		if text, more := textAfter(new, last.newEnd, limit); text != "" {
+		if text, more := textAfter(after, last.NewEnd, limit); text != "" {
 			printContext(w, text, false, more)
 		}
 	}

@@ -629,6 +629,10 @@ func TestImportRules(t *testing.T) {
 	root := filepath.Join("..", "..")
 	seen := 0
 	err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
+		if err == nil && e.IsDir() && path != root && strings.HasPrefix(e.Name(), ".") {
+			// A tool can keep another checkout of this repository there.
+			return fs.SkipDir
+		}
 		if err != nil || e.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
@@ -654,6 +658,17 @@ func TestImportRules(t *testing.T) {
 				allowed = rel == "cmd/mcpstet/guard.go"
 			case "os":
 				allowed = !strings.HasPrefix(rel, "internal/gate/")
+			}
+			if strings.HasPrefix(rel, "internal/ability/") {
+				// It describes changes, so it needs nothing that reads or
+				// decides anything.
+				own, inModule := strings.CutPrefix(name, module)
+				switch {
+				case inModule:
+					allowed = slices.Contains([]string{"internal/catalog", "internal/diff", "internal/risk", "internal/words"}, own)
+				case name == "os", strings.Contains(name, "."):
+					allowed = false
+				}
 			}
 			if !allowed {
 				t.Errorf("%s must not import %s", rel, name)
