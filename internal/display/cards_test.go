@@ -239,6 +239,9 @@ func (m maker) list() *catalog.Catalog {
 		}
 		if m.IntN(3) == 0 {
 			one["annotations"] = map[string]any{"readOnlyHint": m.IntN(2) == 0, "title": m.text()}
+			if m.IntN(3) == 0 {
+				one["annotations"].(map[string]any)["destructiveHint"] = m.IntN(2) == 0
+			}
 		}
 		if m.IntN(5) == 0 {
 			one["_meta"] = map[string]any{"x": []any{m.text(), map[string]any{"y": 1}}}

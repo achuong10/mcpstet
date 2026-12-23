@@ -49,7 +49,7 @@ func (p parts) are() string {
 func (a About) Summary(r display.Review) display.Summary {
 	s := r.Summary()
 	var frozen, high parts
-	instructions, start := false, false
+	instructions := false
 	for _, it := range r.Items {
 		if it.Frozen() {
 			frozen.add(it)
@@ -57,20 +57,14 @@ func (a About) Summary(r display.Review) display.Summary {
 		if it.High() {
 			high.add(it)
 		}
-		switch it.Title {
-		case display.TitleInstructions:
-			instructions = true
-		case display.TitleStart:
-			start = it.State != ""
-		}
+		instructions = instructions || it.Title == display.TitleInstructions
 	}
 	results := r.Results.Added + r.Results.Modified
-	nothing := !r.First && r.Counts.Added+r.Counts.Modified+r.Counts.Removed+results == 0 && !instructions && !start
 
 	switch changed := counted(r); {
 	case frozen.some():
 		s.Title = frozen.are() + " frozen until you decide"
-	case nothing:
+	case s.Nothing:
 		s.Title = "nothing changed since you approved it"
 	case high.some():
 		may := strings.TrimSuffix(strings.TrimSuffix(high.are(), " is"), " are")
@@ -98,10 +92,10 @@ func (a About) Summary(r display.Review) display.Summary {
 		s.ToDo = "If you did not expect this, do not approve it."
 	case r.First:
 		s.ToDo = "Approve it if you trust who makes this server."
-	case nothing:
+	case s.Nothing:
 		s.ToDo = "Approve it to keep it protected."
 	case s.Level == display.LevelLook:
-		s.ToDo = "Look at the marked parts before you approve."
+		s.ToDo = display.ToDoLook
 	case a.Command == GuardReview && results == 0, a.Command == GuardSeen:
 		s.ToDo = "Approve it when you like. Nothing is waiting for it."
 	default:

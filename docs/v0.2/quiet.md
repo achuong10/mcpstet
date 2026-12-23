@@ -103,7 +103,7 @@ What to do             If you did not expect this, keep it frozen.
 
 | Question | Where the words come from |
 | --- | --- |
-| What it can newly do | The [lines](review.md#what-a-tool-can-newly-do-built) of all items, the same ones joined and counted, by rank. At most 3, then `and 4 smaller changes`, which opens the details |
+| What it can newly do | The [lines](review.md#what-a-tool-can-newly-do-built) of all items, the same ones joined and counted, by rank. At most 3, then `and 4 smaller changes`, which opens the details. A changed start, new instructions and a tool that newly says it can delete always have their line, so a danger elsewhere cannot push them out |
 | Is it risky | The findings, with the names of their tools. All that are high, and others up to 3 lines. Then the AI opinion, if there is one. Without a finding about wording: `No known risky wording. MCPstet checks what tools say, not what they do.` |
 | What to do | One fixed sentence for each level |
 
@@ -112,7 +112,7 @@ What to do             If you did not expect this, keep it frozen.
 | Level | When | What to do |
 | --- | --- | --- |
 | `Needs you` | Something is frozen, or a high finding where nothing can be frozen: in a first review, `snapshot` and `approve` | If you did not expect this, keep it frozen. The other tools keep working. Or: do not approve it |
-| `Worth a look` | A notice, a new tool that says it can delete, an input rule that is looser or unclear, new instructions, or an AI opinion other than `own use` | Look at the marked parts before you approve |
+| `Worth a look` | A notice, a new or approved tool that newly says it can delete, an input rule that is looser or unclear, new instructions, or an AI opinion other than `own use` | Look at the marked parts before you approve |
 | `Nothing unusual found` | Everything else | Approve it when you like. Nothing is waiting for it. Where something does wait, such as CI: Approve it if you expected these changes |
 
 No level is called safe, low risk or clean. New tools that do not say whether they can delete are counted in the summary, but do not raise the level, because most tools say nothing. A first review always says `Approve it if you trust who makes this server`, unless it has a high finding.
@@ -147,12 +147,14 @@ These numbers are made up.
 
 So the limit holds for all changes together, but not for local servers alone. Step 8f measures the other half.
 
+The recorded lists hold almost no hints such as `destructiveHint`, so these numbers do not show how often a review speaks about deleting or reading, or freezes a tool because a hint got weaker.
+
 ## Approving (built)
 
 - **One click approves from the summary.** The details do not have to be opened or scrolled through. This replaces the first half of decision 29.
 - **A frozen item keeps its pause.** `Approve…` shows the whole marked text and asks for the server's name, as before. It is the rare case, so this costs little.
-- **The summary never leaves an item out.** It counts every item, and the details show every changed value. [The test for this](review.md#nothing-is-left-out-built) stays, and a new one checks that the counts of the summary add up to the items.
-- In the terminal, the summary is the first screen. Enter goes on to the [overview](review.md#the-overview-built), and approving works as before: the name approves, and an item with a high finding has to be opened first.
+- **The summary never leaves a change out.** It names or counts every one, also those that a card with over 200 lines only counts, and the details show every changed value. [The test for this](review.md#nothing-is-left-out-built) stays, and a new one checks that the counts of the summary add up to the items.
+- In the terminal, the summary is the first screen. Enter goes on to the [overview](review.md#the-overview-built), and approving works as before: the name approves, and an item that is frozen or has a high finding has to be opened first. The terminal does not name the level: `DANGER` stands before what is dangerous.
 - All rules about who can approve stay: a review starts at a terminal, no option skips the question, and the program checks again before it writes.
 
 **What gets worse.** A person can approve a text that they never opened. The summary then has to be right about what matters, and fixed rules miss reworded attacks: 37 of the 60 made-up ones had no finding. The [AI reviewer](reviewer.md) is there to see more of those. Requiring people to scroll through everything did not make them read it.

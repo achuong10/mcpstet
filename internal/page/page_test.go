@@ -484,6 +484,26 @@ func TestWorthALook(t *testing.T) {
 	}
 }
 
+// How a server starts is in a review also if it is the same. It is no change.
+func TestSameStartIsNoChange(t *testing.T) {
+	start := &display.Start{Command: []string{"node", "x"}}
+	list := strings.Replace(before, "Reads a ticket.", "Reads one ticket.", 1)
+	r, err := display.Subject{Server: "tickets", Approved: parse(t, before), List: parse(t, list), Start: start}.Review()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := describe(r, About{Command: GuardOn}); len(got.Cards) != 2 || got.Yes != "Approve 1 change" || got.All != "the change" || got.Show != "Show the change" {
+		t.Errorf("%q %q %q", got.Yes, got.All, got.Show)
+	}
+	gone, err := display.NewReview("tickets", parse(t, before), parse(t, "[]"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := describe(gone, About{Command: Approve}); got.Yes != "Approve 1 change" {
+		t.Errorf("%q", got.Yes)
+	}
+}
+
 // The title counts what is there, in words that fit.
 func TestTitles(t *testing.T) {
 	tool := func(name, text, more string) string {

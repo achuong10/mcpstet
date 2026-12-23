@@ -81,7 +81,7 @@ App screens get items of their own when they are built.
 
 **The second row** says what the rules found:
 
-- `DANGER: <n> findings. Open [1] [5] before you approve.` names the items with a high finding that were not opened. Once all are opened it says `DANGER: <n> findings, in [1] [5].`
+- `DANGER: <n> findings. Open [1] [5] before you approve.` names the items with a high finding, or frozen, that were not opened. Once all are opened it says `DANGER: <n> findings, in [1] [5].`
 - `Notices: <n>, in [2] [3]` if there are only notices.
 - `No known risks found.` if there is neither. It never says `safe`.
 
@@ -261,7 +261,7 @@ Input is one line, read as today. Commands ignore case. The server's name does n
 ## Approving (built)
 
 - The name approves the whole list, also with items that were not opened. The row `Not opened yet` says how many, right above the help.
-- **A dangerous item has to be opened first.** Until every item with a high finding is opened, the name is refused: `Open [1] first. It has a dangerous finding.` This does not count as a wrong input, and the review goes on.
+- **A dangerous item has to be opened first.** Until every item that is frozen or has a high finding is opened, the name is refused: `Open [1] first. It has a dangerous finding.` This does not count as a wrong input, and the review goes on.
 - **There is always a question** when something would be written, also if the only item is `gone` or how the server starts. If there is nothing to write, `approve` still exits 0 without one.
 - What is written, when, and how a change during the review is noticed stay as they are in [Writing and confirmation](../DESIGN.md#writing-and-confirmation) and in [Reviewing](../DESIGN-GUARD.md#reviewing-built). The items, the overview and the approval all use the copy that was loaded once at the start.
 - `snapshot` and `approve` now show risk findings too. `verify` and `diff` still do not, and their exit codes stay the same.

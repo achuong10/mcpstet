@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"io"
+	"iter"
 	"runtime"
 	"slices"
 	"strings"
@@ -77,7 +78,38 @@ func (f Finding) rank() int {
 
 // High reports whether the reader has to open the item before approving.
 func (it Item) High() bool {
-	return slices.ContainsFunc(it.Findings, func(f Finding) bool { return f.High })
+	return it.frozen || slices.ContainsFunc(it.Findings, func(f Finding) bool { return f.High })
+}
+
+// every returns all lines, also those that one line only counts.
+func (it Item) every() iter.Seq[ability.Line] {
+	return func(yield func(ability.Line) bool) {
+		for _, l := range it.Lines {
+			if l.Others == nil && !yield(l) {
+				return
+			}
+			for _, other := range l.Others {
+				if !yield(other) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// saysDeleting reports whether an approved tool newly says that it can delete.
+func (it Item) saysDeleting() bool {
+	if it.Title != "" || it.source.before == nil || it.source.after == nil {
+		return false
+	}
+	before, _ := ability.Says(it.source.before)
+	after, _ := ability.Says(it.source.after)
+	return after == ability.MayDelete && before != after
+}
+
+// dangerous reports whether one of its findings freezes it, or would.
+func (it Item) dangerous(f Finding) bool {
+	return f.High || it.frozen && f.Rule == rulePermissionHint
 }
 
 // Frozen reports whether the item cannot be used until a person decides.

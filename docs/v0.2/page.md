@@ -55,7 +55,7 @@ From top to bottom:
 1. **What happened:** the level, one heading and one sentence that say what was changed, and what your AI can use until you decide.
 2. **The notes** of the [terminal review](review.md#order-and-space-built) that apply, such as damaged approvals, partly protected, or the same list in another app. A test checks that each note there is also here. How to read a fixed server again and the digest are with the details.
 3. **[The summary](quiet.md#the-summary-built):** what it can newly do, whether it is risky, and what to do.
-4. **The buttons,** which stay in view. The marked one is the suggested step: keep what is frozen, show what is worth a look, or approve.
+4. **The buttons,** which stay in view. The marked one is the suggested step: keep what is frozen, show what is worth a look, or approve. A first review without a high finding always suggests to approve.
 5. **The details,** closed until a click. Everything below is in them. They open at the first card.
 6. **One card for each item** of the [terminal review](review.md#the-overview-built), in the same order, but in the review of a change the dangerous ones come first and then those that are worth a look. Both have a colored border and say it in words. Tools with the same change share a card with all their names.
 7. **For a first review,** the items with a finding, then the groups by what tools say about themselves. The groups are closed, and open to one row for each tool: its name and the start of its description. A row opens to the whole definition. `Do not rule out deleting` is called `Do not say whether they can delete` here.
@@ -116,8 +116,10 @@ Without a finding about wording the summary says `No known risky wording. MCPste
 | --- | --- | --- |
 | `guard review` | One click on `Approve 10 changes` | `Not now` |
 | `guard review` with something frozen | `Approve…`, then the name | `Keep it frozen`, which is the marked button |
-| `guard on` | One click on `Approve and protect` | `Do not protect it` |
-| `guard on` with a high finding | `Approve…`, then the name | `Do not approve`, which is the marked button |
+| `guard on`, first review | One click on `Approve and protect` | `Do not protect it` |
+| `guard on`, again | One click on `Approve 10 changes` | `Do not approve` |
+| `guard on`, again, with something the guard freezes | `Approve…`, then the name | `Keep it frozen`, which is the marked button |
+| `guard on`, first review, with a high finding | `Approve…`, then the name | `Do not approve`, which is the marked button |
 | `snapshot`, `approve` | One click on `Approve` or `Approve 10 changes`, or `Approve…` and the name with a high finding | `Do not approve` |
 
 - **`Approve…`** opens a question that shows the whole change of every dangerous item again, names everything else that is approved with it, and needs the server's name typed.
@@ -125,7 +127,7 @@ Without a finding about wording the summary says `No known risky wording. MCPste
   - Frozen: that part stays off, and the rest keeps working. Use an earlier version, remove the server, or report the text to its maker.
   - `guard on`: nothing was written, and the app still runs this server without the guard. With a high finding, also how to remove it from that app.
 - **All or nothing,** as today. Approving part of a list needs a list that no server ever sent, which [step 8c](slices.md#8c-the-list-of-what-waits) changes for frozen tools.
-- **The button waits one second** when a review appears and when the tab comes back into view, so a click meant for something else does not approve. This takes the place of throwing away typed input.
+- **The button waits one second** when a review appears, when the details open or close, and when the tab comes back into view, so a click meant for something else does not approve. The second click of a double click on the details button is such a click. This takes the place of throwing away typed input.
 - **Enter never approves** unless the reader moved to that button or typed the right name. A new review puts the focus on its heading.
 - **The program checks again.** With a high finding, it refuses an approval that does not carry the right name.
 - **What is written, and when, does not change.** The page only takes the place of the question. All checks after it stay, such as the one for approvals that changed in another terminal, and their messages also appear on the page.

@@ -681,7 +681,7 @@ func (it Item) says(e Edit, f Field) string {
 	}
 	path := catalog.Pointer(l.path)
 	kinds := map[ability.Kind]bool{}
-	for _, line := range it.Lines {
+	for line := range it.every() {
 		if slices.ContainsFunc(line.Paths, func(p jsontext.Pointer) bool { return p == path || strings.HasPrefix(string(path), string(p)+"/") }) {
 			kinds[line.Kind] = true
 		}

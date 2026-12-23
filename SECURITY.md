@@ -18,8 +18,7 @@ These are security bugs:
 - Text in an export is hidden from the reviewer, or imitates MCPstet's own output.
 - A website reads or answers a review that is open in your browser.
 - Text of a server runs as code in the review page, or makes it load something.
-- The summary of a review leaves a change out, or the details do not show it. One click
-  approves from the summary, and nothing has to be opened first.
+- The summary of a review neither names nor counts a change, or the details do not show it.
 - A change that MCPstet recognized as dangerous is approved without the server's name.
 - An export or baseline makes MCPstet read or write outside `.mcpstet`.
 - With `mcpstet guard`, a tool definition or instructions that nobody approved reach the
@@ -33,6 +32,8 @@ These are security bugs:
 
 ## What does not
 
+- Approving from the summary with one click, without opening the details. That is intended,
+  unless MCPstet recognized something as dangerous.
 - A server that behaves differently while its tool list stays the same.
 - Someone who can already change both the baseline and the code-owner rules.
 - A program that runs as you and changes the guard's approvals or the client's settings.

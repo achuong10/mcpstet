@@ -136,13 +136,16 @@ func describe(r display.Review, about About) content {
 	}
 	count := 0
 	for _, card := range c.Cards {
-		count += max(len(card.Tools), 1)
+		// How it starts has a card also if it is the same.
+		if card.State != "" || len(card.Tools) > 0 {
+			count += max(len(card.Tools), 1)
+		}
 	}
 	c.All = "all " + plural(count, "change")
 	if count == 1 {
 		c.All = "the change"
 	}
-	if r.First {
+	if r.First || count == 0 {
 		c.All = "the whole list"
 	}
 
@@ -156,14 +159,14 @@ func describe(r display.Review, about About) content {
 		c.Show = "Show the tool"
 	case r.First && r.Counts.Added > 1:
 		c.Show = "Show the " + plural(r.Counts.Added, "tool")
-	case r.First || len(s.Can) == 1 && s.Can[0].Count == 0:
+	case r.First || s.Nothing:
 		c.Show = "Show the details"
 	case s.Level == display.LevelLook:
 		c.Show = "Show the marked parts"
 	case count == 1:
 		c.Show = "Show the change"
 	}
-	if r.First || about.Command == GuardSeen || len(s.Can) == 1 && s.Can[0].Count == 0 {
+	if r.First || about.Command == GuardSeen || s.Nothing {
 		c.Yes = "Approve"
 	}
 	switch about.Command {

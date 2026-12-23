@@ -110,7 +110,7 @@ func (r Review) QuestionRows(width int) int {
 	return columns(r.Question())/width + 1
 }
 
-// Unread lists the items with a high finding that were not opened.
+// Unread lists the items that have to be opened and were not.
 func (r Review) Unread(opened []bool) []int {
 	return r.which(func(i int) bool { return r.Items[i].High() && !opened[i] })
 }
@@ -361,7 +361,7 @@ func (o overview) findings() []line {
 	high, others := 0, 0
 	for _, it := range o.Items {
 		for _, f := range it.Findings {
-			if f.High {
+			if it.dangerous(f) {
 				high++
 			} else {
 				others++

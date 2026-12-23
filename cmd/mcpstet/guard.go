@@ -451,7 +451,9 @@ func (a app) protect(s configured, read *reading, program string, in guardInput,
 	start := startOf(s.Server)
 	// The command itself, since it can hold what the settings only refer to.
 	start.Package = risk.Package(read.command)
-	review, err := display.Subject{Server: label, Approved: approved, List: list, Start: &start, Notes: notes}.Review()
+	// Open sessions freeze what is dangerous, if the guard is in front already.
+	held := approved != nil && s.Guard != nil
+	review, err := display.Subject{Server: label, Approved: approved, List: list, Start: &start, Notes: notes, Held: held}.Review()
 	if err != nil {
 		return invalid(err)
 	}

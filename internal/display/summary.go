@@ -45,6 +45,8 @@ type Sentence struct {
 	Level Level
 	// Count is how many changes it stands for, or 0 if it counts nothing.
 	Count int
+	// stays means that no other line takes its place.
+	stays bool
 }
 
 // Summary is what a review says before its details. The commands add what
@@ -63,6 +65,8 @@ type Summary struct {
 	Risks     []Sentence
 	MoreRisks int
 	ToDo      string
+	// Nothing means that no change is there.
+	Nothing bool
 }
 
 const (
@@ -74,7 +78,8 @@ const (
 )
 
 // Summary answers in a few lines what is new and what the rules found in it.
-// Every change is in one of its lines or counted in More.
+// Every change is in one of its lines or counted in More. More never has a
+// change that a danger in another tool could push out of sight.
 func (r Review) Summary() Summary {
 	var s Summary
 	for _, it := range r.Items {
@@ -87,13 +92,18 @@ func (r Review) Summary() Summary {
 	} else {
 		s.Can = joined(r.facts())
 		if len(s.Can) > maxCan {
-			for _, left := range s.Can[maxCan:] {
-				s.More += left.Count
+			rest := s.Can[maxCan:]
+			s.Can = s.Can[:maxCan:maxCan]
+			for _, left := range rest {
+				if left.stays {
+					s.Can = append(s.Can, left)
+				} else {
+					s.More += left.Count
+				}
 			}
-			s.Can = s.Can[:maxCan]
 		}
 		if len(s.Can) == 0 {
-			s.Can = []Sentence{{Text: "Nothing new"}}
+			s.Can, s.Nothing = []Sentence{{Text: "Nothing new"}}, true
 		}
 	}
 	s.Risks, s.MoreRisks = r.risks()
@@ -102,14 +112,18 @@ func (r Review) Summary() Summary {
 
 // level is how much one item needs a person.
 func (it Item) level() Level {
-	loose := func(l ability.Line) bool { return l.Kind == ability.AcceptsMore || l.Kind == ability.Unclear }
 	switch {
-	case it.High() || it.frozen:
+	case it.High():
 		return LevelHigh
-	case len(it.Findings) > 0, it.claims == ability.MayDelete, slices.ContainsFunc(it.Lines, loose),
+	case len(it.Findings) > 0, it.claims == ability.MayDelete, it.saysDeleting(),
 		it.Title == TitleInstructions && it.State == "new", it.Title == TitleStart && it.State != "",
 		it.hidden > 0, it.refs > 0:
 		return LevelLook
+	}
+	for l := range it.every() {
+		if l.Kind == ability.AcceptsMore || l.Kind == ability.Unclear {
+			return LevelLook
+		}
 	}
 	return LevelNone
 }
@@ -120,6 +134,7 @@ type subject int
 const (
 	aboutStart subject = iota
 	aboutDeleting
+	aboutNowDeleting
 	aboutReading
 	aboutKeeping
 	aboutRepeating
@@ -148,6 +163,7 @@ const (
 var subjects = map[subject]struct{ one, many string }{
 	aboutStart:               {"It starts in another way", ""},
 	aboutDeleting:            {"New tool that says it can delete or overwrite:", "%d new tools that say they can delete or overwrite:"},
+	aboutNowDeleting:         {"Now says it can delete or overwrite:", "%d tools now say they can delete or overwrite:"},
 	aboutReading:             {"No longer says it only reads:", "%d tools no longer say they only read:"},
 	aboutKeeping:             {"No longer says that it deletes nothing:", "%d tools no longer say that they delete nothing:"},
 	aboutRepeating:           {"No longer says that repeating it is harmless:", "%d tools no longer say that repeating them is harmless:"},
@@ -245,14 +261,19 @@ func (r Review) facts() []fact {
 			add(aboutOnlyReading, "", "")
 			continue
 		}
-		for _, l := range it.Lines {
+		deleting := it.saysDeleting()
+		for l := range it.every() {
 			input := ""
 			if len(l.Names) > 0 {
 				input = l.Names[0]
 			}
 			switch l.Kind {
 			case ability.WeakerHint:
-				add(weakerHints[l.What], "", "")
+				about, ok := weakerHints[l.What]
+				if !ok {
+					about = aboutOther
+				}
+				add(about, "", "")
 			case ability.Text:
 				add(aboutWording, "", "")
 			case ability.NewInput:
@@ -271,7 +292,11 @@ func (r Review) facts() []fact {
 			case ability.AcceptsLess:
 				add(aboutLess, input, "")
 			default:
-				add(aboutOther, "", "")
+				if deleting && slices.Contains(l.Paths, "/annotations/destructiveHint") {
+					add(aboutNowDeleting, "", "")
+				} else {
+					add(aboutOther, "", "")
+				}
 			}
 		}
 		if len(it.Lines) == 0 {
@@ -369,14 +394,19 @@ func joined(facts []fact) []Sentence {
 func (s subject) line(facts []fact) Sentence {
 	words := subjects[s]
 	out := Sentence{Count: len(facts)}
+	switch s {
+	case aboutStart, aboutDeleting, aboutNowDeleting, aboutNewInstructions:
+		out.stays = true
+	}
 	var tools, inputs []string
-	seen := map[int]bool{}
+	seen, known := map[int]bool{}, map[string]bool{}
 	for _, f := range facts {
 		if s == aboutGone || !seen[f.item] {
 			tools = append(tools, f.tool)
 			seen[f.item] = true
 		}
-		if f.input != "" && !slices.Contains(inputs, f.input) {
+		if f.input != "" && !known[f.input] {
+			known[f.input] = true
 			inputs = append(inputs, f.input)
 		}
 	}
@@ -514,7 +544,7 @@ func (r Review) risks() (lines []Sentence, more int) {
 		}
 		for _, f := range it.Findings {
 			level := LevelLook
-			if f.High || it.frozen && f.Rule == rulePermissionHint {
+			if it.dangerous(f) {
 				level = LevelHigh
 			}
 			add(sentence(f.What), level, f.rank())
@@ -559,7 +589,7 @@ func (s Sentence) Shown() []string {
 		if short := []rune(name); len(short) > maxNameRunes {
 			name = string(short[:maxNameRunes]) + "…"
 		}
-		out[i] = Clean(name)
+		out[i] = Line(name)
 	}
 	return out
 }
@@ -616,6 +646,10 @@ func (r Review) Opening(s Summary, width int) []byte {
 		risks = append(risks, Sentence{Text: "and " + plural(s.MoreRisks, "more notice")})
 	}
 	answer(QuestionRisk, risks)
+	if s.ToDo == ToDoLook {
+		// Nothing is marked in the terminal.
+		s.ToDo = "Look at the changes before you approve."
+	}
 	answer(QuestionToDo, []Sentence{{Text: s.ToDo}})
 	for i, n := range slices.DeleteFunc(slices.Clone(r.Notes), func(n Note) bool { return n.Detail }) {
 		if i == 0 {
@@ -638,6 +672,9 @@ const (
 	QuestionRisk = "Is it risky"
 	QuestionToDo = "What to do"
 )
+
+// ToDoLook is what to do if something is worth a look.
+const ToDoLook = "Look at the marked parts before you approve."
 
 // Question is what Can answers.
 func (s Summary) Question(first bool) string {

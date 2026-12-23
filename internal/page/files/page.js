@@ -120,6 +120,9 @@ async function start(id) {
 // what matters most.
 function details(open) {
   const box = $("details"), show = $("show");
+  // The buttons can move, and the second click of two must not approve.
+  hold();
+  show.style.minWidth = `${show.getBoundingClientRect().width}px`;
   box.hidden = !open;
   show.setAttribute("aria-expanded", String(open));
   show.textContent = open ? "Hide the details" : review.show;

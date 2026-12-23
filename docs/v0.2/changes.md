@@ -168,4 +168,7 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - If four names fit where three and `and 1 more` would be, all four are shown.
   - A new tool without a hint is `unclear if it can delete` in the summary, which is shorter than `does not say whether it can delete`.
   - Fixed sentences say `the AI` and not `the model`.
+  - An approved tool that newly says it can delete is `Worth a look`, with the line `Now says it can delete or overwrite`.
+  - `guard on` for a server that the guard is already in front of treats what the guard freezes as `guard review` does. Before, one click released it.
+  - The terminal says `Look at the changes before you approve.`, because nothing is marked there.
   - On the page the dangerous cards come first and then those that are worth a look. The terminal keeps its order, because its numbers belong to it.
