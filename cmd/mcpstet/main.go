@@ -109,6 +109,9 @@ type app struct {
 	confirm confirmer
 	// color and errColor are set when stdout and stderr take terminal colors.
 	color, errColor bool
+	// program finds the path that the settings of an app get. It is nil outside
+	// of tests, which run from a temporary folder.
+	program func() (string, error)
 }
 
 func main() {

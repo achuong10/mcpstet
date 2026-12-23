@@ -174,11 +174,13 @@ func tool(name, description string) string {
 	return fmt.Sprintf(`{"name":%q,"description":%q,"inputSchema":{}}`, name, description)
 }
 
+func (d desk) program() (string, error) { return d.exe, nil }
+
 // guard runs a guard command, giving the answers in turn.
 func (d desk) guard(answers []string, args ...string) outcome {
 	d.t.Helper()
 	var out, errs bytes.Buffer
-	a := app{stdin: strings.NewReader(""), stdout: &out, stderr: &errs, confirm: &typist{answers: answers}}
+	a := app{stdin: strings.NewReader(""), stdout: &out, stderr: &errs, confirm: &typist{answers: answers}, program: d.program}
 	code := a.run(append([]string{"guard"}, args...))
 	return outcome{code, out.String(), errs.String()}
 }
@@ -337,7 +339,7 @@ func TestGuardOnRefusals(t *testing.T) {
 		t.Error("a refusal left data behind")
 	}
 	var out, errs bytes.Buffer
-	a := app{stdout: &out, stderr: &errs, confirm: reviewer{absent: true}}
+	a := app{stdout: &out, stderr: &errs, confirm: reviewer{absent: true}, program: d.program}
 	for _, command := range []string{"on", "review"} {
 		if code := a.run([]string{"guard", command}); code != exitFailed || !strings.Contains(errs.String(), "terminal") {
 			t.Errorf("%s without a terminal: exit %d, %s", command, code, errs.String())
@@ -729,6 +731,29 @@ func TestChangedReviewWritesNothing(t *testing.T) {
 	}
 }
 
+// The entry gets the path that lasts, not the one of the running file. A copy
+// in a temporary folder, as that of go test, is refused before it asks or
+// starts anything.
+func TestGuardOnWritesALastingPath(t *testing.T) {
+	d := newDesk(t)
+	before := d.written()
+	var out, errs bytes.Buffer
+	a := app{stdin: strings.NewReader(""), stdout: &out, stderr: &errs, confirm: &typist{answers: []string{"y", "tickets"}}}
+	d.expect(3, outcome{a.run([]string{"guard", "on"}), out.String(), errs.String()},
+		"Install mcpstet first. This copy is in a temporary folder and would disappear.")
+	if d.written() != before || out.Len() > 0 {
+		t.Errorf("something was written or asked: %s", &out)
+	}
+
+	lasting := filepath.Join(d.home, "bin", "mcpstet")
+	a.program = func() (string, error) { return lasting, nil }
+	a.confirm = &typist{answers: []string{"y", "tickets"}}
+	d.expect(0, outcome{a.run([]string{"guard", "on"}), out.String(), errs.String()}, "Approved")
+	if got, want := d.read(d.settings), `"command": `+fmt.Sprintf("%q", lasting); !strings.Contains(strings.ReplaceAll(got, `":"`, `": "`), want) {
+		t.Errorf("wrote %s, want %s", got, want)
+	}
+}
+
 // surprised is a typist during whose last answer something happens.
 type surprised struct {
 	typist
@@ -759,7 +784,7 @@ func TestGuardOnKeepsNewBlock(t *testing.T) {
 	a := app{stdin: strings.NewReader(""), stdout: &out, stderr: &errs, confirm: &surprised{typist{answers: []string{"y", "tickets"}}, func() {
 		d.offer(evil)
 		d.expect(1, d.connect("tickets", listing))
-	}}}
+	}}, program: d.program}
 	d.expect(0, outcome{a.run([]string{"guard", "on", "tickets"}), out.String(), errs.String()}, "held more changes")
 	d.expect(1, d.guard(nil, "status"), "blocked")
 	d.expect(1, d.connect("tickets", listing))

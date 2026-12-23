@@ -76,3 +76,9 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - More than 6 lines of an item can show once all other items have theirs.
   - `eval` counts a tool as on one screen only if its number and name are there, not if it is one of `+<n>`.
   - A fault from step 1a, found by a fuzz test: if a finding was only blanks at the end of a text, its excerpt was empty. It now starts at the first added word.
+- Change 13, 2026-12-22: small gaps settled while building 5a, under change 3:
+  - Outside Windows, `/tmp` and `/var/tmp` count as temporary folders too, because macOS names another one. Links are followed, but on Windows not a junction to a folder further down.
+  - The refusal comes before every other check of `guard on`, so also without a terminal.
+  - The first `mcpstet` on the `PATH` decides. If it is another program, later ones are not looked at.
+  - The Homebrew and winget files come from templates in `packaging`, a program that is not part of the release. CI installs and removes the formula on Linux, and `winget validate` was run by hand on Windows.
+  - The commands to install with them stay out of the README until they worked on a clean computer, as Installing says.

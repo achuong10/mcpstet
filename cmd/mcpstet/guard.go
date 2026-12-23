@@ -189,11 +189,15 @@ func (a app) guardRun(args []string) (int, error) {
 }
 
 func (a app) guardOn(c computer, in guardInput) (int, error) {
-	if err := a.confirm.ready(); err != nil {
+	find := a.program
+	if find == nil {
+		find = guard.Program
+	}
+	program, err := find()
+	if err != nil {
 		return 0, failed(err)
 	}
-	program, err := os.Executable()
-	if err != nil {
+	if err := a.confirm.ready(); err != nil {
 		return 0, failed(err)
 	}
 	code := a.unreadable(c.problems)

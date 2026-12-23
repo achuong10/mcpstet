@@ -30,6 +30,8 @@ command line or the report format; the baseline format changes only with a new
   with a dangerous finding has to be opened before you can approve.
 - `guard on` also shows how a server starts, with its command and the names of its
   environment variables, and what changed there.
+- `guard on` writes a path that survives an update by a package manager, and refuses to run
+  from a temporary folder.
 - What was typed before a question appears no longer answers it, and the server name
   without Enter no longer approves.
 
