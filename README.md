@@ -64,7 +64,7 @@ mcpstet guard off --all # take the guard away again
 ## How well it works
 
 Measured on recorded changes of real servers, and on 60 made-up attacks, with commit
-`aee0c95`. The targets were set first.
+`f9811cf`. The targets were set first.
 
 | Question | Target | Result |
 | --- | --- | --- |

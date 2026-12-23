@@ -11,7 +11,7 @@ An agent never fills in a result of a person. A failed check gets a fix or a kno
 | Gate | Proof | State |
 | --- | --- | --- |
 | Tests | The CI run of the tagged commit | |
-| Evaluation | [EVALUATION.md](../EVALUATION.md#release-rule), for the code of the release | Met for `aee0c95`. Run it again if `internal/ability`, `internal/risk`, `internal/gate`, `internal/display` or the overview changes |
+| Evaluation | [EVALUATION.md](../EVALUATION.md#release-rule), for the code of the release | Met for `f9811cf`. Run it again if `internal/ability`, `internal/risk`, `internal/gate`, `internal/display` or the overview changes |
 | Real use | [Log](#real-use), 5 days | |
 | By hand | [Checks](#checks-by-hand), Windows and macOS | |
 | First use by someone else | [First use](#first-use-by-someone-else) | |
