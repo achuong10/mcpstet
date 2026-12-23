@@ -3,7 +3,7 @@
 
 `mcpstet guard` holds back a changed tool and shows the change on one screen before you approve it. This page says how well that screen works on 17,760 changes that real servers made, and where it misses its targets.
 
-It was measured on 2026-12-23 with commit [aee0c95](https://github.com/achuong10/mcpstet/commit/aee0c95ff511652f7ff2cf5130e7bf7ea02b69d0), before the release of v0.2.0. The targets were set before the first run. How each number is counted is in [eval/README.md](../eval/README.md#how-it-counts).
+It was measured on 2026-12-23 with commit [aee0c95](https://github.com/alx-chuong/mcpstet/commit/aee0c95ff511652f7ff2cf5130e7bf7ea02b69d0), before the release of v0.2.0. The targets were set before the first run. How each number is counted is in [eval/README.md](../eval/README.md#how-it-counts).
 
 ## Results
 
