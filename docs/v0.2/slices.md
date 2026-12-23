@@ -1,6 +1,6 @@
 # MCPstet v0.2 slices
 
-Source: [README.md](README.md) and its modules, approved 2026-12-22. A task that says `Goal: slice <id>` is one of these.
+Source: [README.md](README.md) and its modules, approved 2026-12-22, and [change 24](changes.md), whose direction was approved 2026-12-23. A task that says `Goal: slice <id>` is one of these.
 Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the optional [test with people](evaluation.md#test-with-people-designed), which waits for 5 people. Its rule about what may be claimed still holds, in 4c, 5b and 6b.
 
 ## How to work a slice
@@ -25,23 +25,31 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 3b | The checker for the browser | 3a | | 2a, 2b, 4a, 4b, 4c, 5b | Done (5dd2da8) |
 | 4a | The evaluation program and planted attacks | 1c | | 2a, 2b, 3a, 3b, 5a, 6a | Done (da25ca4) |
 | 4b | First run and one round of tuning | 4a | | 2a, 2b, 3a, 3b, 5a, 6a | Done (f95f671) |
-| 4c | Reading by hand and publishing the results | 4b | | 2a, 2b, 3a, 3b, 5a, 6a | prepared, needs the readings |
+| 4c | Reading by hand and publishing the results | 4b | | 2a, 2b, 3a, 3b, 5a, 6a | stopped by [decision 42](decisions.md), 8f takes over |
 | 5a | Homebrew, winget and a path that survives updates | 2b | | 3a, 4a, 4b, 4c, 6a, 6b | Done (2cc7eb0) |
 | 5b | The new README | 2b, 3a, 4c, 5a | | 3b, 6a, 6b | Done (d01570e) |
-| 5c | Release gates and v0.2.0 | 3b, 5b, 7e | | 6a, 6b | prepared, needs a person: [release.md](release.md) |
-| 6a | Browser panel, in the site's repository | 3b | | 2a, 2b, 4a, 4b, 4c, 5a, 5b, 5c | built and tested, goes live with 6b |
-| 6b | Project page, in the site's repository | 4c, 6a | | 2a, 2b, 5a, 5b, 5c | drafted, needs approval |
+| 5c | Release gates and v0.2.0 | 3b, 5b, 8h | | 6a, 6b | prepared, needs a person: [release.md](release.md) |
+| 6a | Browser panel, in the site's repository | 3b | | 2a, 2b, 4a, 4b, 4c, 5a, 5b, 5c | built and tested, has to follow 8h, goes live with 6b |
+| 6b | Project page, in the site's repository | 8h, 6a | | 2a, 2b, 5a, 5b, 5c | drafted, needs approval |
 | 7a | Changes as cards, and a trial with 10 of them | 4c | | 6a, 6b | done. The user went through the 10 changes on 2026-12-22 and said to go on. No answers for single changes were saved |
 | 7b | The page and its server | 7a, and the trial read by a person | | 6a, 6b, 7d | done |
 | 7c | The four commands use the page | 7b | | 6a, 6b | built. The user tried a review on Windows on 2026-12-22 and said that it works. Needs a person for one on macOS |
 | 7d | Held tools stay listed, and apps hear about approvals | 1c | | 6a, 6b, 7a, 7b | built, needs a person for steps 3 and 4 of [release.md](release.md#checks-by-hand) in each app |
-| 7e | The readings and the texts use the page | 7c | | 6a, 6b | built, needs the readings |
+| 7e | The readings and the texts use the page | 7c | | 6a, 6b | Done (f9811cf). The readings stopped by [decision 42](decisions.md) |
+| 8a | Changed tools keep working | none | | 6a | Done (88b0e3b) |
+| 8b | The summary | 8a | | | to do |
+| 8c | The list of what waits | 8b | | | to do |
+| 8d | The AI reviewer gives an opinion | 8c | | | to do |
+| 8e | Letting short new wording through, built but not offered | 8d | | | to do |
+| 8f | Measuring the summary and the reviewer | 8e | | 8g | to do |
+| 8g | Tools for the user's agent | 8e | | 8f | to do |
+| 8h | Texts, demo and release checks | 8f, 8g | | | to do |
 
 Tier is filled by a difficulty rating, or left blank. Status is `to do`, `blocked (finding N)` while a design finding it depends on is unsettled, or `Done (<commit>)`.
 
 3b and 5a both edit `.goreleaser.yaml` and the release workflow, so they do not run at the same time. Either can go first.
 
-The 5 working days of real use that 5c asks for can start as soon as 2b and 5a are Done.
+The 5 working days of real use that 5c asks for can start as soon as 8c is Done, because they have to show how the list works.
 
 ## Slices
 
@@ -225,6 +233,78 @@ The 5 working days of real use that 5c asks for can start as soon as 2b and 5a a
 - **Needs a person:** the 100 readings.
 - **Done when:** no text says that the review is only in the terminal, and the new README picture is drawn by a test.
 
+### 8a. Changed tools keep working
+
+- **Builds:** in `internal/gate` and `internal/guard`: calls to a changed tool pass, a dangerous one is frozen, no server is stopped because of its list, the note after a failed call, `since` in `held.json`, and one notification for something frozen, at most one per server in 7 days. `guard status` with `waiting` and `frozen`. `internal/demo`, `cmd/demo-wasm` and `eval` follow the new results of the gate, with the smallest change of their texts.
+- **Read:** `quiet.md`: What happens to each change; When a person is interrupted; How it fits the code; Failure handling; Tests. `docs/DESIGN-GUARD.md`: What happens to each change; The proxy; Notifications; Data; Threat model; Tests. `internal/gate/gate.go` (`List`, `Server`, `Merge`, `Allowed`, `Waits`, `Dangerous`). `internal/guard/proxy.go` (`admit`, `allowed`, `answered`). `internal/guard/store.go` (`heldDocument`).
+- **Decisions:** 34, 35, 36, 37; guard decisions 3, 6, 8, 29.
+- **Done when:** the rows of `quiet.md`: Tests pass that are not about the list, the summary or the word limits. The fuzz tests of the gate and the proxy check that no definition that is not approved reaches the client and that no frozen tool is called. A search finds no code that stops a server because of a finding. `SECURITY.md` says which calls may reach a server now. `docs/DESIGN-GUARD.md` describes what is built, without the pointers of change 12 that it no longer needs.
+- **Tests:** a wrong pass is the worst fault here. Break each condition of `Allowed` once and see a test fail.
+- **Open inside this slice:** `gate.Definition`s found in results keep their own rules (guard decision 14). Until 8c, a review with a frozen item is approved as a whole, as today.
+- **Not in this slice:** the look of the review (8b), and deciding a frozen tool on its own (8c). The panel on the site is from the old demo and stays so until 8h.
+
+### 8b. The summary
+
+- **Builds:** first `docs/v0.2/quiet-mockup.html`, with made-up servers: something frozen, something worth a look, nothing unusual, a first review with 33 tools, and the list of 8c. Then `Review.Summary()` in `internal/display`, the page with the summary on top and the cards behind a click, the summary in the terminal, and approving without scrolling.
+- **Read:** `quiet.md`: The summary; Approving; How it fits the code; Tests. `page.md`: What the page shows; Why it matters; Approving; Security. `review.md`: What a tool can newly do; Nothing is left out. `internal/display/cards.go`. `internal/page/page.go` (`Ask`).
+- **Decisions:** 34, 38; 6, 10, 28.
+- **Needs a person:** a yes to the mockup before the page is built, and one real review on the new page.
+- **Done when:** the counts of the summary add up to the items in a test with random reviews, and every changed value is still on a card. The summary holds at most 80 words for 9 of 10 `tuning` changes. Every sentence is fixed and none says safe, clean or low risk. The page works with the keyboard only, at a phone's width, in dark mode and with large text, in Chromium, Firefox and WebKit. `page.md` and `SECURITY.md` say what is asked for before approving now.
+- **Not in this slice:** the list, `Approve all`, and frozen tools on their own (8c). AI opinions (8d).
+
+### 8c. The list of what waits
+
+- **Builds:** `guard review` without a server as one list with the three groups, `Approve all` for the last one, and frozen tools decided apart from the rest of their server.
+- **Read:** `quiet.md`: The list; The summary; Approving; Failure handling; Tests. `docs/DESIGN-GUARD.md`: Reviewing; Data. `cmd/mcpstet/guard.go` (`reviewHeld`). `cmd/mcpstet/tab.go`. `internal/gate/gate.go` (`Candidate`, `Merge`).
+- **Decisions:** 36, 37, 38; 28.
+- **Done when:** the rows of `quiet.md`: Tests about the list pass. A test approves three waiting changes of a server with one frozen tool and finds the frozen one as before, in the approvals and in `held.json`. A change that arrives while the list is open is not approved by any button.
+- **Tests:** each approval names exactly the versions that the page showed. Send one past the page with another version, and it is refused.
+- **Not in this slice:** the group of what the AI let through (8e).
+
+### 8d. The AI reviewer gives an opinion
+
+- **Builds:** `internal/reviewer` with the question, the prompt, the schema, the strict check and the fixed sentences; running it from `guard run`; `opinions.json` and `reviewer.json`; `guard reviewer on` and `off`; the ready made command for Claude Code; the opinion on the summary and in `guard status`.
+- **Read:** `reviewer.md`: It will be fooled; What it gets and answers; How it runs; How it fits the code; Failure handling; Tests. `quiet.md`: The summary. `internal/guard/launch.go`. `cmd/mcpstet/guard_test.go` (`TestImportRules`). The documentation of Claude Code that `reviewer.md` links.
+- **Decisions:** 39; guard decision 10.
+- **Needs a person:** a yes before the first run through their Claude Code, which uses their plan. The first runs use made-up texts only.
+- **Done when:** first, a run by hand shows whether the command works with the user's sign-in, that `system/init` names no tool and no MCP server, that a hook in the user's settings does not run, and how long it takes. `reviewer.md` says what was found. Then the rows of `reviewer.md`: Tests about answers, the environment and failures pass with a made-up reviewer. No test calls a real model.
+- **Not in this slice:** letting anything through (8e), and measuring how good it is (8f).
+
+### 8e. Letting short new wording through
+
+- **Builds:** the conditions in `internal/gate` as one function of approvals, held changes, opinions and time; `kept`; the group `Your AI already uses these` with `Take back`. `--release` exists only in tests and in `eval`.
+- **Read:** `reviewer.md`: What it may let through; Attacks on this design; Tests. `quiet.md`: The list. `internal/gate/gate.go` (`List`, `Allowed`). `internal/ability/ability.go` (`Kind`).
+- **Decisions:** 40; guard decisions 4, 7.
+- **Done when:** the rows of `reviewer.md`: Tests about letting through pass, with one test for each condition that breaks only that one. A fuzz test with a reviewer that always says `own_use` runs in CI and is listed in `CONTRIBUTING.md`. No command of a normal build can turn it on.
+- **Not in this slice:** the measured limits (8f), and offering the option (8h).
+
+### 8f. Measuring the summary and the reviewer
+
+- **Builds:** the replay with the two false reviewers, the word counts, the 200 and 40 new attacks, the loop with 50 tries, the page for the person's 30 minutes, and the published results. It also publishes the 21 verdicts and the 14 readings that exist, and takes out the code for the 100 readings.
+- **Read:** `evaluation.md`: Data; What is measured; Planted attacks; Measuring the summary and the reviewer; The program; Publishing. `reviewer.md`: What it may let through. `eval/README.md`.
+- **Decisions:** 15, 17, 18, 42.
+- **Needs a person:** a yes to sending the recorded texts to the maker of the model and to the expected cost, before the first run. The person's own attacks. The 30 minutes. An agent never fills in these answers.
+- **Done when:** the prompt and the limits were set on `tuning`, then everything was measured once on `held-out`. `docs/EVALUATION.md` has every target with its result, also the missed ones, the model and its cost. It says whether letting through may be offered.
+- **Not in this slice:** changing a target after seeing its result. That is a change of the design and needs a yes.
+
+### 8g. Tools for the user's agent
+
+- **Builds:** `mcpstet mcp` with the four tools, and `guard agent on` and `off` with `--text`.
+- **Read:** `reviewer.md`: Tools for the user's agent; Attacks on this design; Tests. `apps.md`: Where servers are found. `docs/DESIGN-GUARD.md`: Finding and changing client settings. `internal/guard/message.go`.
+- **Decisions:** 41; 2, 13.
+- **Needs a person:** one try in Claude Code: ask the agent what waits and what a change means.
+- **Done when:** no server text is in any answer without `--text`, apart from names of the allowed form, in a test with hostile names and texts. An import test shows that this command cannot write an approval. `guard agent on`, then `off`, leaves the settings file as it was, byte for byte.
+- **Not in this slice:** remote use, and any tool that approves.
+
+### 8h. Texts, demo and release checks
+
+- **Builds:** the README with its picture, `SECURITY.md`, `CONTRIBUTING.md`, `mcpstet demo` and its story, `release.md` with checks for the new behavior, and the release notes. `--release` in normal builds, only if 8f allows it, with the sentence for the README.
+- **Read:** `quiet.md` and `reviewer.md` without How it fits the code and Tests. `launch.md`: README; Release gates. `demo.md`: The story; In the terminal. `release.md`. `docs/EVALUATION.md`.
+- **Decisions:** 4, 18, 19, 24, 34 to 41.
+- **Needs a person:** a yes to turning on `--release` in normal builds.
+- **Done when:** a search finds no text that says a changed tool is refused, a server is stopped, or everything has to be on screen first. Every promise in the README has a test or a result behind it. The panel of 6a has a list of what has to change in the site's repository.
+- **Not in this slice:** the checks themselves and the release (5c), and the site (6a, 6b).
+
 ## Coverage
 
 | Part | Slice |
@@ -256,4 +336,11 @@ The 5 working days of real use that 5c asks for can start as soon as 2b and 5a a
 | page: Approving; Security; Failure handling | 7b; in the commands 7c |
 | page: When the page opens | 7c |
 | page: What this means for v0.2 | 7e |
-| Decisions 1 to 33 | In the entries that cite them |
+| quiet: What happens to each change; When a person is interrupted | 8a |
+| quiet: The summary; Approving | 8b; frozen tools on their own 8c |
+| quiet: The list | 8c; what the AI let through 8e |
+| reviewer: What it gets and answers; How it runs | 8d |
+| reviewer: What it may let through | 8e; the limits 8f; offering it 8h |
+| reviewer: Tools for the user's agent | 8g |
+| evaluation: Measuring the summary and the reviewer | 8f |
+| Decisions 1 to 43 | In the entries that cite them |

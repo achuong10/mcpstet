@@ -11,9 +11,9 @@ command line or the report format; the baseline format changes only with a new
 ### Added
 
 - `mcpstet guard` for the local servers of Claude Code, Claude Desktop and Cursor: `guard on` reviews a server and puts the
-  guard in front of it, new and changed tools are held back until `guard review`, and a
-  change that looks dangerous stops the server. `guard status` shows the state, and
-  `guard off` undoes it. `--app` limits it to one app.
+  guard in front of it. A changed tool keeps working as you approved it, and new tools stay
+  hidden, until `guard review`. A change that looks dangerous freezes that one tool and sends
+  a desktop notification. `guard status` shows the state, and `guard off` undoes it. `--app` limits it to one app.
 - The guard also checks tool definitions inside the results of servers that load tools on
   demand. It records them when first seen, and holds them when they change or look
   dangerous. `guard review <server> --seen` reviews the recorded ones.

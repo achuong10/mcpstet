@@ -164,7 +164,7 @@ Type a number to read an item in full, all for everything, q to stop.
 }
 
 // ownRow matches the rows that may start in the first column.
-var ownRow = regexp.MustCompile(`^(tickets: |DANGER: |Notices: |No known risks|Partly protected: |Blocked until |\[[0-9]+\] |(All|The) |(Does not|Says it) |[0-9]+ more item|Candidate:|Hidden characters: |External references: |Not opened yet: |Type a number |[a-z, ]+\.$|Item [0-9]+ of [0-9]+: )`)
+var ownRow = regexp.MustCompile(`^(tickets: |DANGER: |Notices: |No known risks|Partly protected: |Frozen until |\[[0-9]+\] |(All|The) |(Does not|Says it) |[0-9]+ more item|Candidate:|Hidden characters: |External references: |Not opened yet: |Type a number |[a-z, ]+\.$|Item [0-9]+ of [0-9]+: )`)
 
 // escapes takes escaped quotes away, which do not end a quoted text.
 var escapes = strings.NewReplacer(`\\`, "", `\"`, "")
@@ -275,7 +275,7 @@ func everywhere(t testing.TB, name, old, text string) Review {
 		},
 		Notes: []Note{
 			{Label: "Partly protected", Tools: []string{name, text}, Text: "can offer tools that MCPstet cannot list"},
-			{Text: "Blocked until you approve. To read a fixed server again: mcpstet guard on tickets"},
+			{Text: "Frozen until you approve. To read a fixed server again: mcpstet guard on tickets"},
 		},
 	}.Review()
 	if err != nil {

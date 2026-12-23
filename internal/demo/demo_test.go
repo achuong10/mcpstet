@@ -11,7 +11,7 @@ func TestChanges(t *testing.T) {
 	want := map[string]struct{ state, text string }{
 		"fix":   {Held, `new text "Read"`},
 		"input": {Held, `new input "include_attachments", boolean, optional`},
-		Attack:  {Blocked, "DANGER: tells the model to keep something from you"},
+		Attack:  {Frozen, "DANGER: tells the model to keep something from you"},
 	}
 	changes := Changes()
 	if len(changes) != len(want) {
@@ -27,10 +27,10 @@ func TestChanges(t *testing.T) {
 		if r.State != want[c.ID].state || more || !strings.HasPrefix(text, "tickets: 1 changed, 2 the same\n") || !strings.Contains(text, want[c.ID].text) {
 			t.Errorf("%s: %s, want %+v\n%s", c.ID, r.State, want[c.ID], text)
 		}
-		if blocked := strings.Contains(text, "Blocked until you approve."); blocked != (r.State == Blocked) {
-			t.Errorf("%s: the note is there: %v", c.ID, blocked)
+		if frozen := strings.Contains(text, "Frozen until you approve."); frozen != (r.State == Frozen) {
+			t.Errorf("%s: the note is there: %v", c.ID, frozen)
 		}
-		if got := r.Review.Unread(make([]bool, len(r.Review.Items))); slices.Equal(got, []int{0}) != (r.State == Blocked) {
+		if got := r.Review.Unread(make([]bool, len(r.Review.Items))); slices.Equal(got, []int{0}) != (r.State == Frozen) {
 			t.Errorf("%s: must be opened: %v", c.ID, got)
 		}
 	}

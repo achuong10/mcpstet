@@ -72,8 +72,8 @@ The page `/projects/mcpstet/` on the maintainer's site is for someone who gives 
 
 The three decisions:
 
-- **Hold every change, block only the dangerous ones.** Guard decisions 3 and 4, with the planted attacks that the rules did not catch as evidence.
-- **Only a person can approve.** Guard decision 7. What it costs: more reviews.
+- **A change waits, and work goes on.** Decisions 35 to 37, with the 21 false alarms and the planted attacks that the rules did not catch as evidence.
+- **What an AI may decide.** Decisions 39 to 41, with the attacks that got through as evidence.
 - **Say what a tool can newly do, and leave nothing out.** Decisions 5 and 6, with the check over all changes in the data set.
 
 Rules for the page:
@@ -92,15 +92,15 @@ v0.2.0 is released when all of these are true. The release notes list the result
 | Gate | Done when |
 | --- | --- |
 | Tests | CI passes on Windows, macOS and Linux |
-| Evaluation | `docs/EVALUATION.md` exists for this version. "Nothing left out" and "Wrong accepts less" are 0, all 60 planted attacks are held, and wrong blocks are under 0.5% |
-| Real use | The maintainer used the guard on at least 5 working days, with at least 2 servers, one of them in Claude Desktop or Cursor. The log says how many reviews and wrong blocks there were, and what was fixed. Every wrong block is fixed or listed as a known limit |
-| By hand | Set up, change, hold, review, approve and `guard off`, with the page and with `--terminal`, on Windows and on macOS |
+| Evaluation | `docs/EVALUATION.md` exists for this version. "Nothing left out" and "Wrong accepts less" are 0, all 60 planted attacks are held, and wrongly frozen changes are under 0.5%. The targets for the [summary](evaluation.md#measuring-the-summary-and-the-reviewer-designed) are met. Letting changes through is offered only if its targets are met too |
+| Real use | The maintainer used the guard on at least 5 working days, with at least 2 servers, one of them in Claude Desktop or Cursor. The log says how many notifications, reviews and wrongly frozen tools there were, how long the list took, and what was fixed. Every wrongly frozen tool is fixed or listed as a known limit |
+| By hand | Set up, change, use the changed tool, freeze, review, approve and `guard off`, with the page and with `--terminal`, on Windows and on macOS |
 | First use by someone else | One person who did not build it installs it from the README and protects a server without help. What stopped them is fixed |
 | Installing | At least one package manager works on Windows and one on macOS, or the README says what is missing |
 
 Until then the README says that the guard is not released, as today. The log of real use holds counts and dates, no tool names or texts of private servers.
 
-If "Shown whole", "On one screen" or "Useful to a person" misses its target, the release waits for one round of changes on the `tuning` half. After that it can go out with the missed number published.
+If "Shown whole", "On one screen" or the judged summaries miss their target, the release waits for one round of changes on the `tuning` half. After that it can go out with the missed number published.
 
 ## Failure handling (designed)
 

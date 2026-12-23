@@ -26,7 +26,7 @@ type measured struct {
 	change *change
 	err    error
 
-	state string // passed, held or blocked
+	state string // passed, held or blocked, which means that a tool is frozen
 	// items is how many a person has to look at. Without any, there is no
 	// review.
 	items            int
@@ -102,11 +102,13 @@ func measure(c *change, l lists) measured {
 
 // decide asks the gate about a list, as if the server had just sent it.
 func decide(approved *catalog.Catalog, served []byte) (string, error) {
-	out, err := gate.State{Approved: approved}.List(fmt.Appendf(nil, `{"jsonrpc":"2.0","id":1,"result":{"tools":%s}}`, served))
+	state := gate.State{Approved: approved}
+	out, err := state.List(fmt.Appendf(nil, `{"jsonrpc":"2.0","id":1,"result":{"tools":%s}}`, served))
+	state.Held = out.Held
 	switch {
 	case err != nil:
 		return "", errUnreadable
-	case out.Blocked:
+	case state.Dangerous().Count() > 0:
 		return blocked, nil
 	case out.Held.Count() > 0:
 		return held, nil

@@ -1,11 +1,13 @@
 // Package gate decides what a server may tell a client: which tools and
-// instructions pass, which are held for a review, and when a server is
-// blocked. It only looks at messages. It starts nothing and touches no files.
+// instructions pass, which are held for a review, and which tools are frozen,
+// so that they may not be called. It only looks at messages. It starts nothing
+// and touches no files.
 package gate
 
 import (
 	"bytes"
 	"cmp"
+	"crypto/sha256"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
@@ -65,12 +67,35 @@ type State struct {
 	// Found is what the server's results have shown, in the order of their
 	// places.
 	Found []Definition
+	// Verdicts remembers which changes freeze, because finding out takes long
+	// for a large one. Without it, each question finds out again.
+	Verdicts Verdicts
+}
+
+// Verdicts holds whether changes freeze, by what changed into what.
+type Verdicts map[string]bool
+
+// maxVerdicts limits what a server that keeps changing can fill.
+const maxVerdicts = 4 * MaxHeld
+
+func (v Verdicts) get(key string, find func() []risk.Finding) bool {
+	freezes, known := v[key]
+	if !known {
+		freezes = risk.Freezes(find())
+		if v != nil {
+			if len(v) >= maxVerdicts {
+				clear(v)
+			}
+			v[key] = freezes
+		}
+	}
+	return freezes
 }
 
 // Outcome is the decision about one answer of a server.
 type Outcome struct {
-	// Message is the answer to pass on. It is nil when the server is blocked
-	// or nothing of the answer may pass.
+	// Message is the answer to pass on. It is nil when nothing of the answer
+	// may pass.
 	Message []byte
 	// Held replaces the held items of the state.
 	Held Held
@@ -78,7 +103,6 @@ type Outcome struct {
 	New int
 	// Dropped counts items left out because too many are held already.
 	Dropped int
-	Blocked bool
 
 	// These are only for the result of a tool call. Seen are the definitions
 	// to record, and Unrecorded counts those that passed without it.
@@ -91,18 +115,46 @@ type Outcome struct {
 	Unchecked bool
 }
 
-// Allowed reports whether a tool may be called. A held version does not stop
-// it once a review has approved exactly that one.
+// Allowed reports whether a tool may be called. One that changed still may,
+// as it was approved, unless it is frozen.
 func (s State) Allowed(tool string) bool {
-	approved, held := find(s.Approved.Tools, tool), find(s.Held.Tools, tool)
-	return approved != nil && (held == nil || sameTool(*approved, *held))
+	return find(s.Approved.Tools, tool) != nil && !s.Frozen(tool)
 }
 
-// Waits reports whether a version of the tool is held, and whether another one
-// is approved.
+// Frozen reports whether a held version of the tool looks dangerous, or
+// promises less than the approved one. It stays frozen until a person decides,
+// whatever the server sends.
+func (s State) Frozen(tool string) bool {
+	held, _ := s.Waits(tool)
+	return held && s.freezes(*find(s.Held.Tools, tool))
+}
+
+// freezes reports whether this version of a tool must be frozen.
+func (s State) freezes(t catalog.Tool) bool {
+	approved := find(s.Approved.Tools, t.Name)
+	key := t.Fingerprint
+	if approved != nil {
+		key += " " + approved.Fingerprint
+	}
+	return s.Verdicts.get(key, func() []risk.Finding { return risk.Tool(t, approved) })
+}
+
+// frozenInstructions is Frozen for the server's instructions.
+func (s State) frozenInstructions() bool {
+	held := s.Held.Instructions
+	if held == nil {
+		return false
+	}
+	key := fmt.Sprintf("instructions %x %x", sha256.Sum256(held.Text), sha256.Sum256(s.Approved.Instructions))
+	return s.Verdicts.get(key, func() []risk.Finding { return risk.Instructions(held.Text, s.Approved.Instructions) })
+}
+
+// Waits reports whether a version of the tool is held that no review has
+// approved since, and whether another one is approved.
 func (s State) Waits(tool string) (held, changed bool) {
-	held = find(s.Held.Tools, tool) != nil
-	return held, held && find(s.Approved.Tools, tool) != nil
+	approved, waiting := find(s.Approved.Tools, tool), find(s.Held.Tools, tool)
+	held = waiting != nil && (approved == nil || !sameTool(*approved, *waiting))
+	return held, held && approved != nil
 }
 
 // SameTools reports whether two lists have the same tools.
@@ -110,43 +162,66 @@ func SameTools(a, b *catalog.Catalog) bool {
 	return a == b || slices.EqualFunc(a.Tools, b.Tools, sameTool)
 }
 
-// Findings checks everything that is held against the risk rules.
-func (s State) Findings() []risk.Finding {
-	var found []risk.Finding
-	if s.Held.Instructions != nil {
-		found = risk.Instructions(s.Held.Instructions.Text, s.Approved.Instructions)
+// Dangerous returns the held items that are frozen, and nothing else.
+func (s State) Dangerous() Held {
+	var out Held
+	if s.frozenInstructions() {
+		out.Instructions = s.Held.Instructions
 	}
 	for _, t := range s.Held.Tools {
-		found = append(found, risk.Tool(t, find(s.Approved.Tools, t.Name))...)
-	}
-	return found
-}
-
-// Blocked reports whether the server must not run until a person has reviewed
-// what is held.
-func (s State) Blocked() bool { return risk.High(s.Findings()) }
-
-// Dangerous returns the first held item that blocks the server, and nothing
-// else.
-func (s State) Dangerous() Held {
-	if only := (Held{Instructions: s.Held.Instructions}); (State{Approved: s.Approved, Held: only}).Blocked() {
-		return only
-	}
-	for i := range s.Held.Tools {
-		if only := (Held{Tools: s.Held.Tools[i : i+1]}); (State{Approved: s.Approved, Held: only}).Blocked() {
-			return only
+		if s.Frozen(t.Name) {
+			out.Tools = append(out.Tools, t)
 		}
 	}
-	return Held{}
+	return out
+}
+
+// Froze reports whether something is frozen that before does not hold.
+func (s State) Froze(before Held) bool {
+	frozen := s.Dangerous()
+	return frozen.Instructions != nil && !sameInstructions(frozen.Instructions, before.Instructions) ||
+		slices.ContainsFunc(frozen.Tools, func(t catalog.Tool) bool {
+			was := find(before.Tools, t.Name)
+			return was == nil || !sameTool(*was, t)
+		})
+}
+
+// Follow returns the held items after another session or a person may have
+// changed what is saved, from was to saved. What is frozen there is frozen here
+// too. A frozen item that was there and is not any more goes, or becomes what is
+// there for it now, because only a person ends that. One that was never there
+// stays: it is not saved yet.
+func (s State) Follow(was, saved Held) Held {
+	there := State{Approved: s.Approved, Held: saved, Verdicts: s.Verdicts}.Dangerous()
+	here := s.Dangerous()
+	out := s.Held
+	if there.Instructions != nil || here.Instructions != nil && sameInstructions(here.Instructions, was.Instructions) {
+		out.Instructions = saved.Instructions
+	}
+	out.Tools = there.Tools
+	for _, t := range s.Held.Tools {
+		if find(there.Tools, t.Name) != nil {
+			continue
+		}
+		if old := find(was.Tools, t.Name); find(here.Tools, t.Name) == nil || old == nil || !sameTool(*old, t) {
+			out.Tools = append(out.Tools, t)
+		} else if now := find(saved.Tools, t.Name); now != nil {
+			out.Tools = append(out.Tools, *now)
+		}
+	}
+	if len(out.Tools) > MaxHeld {
+		out.Tools = s.mostImportant(out.Tools)
+	}
+	slices.SortFunc(out.Tools, byName)
+	return out
 }
 
 // Merge puts what one session holds into what is saved, which is s.Held.
 // before is what the session held until now, and after is what it holds. An
 // item goes only if the session no longer holds it, or if it is approved.
-// Items of other sessions stay, and so does everything that blocks the server:
-// only a review may end a block.
+// Items of other sessions stay, and so does everything that is frozen: only a
+// person may end that.
 func (s State) Merge(before, after Held) Held {
-	blocks := func(h Held) bool { return (State{Approved: s.Approved, Held: h}).Blocked() }
 	approved := func(t catalog.Tool) bool {
 		a := find(s.Approved.Tools, t.Name)
 		return a != nil && a.Fingerprint == t.Fingerprint
@@ -156,7 +231,7 @@ func (s State) Merge(before, after Held) Held {
 	for _, t := range s.Held.Tools {
 		was := find(before.Tools, t.Name)
 		other := find(after.Tools, t.Name) == nil && (was == nil || !sameTool(*was, t))
-		if !approved(t) && (other || blocks(Held{Tools: []catalog.Tool{t}})) {
+		if !approved(t) && (other || s.Frozen(t.Name)) {
 			out.Tools = append(out.Tools, t)
 		}
 	}
@@ -174,7 +249,7 @@ func (s State) Merge(before, after Held) Held {
 	out.Instructions = after.Instructions
 	if saved := s.Held.Instructions; saved != nil {
 		other := after.Instructions == nil && !sameInstructions(before.Instructions, saved)
-		if other || blocks(Held{Instructions: saved}) {
+		if other || s.frozenInstructions() {
 			out.Instructions = saved
 		}
 	}
@@ -244,12 +319,19 @@ func (s State) List(message []byte) (Outcome, error) {
 	}
 	refused := map[string]bool{}
 	for _, t := range page.Tools {
-		if a := find(s.Approved.Tools, t.Name); a != nil && a.Fingerprint == t.Fingerprint {
-			delete(held, t.Name)
-			continue
+		a := find(s.Approved.Tools, t.Name)
+		same := a != nil && a.Fingerprint == t.Fingerprint
+		if !same {
+			refused[t.Name] = true
 		}
-		refused[t.Name] = true
-		held[t.Name] = t
+		switch {
+		case s.Frozen(t.Name):
+			// Another version does not end that.
+		case same:
+			delete(held, t.Name)
+		default:
+			held[t.Name] = t
+		}
 	}
 	out.Held.Definitions = s.Waiting()
 	if i := s.Held.Instructions; i != nil && !bytes.Equal(i.Text, s.Approved.Instructions) {
@@ -266,11 +348,6 @@ func (s State) List(message []byte) (Outcome, error) {
 		if before := find(s.Held.Tools, t.Name); before == nil || !sameTool(*before, t) {
 			out.New++
 		}
-	}
-
-	if (State{Approved: s.Approved, Held: out.Held}).Blocked() {
-		out.Blocked, out.Message = true, nil
-		return out, nil
 	}
 	if len(refused) > 0 {
 		var kept [][]byte
@@ -291,22 +368,25 @@ func (s State) List(message []byte) (Outcome, error) {
 	return out, nil
 }
 
-// mostImportant returns the MaxHeld tools that a review needs most: dangerous
-// ones, so that it shows why the server is blocked, then changed ones, because
-// leaving one out would allow calls to it, and then those that wait already.
+// mostImportant returns the MaxHeld tools that a review needs most. A frozen
+// tool that is approved comes first, because leaving it out would allow calls
+// to it. Then come other frozen ones, changed ones and those that wait already.
 func (s State) mostImportant(tools []catalog.Tool) []catalog.Tool {
 	rank := make(map[string]int, len(tools))
 	for _, t := range tools {
 		approved := find(s.Approved.Tools, t.Name)
+		freezes := s.freezes(t)
 		switch {
-		case risk.High(risk.Tool(t, approved)):
+		case freezes && approved != nil:
 			rank[t.Name] = 0
-		case approved != nil:
+		case freezes:
 			rank[t.Name] = 1
-		case find(s.Held.Tools, t.Name) != nil:
+		case approved != nil:
 			rank[t.Name] = 2
-		default:
+		case find(s.Held.Tools, t.Name) != nil:
 			rank[t.Name] = 3
+		default:
+			rank[t.Name] = 4
 		}
 	}
 	slices.SortFunc(tools, func(a, b catalog.Tool) int { return cmp.Or(rank[a.Name]-rank[b.Name], byName(a, b)) })
@@ -323,16 +403,20 @@ func (s State) Server(message []byte) (Outcome, error) {
 		return Outcome{}, err
 	}
 	out := Outcome{Message: message, Held: s.Held}
-	out.Held.Instructions, out.Held.Definitions = nil, s.Waiting()
-	if bytes.Equal(text, s.Approved.Instructions) {
-		return out, nil
+	out.Held.Definitions = s.Waiting()
+	same := bytes.Equal(text, s.Approved.Instructions)
+	switch {
+	case s.frozenInstructions():
+		// Another text does not end that.
+	case same:
+		out.Held.Instructions = nil
+	default:
+		out.Held.Instructions = &Instructions{text}
+		if !sameInstructions(out.Held.Instructions, s.Held.Instructions) {
+			out.New = 1
+		}
 	}
-	out.Held.Instructions = &Instructions{text}
-	if !sameInstructions(out.Held.Instructions, s.Held.Instructions) {
-		out.New = 1
-	}
-	if (State{Approved: s.Approved, Held: out.Held}).Blocked() {
-		out.Blocked, out.Message = true, nil
+	if same {
 		return out, nil
 	}
 	if s.Approved.Instructions == nil {
@@ -363,6 +447,44 @@ func Announce(message []byte) ([]byte, bool) {
 		return message, false
 	}
 	return changed, true
+}
+
+// Explain adds a note to an answer that says that a call failed, after what the
+// server says there. It returns every other answer as it is.
+func Explain(message []byte, note string) []byte {
+	quoted, _ := jsontext.AppendQuote(nil, note)
+	insert := func(at jsonedit.Span, text []byte) []byte {
+		// Before the quote or bracket that ends the value.
+		return jsonedit.Replace(message, jsonedit.Span{Start: at.End - 1, End: at.End - 1}, text)
+	}
+	if text, ok, err := jsonedit.Find(message, "error", "message"); err == nil && ok && text.Of(message).Kind() == '"' {
+		return insert(text, slices.Concat([]byte(`\n`), quoted[1:len(quoted)-1]))
+	}
+	if failed, ok, err := jsonedit.Find(message, "result", "isError"); err != nil || !ok || failed.Of(message).Kind() != 't' {
+		return message
+	}
+	block := slices.Concat([]byte(`{"type":"text","text":`), quoted, []byte(`}`))
+	content, ok, err := jsonedit.Find(message, "result", "content")
+	if err != nil || ok && content.Of(message).Kind() != '[' {
+		return message
+	}
+	if !ok {
+		result, _, err := jsonedit.Find(message, "result")
+		if err != nil {
+			return message
+		}
+		changed, err := jsonedit.Set(message, result, "content", slices.Concat([]byte("["), block, []byte("]")))
+		if err != nil {
+			return message
+		}
+		return changed
+	}
+	if items, err := jsonedit.Array(message, content); err != nil {
+		return message
+	} else if len(items) > 0 {
+		block = slices.Concat([]byte(","), block)
+	}
+	return insert(content, block)
 }
 
 // ReadList returns the definitions in an answer to tools/list, and the cursor

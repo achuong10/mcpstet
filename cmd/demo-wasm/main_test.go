@@ -182,7 +182,7 @@ func TestProgram(t *testing.T) {
 			t.Fatalf("%+v", example)
 		}
 		for _, r := range example.Results {
-			if got := (answer{State: r.State, Overview: r.Overview, Items: r.Items}); r.State != demo.Blocked || !reflect.DeepEqual(got, want(t, demo.Attack, nil, r.Width)) {
+			if got := (answer{State: r.State, Overview: r.Overview, Items: r.Items}); r.State != demo.Frozen || !reflect.DeepEqual(got, want(t, demo.Attack, nil, r.Width)) {
 				t.Errorf("%+v", got)
 			}
 		}

@@ -99,7 +99,7 @@ The same change in 31 tools:
 
 ## What a tool can newly do (built)
 
-`internal/ability` compares a tool with its approved version and returns lines, each with a fixed text and sometimes a quoted detail. It uses fixed rules, does no I/O and never decides what is held or blocked.
+`internal/ability` compares a tool with its approved version and returns lines, each with a fixed text and sometimes a quoted detail. It uses fixed rules, does no I/O and never decides what is held or frozen.
 
 | Kind | When | Text in the overview |
 | --- | --- | --- |
@@ -210,7 +210,7 @@ The help names `more` only when there is another page, and `list` only when ther
 | Hidden characters | `Hidden characters: <n>, in [1] [4]` |
 | Outside references in schemas | `External references: <n>, in [2]` |
 | Partly protected | `Partly protected: "<tool>" +<n> can offer tools that MCPstet cannot list` |
-| Blocked | `Blocked until you approve. To read a fixed server again: mcpstet guard on <server>` |
+| Frozen | `Frozen until you approve. To read a fixed server again: mcpstet guard on <server>` |
 | Shared by the project | `Your approval takes the place of Claude Code's own question.` |
 | Same list elsewhere | [As in apps](apps.md#the-same-server-in-several-apps-built) |
 | Candidate, in `snapshot` and `approve` | The digest in two rows, so that the reader can compare it with CI |

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/achuong10/mcpstet/internal/baseline"
@@ -37,6 +38,12 @@ const (
 	// maxFileDepth leaves room for what the files put around a definition.
 	maxFileDepth = catalog.MaxDepth + 3
 )
+
+// errUnlocked means that another program can still replace what was saved.
+var errUnlocked = errors.New("saved without a lock")
+
+// errReplaced means that another program saved held changes at the same moment.
+var errReplaced = errors.New("another session saved at the same time")
 
 // ErrChanged means the approvals changed while they were being reviewed.
 var ErrChanged = errors.New("the approvals changed during the review; nothing was written")
@@ -172,114 +179,221 @@ type heldDocument struct {
 	Server        string         `json:"server"`
 	Tools         []heldTool     `json:"tools"`
 	Instructions  jsontext.Value `json:"instructions,omitzero"`
+	// InstructionsSince is the time that the other items have in since.
+	InstructionsSince time.Time `json:"instructionsSince,omitzero"`
 	// Definitions were found in results. Reviewed is always false.
-	Definitions []foundDefinition `json:"definitions,omitzero"`
-	// Notified means that the user got a notification about these changes.
-	Notified bool `json:"notified,omitzero"`
+	Definitions []heldDefinition `json:"definitions,omitzero"`
+	// Notified is when the user last got a notification about this server.
+	Notified time.Time `json:"notified,omitzero"`
 }
 
 type heldTool struct {
 	Name        string         `json:"name"`
 	Fingerprint string         `json:"fingerprint"`
 	Definition  jsontext.Value `json:"definition"`
+	Since       time.Time      `json:"since,omitzero"`
+}
+
+type heldDefinition struct {
+	foundDefinition `json:",inline"`
+	Since           time.Time `json:"since,omitzero"`
+}
+
+// times says when things happened to what is held.
+type times struct {
+	// since is when each item was first seen with exactly this content.
+	since map[string]time.Time
+	// notified is when the user last got a notification, or zero.
+	notified time.Time
+}
+
+// first is when an item was first seen. One without a time, or with one in the
+// future, counts as first seen now.
+func (t times) first(key string, now time.Time) time.Time {
+	if at, ok := t.since[key]; ok && !at.IsZero() && !at.After(now) {
+		return at
+	}
+	return now
+}
+
+// Keys for times.since.
+func toolKey(t catalog.Tool) string { return "tool " + t.Name + "\x00" + t.Fingerprint }
+
+func instructionsKey(i *gate.Instructions) string { return "instructions " + string(i.Text) }
+
+func definitionKey(d gate.Definition) string {
+	return "definition " + strings.Join([]string{d.Via, d.Server, d.Name, string(d.Content)}, "\x00")
 }
 
 // Held returns what waits for a review and its raw file. A missing file means
 // that nothing does.
 func (s *Store) Held() (gate.Held, []byte, error) {
+	h, _, raw, err := s.saved()
+	return h, raw, err
+}
+
+// saved is Held with the times. After an error there are none.
+func (s *Store) saved() (gate.Held, times, []byte, error) {
 	raw, err := s.read(heldFile)
 	if errors.Is(err, fs.ErrNotExist) {
-		return gate.Held{}, nil, nil
+		return gate.Held{}, times{}, nil, nil
 	}
 	if err != nil {
-		return gate.Held{}, nil, err
+		return gate.Held{}, times{}, nil, err
 	}
-	h, _, err := decodeHeld(s.id, raw)
+	h, t, err := decodeHeld(s.id, raw)
 	if err != nil {
-		return gate.Held{}, nil, fmt.Errorf("%s is damaged: %w", heldFile, err)
+		return gate.Held{}, times{}, nil, fmt.Errorf("%s is damaged: %w", heldFile, err)
 	}
-	return h, raw, nil
+	if t.notified.After(time.Now()) {
+		t.notified = time.Time{}
+	}
+	return h, t, raw, nil
 }
 
-// Notified reports whether the user got a notification about what is held.
-func (s *Store) Notified() bool {
-	raw, err := s.read(heldFile)
-	if err != nil {
-		return false
+// Unannounced counts the frozen items that the user has not been notified about,
+// and says how long to wait before one may be sent.
+func (s *Store) Unannounced(frozen gate.Held, now time.Time) (count int, wait time.Duration) {
+	// If the file cannot be read, nobody knows, so the user hears about it.
+	_, t, _, _ := s.saved()
+	unknown := func(key string) {
+		if t.first(key, now).After(t.notified) {
+			count++
+		}
 	}
-	_, notified, err := decodeHeld(s.id, raw)
-	return err == nil && notified
+	for _, tool := range frozen.Tools {
+		unknown(toolKey(tool))
+	}
+	if frozen.Instructions != nil {
+		unknown(instructionsKey(frozen.Instructions))
+	}
+	return count, max(0, t.notified.Add(notifyEvery).Sub(now))
 }
 
-// MarkNotified records that the user got a notification about h. It does
-// nothing if other changes are held by now.
-func (s *Store) MarkNotified(h gate.Held) error {
+// MarkNotified records that the user got a notification about all that was
+// frozen at a time.
+func (s *Store) MarkNotified(at time.Time) error {
 	unlock, err := s.lock()
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	current, raw, err := s.Held()
-	if err != nil || raw == nil || !current.Equal(h) {
+	h, t, _, err := s.saved()
+	if err != nil {
 		return err
 	}
-	return s.setHeld(h, true)
+	t.notified = at
+	return s.setHeld(h, t, at)
 }
 
 // MergeHeld saves what a session holds. before is what it held until now, and
 // now is its state. What other sessions saved stays, see [gate.State.Merge].
-// blocked means that the session holds something that blocks the server, and
-// isNew that the user has not been notified about all of it yet. An error
-// does not mean that nothing was saved.
-func (s *Store) MergeHeld(before gate.Held, now gate.State, blocked, isNew bool) error {
-	unlock, err := s.lock()
-	if err == nil {
+// After an error it has to be called again, although some of it may be saved. It
+// returns what was saved, or nil if nothing was.
+func (s *Store) MergeHeld(before gate.Held, now gate.State) (*gate.Held, error) {
+	unlock, unlocked := s.lock()
+	if unlocked == nil {
 		defer unlock()
-	} else if !blocked {
-		return err
+	} else {
+		unlocked = fmt.Errorf("%w: %w", errUnlocked, unlocked)
 	}
-	// Without the lock, a block is still worth more than what another session
-	// could save at the same moment.
-
 	// A review may have approved some of it since.
 	if approved, _, err := s.Approved(); err == nil {
 		now.Approved = approved
 	}
-	after := now.Held
-	var damaged error
-	if now.Held, _, damaged = s.Held(); damaged != nil && !blocked {
-		return damaged
+	// Without the lock, a tool that is frozen now is still worth more than what
+	// another session could save at the same moment. That one may still replace
+	// it, so this is an error too.
+	froze := now.Froze(before)
+	if unlocked != nil && !froze {
+		return nil, unlocked
 	}
+	after := now.Held
+	read, _ := s.root.Stat(heldFile)
+	var unchanged func() error
+	if unlocked != nil {
+		unchanged = s.onlyIf(read)
+	}
+	saved, t, _, damaged := s.saved()
+	if damaged != nil && !froze {
+		return nil, damaged
+	}
+	now.Held = saved
 	now.Held = now.Merge(before, after)
-	notified := !isNew && s.Notified()
-	if err = s.setHeld(now.Held, notified); err == nil {
-		return nil
+	at := time.Now()
+	err := s.replaceHeld(now.Held, t, at, unchanged)
+	if err == nil {
+		return &now.Held, unlocked
+	}
+	if errors.Is(err, errReplaced) {
+		return nil, errors.Join(unlocked, err)
 	}
 	if len(now.Held.Definitions) > 0 {
 		// A flood of definitions must not cost the held tools.
 		now.Held.Definitions = nil
-		again := s.setHeld(now.Held, notified)
-		if err = errors.Join(err, again); again == nil {
-			return err
+		again := s.replaceHeld(now.Held, t, at, unchanged)
+		if err = errors.Join(err, unlocked, again); again == nil {
+			return &now.Held, err
 		}
 	}
-	if worst := now.Dangerous(); blocked && worst.Count() > 0 {
-		// The server must not start again, even if the rest is lost.
-		err = errors.Join(err, s.setHeld(worst, notified))
-	}
-	return err
+	frozen, again := s.saveFrozen(now, t, at, unchanged)
+	return frozen, errors.Join(err, unlocked, again)
 }
 
-// setHeld replaces the held changes. The caller has the lock.
-func (s *Store) setHeld(h gate.Held, notified bool) error {
+// onlyIf returns a check that held.json is still the file that was read.
+func (s *Store) onlyIf(read fs.FileInfo) func() error {
+	return func() error {
+		if now, _ := s.root.Stat(heldFile); !sameVersion(now, read) {
+			return errReplaced
+		}
+		return nil
+	}
+}
+
+// saveFrozen saves as much as fits of what is frozen, when all that is held is
+// too large. Tools that are approved come first, because calls to them would
+// work again.
+func (s *Store) saveFrozen(now gate.State, t times, at time.Time, check func() error) (*gate.Held, error) {
+	h := now.Dangerous()
 	if h.Count() == 0 {
+		return nil, nil
+	}
+	err := s.replaceHeld(h, t, at, check)
+	if err == nil {
+		return &h, nil
+	}
+	h.Instructions = nil
+	h.Tools = slices.DeleteFunc(h.Tools, func(t catalog.Tool) bool {
+		_, changed := now.Waits(t.Name)
+		return !changed
+	})
+	slices.SortStableFunc(h.Tools, func(a, b catalog.Tool) int { return len(a.Definition) - len(b.Definition) })
+	for ; len(h.Tools) > 0; h.Tools = h.Tools[:len(h.Tools)/2] {
+		if err = s.replaceHeld(h, t, at, check); err == nil {
+			return &h, nil
+		}
+	}
+	return nil, err
+}
+
+// setHeld replaces the held changes. t is what is known about their times, and
+// now is the time of the others. The caller has the lock.
+func (s *Store) setHeld(h gate.Held, t times, now time.Time) error {
+	return s.replaceHeld(h, t, now, nil)
+}
+
+// replaceHeld is setHeld with a last check before the file is replaced.
+func (s *Store) replaceHeld(h gate.Held, t times, now time.Time, check func() error) error {
+	// With nothing held, the file only keeps the next notification from coming
+	// too soon.
+	if h.Count() == 0 && now.Sub(t.notified) >= notifyEvery {
 		return s.remove(heldFile)
 	}
-	data, err := encodeHeld(s.id, h, notified)
+	data, err := encodeHeld(s.id, h, t, now)
 	if err != nil {
 		return err
 	}
-	return s.write(heldFile, data, nil)
+	return s.write(heldFile, data, check)
 }
 
 // RawHeld returns the held changes without checking them, or nil if there are
@@ -301,70 +415,86 @@ func (s *Store) DropHeld(reviewed []byte) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	left, t, err := decodeHeld(s.id, current)
 	if !bytes.Equal(current, reviewed) {
 		// A notification recorded meanwhile is no change.
-		now, _, err1 := decodeHeld(s.id, current)
 		then, _, err2 := decodeHeld(s.id, reviewed)
-		if err1 != nil || err2 != nil || !now.Equal(then) {
+		if err != nil || left.Count() > 0 && (err2 != nil || !left.Equal(then)) {
 			return false, nil
 		}
 	}
-	return true, s.remove(heldFile)
+	return true, s.setHeld(gate.Held{}, times{notified: t.notified}, time.Now())
 }
 
-func encodeHeld(id string, h gate.Held, notified bool) ([]byte, error) {
-	doc := heldDocument{FormatVersion: heldFormat, Server: id, Tools: []heldTool{}, Notified: notified}
+func encodeHeld(id string, h gate.Held, at times, now time.Time) ([]byte, error) {
+	doc := heldDocument{FormatVersion: heldFormat, Server: id, Tools: []heldTool{}, Notified: at.notified}
+	since := func(key string) time.Time { return at.first(key, now).UTC() }
 	for _, t := range h.Tools {
-		doc.Tools = append(doc.Tools, heldTool{t.Name, t.Fingerprint, t.Definition})
+		doc.Tools = append(doc.Tools, heldTool{t.Name, t.Fingerprint, t.Definition, since(toolKey(t))})
 	}
 	if h.Instructions != nil {
 		if doc.Instructions = h.Instructions.Text; doc.Instructions == nil {
 			doc.Instructions = jsontext.Value("null")
 		}
+		doc.InstructionsSince = since(instructionsKey(h.Instructions))
 	}
-	doc.Definitions = encodeDefinitions(h.Definitions)
+	for i, d := range encodeDefinitions(h.Definitions) {
+		doc.Definitions = append(doc.Definitions, heldDefinition{d, since(definitionKey(h.Definitions[i]))})
+	}
 	// Not indented: that could make a change too large to save, and then a
-	// blocked server would start again.
+	// frozen tool could be called again.
 	return display.Marshal(doc, baseline.MaxBytes)
 }
 
-func decodeHeld(id string, data []byte) (h gate.Held, notified bool, err error) {
-	none := gate.Held{}
+func decodeHeld(id string, data []byte) (gate.Held, times, error) {
+	h, t := gate.Held{}, times{}
 	if err := catalog.CheckDepth(data, maxFileDepth); err != nil {
-		return none, false, err
+		return h, t, err
 	}
 	var doc heldDocument
 	if err := jsonv2.Unmarshal(data, &doc, jsonv2.RejectUnknownMembers(true)); err != nil {
-		return none, false, err
+		return h, t, err
 	}
 	if doc.FormatVersion != heldFormat || doc.Server != id {
-		return none, false, errors.New("it has another format or belongs to another server")
+		return h, t, errors.New("it has another format or belongs to another server")
 	}
+	t = times{since: map[string]time.Time{}, notified: doc.Notified}
 	definitions := make([]jsontext.Value, len(doc.Tools))
-	for i, t := range doc.Tools {
-		definitions[i] = t.Definition
+	for i, r := range doc.Tools {
+		definitions[i] = r.Definition
 	}
 	c, err := catalog.New(definitions)
 	if err != nil {
-		return none, false, err
+		return h, t, err
 	}
-	for _, t := range c.Tools {
-		if !slices.ContainsFunc(doc.Tools, func(r heldTool) bool { return r.Name == t.Name && r.Fingerprint == t.Fingerprint }) {
-			return none, false, fmt.Errorf("the record of tool %q does not match its definition", t.Name)
+	for _, tool := range c.Tools {
+		i := slices.IndexFunc(doc.Tools, func(r heldTool) bool { return r.Name == tool.Name && r.Fingerprint == tool.Fingerprint })
+		if i < 0 {
+			return h, t, fmt.Errorf("the record of tool %q does not match its definition", tool.Name)
 		}
+		t.since[toolKey(tool)] = doc.Tools[i].Since
 	}
-	h = gate.Held{Tools: c.Tools}
-	if h.Definitions, err = decodeDefinitions(doc.Definitions); err != nil {
-		return none, false, err
+	records := make([]foundDefinition, len(doc.Definitions))
+	for i, d := range doc.Definitions {
+		records[i] = d.foundDefinition
+	}
+	found, err := decodeDefinitions(records)
+	if err != nil {
+		return h, t, err
+	}
+	for _, d := range doc.Definitions {
+		t.since[definitionKey(*gate.Lookup(found, gate.Definition{Via: d.Via, Server: d.Server, Name: d.Name}))] = d.Since
 	}
 	if doc.Instructions != nil {
 		text, err := catalog.ReadInstructions(doc.Instructions)
 		if err != nil {
-			return none, false, err
+			return h, t, err
 		}
 		h.Instructions = &gate.Instructions{Text: text}
+		t.since[instructionsKey(h.Instructions)] = doc.InstructionsSince
 	}
-	return h, doc.Notified, nil
+	h.Tools, h.Definitions = c.Tools, found
+	return h, t, nil
 }
 
 type foundDocument struct {

@@ -142,3 +142,19 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - The README's picture is drawn from the page's own words and styles, and follows the light or dark mode of the reader. `go test ./internal/page -run TestReadmePicture -update` draws it again. It replaces the picture of change 16.
   - `mcpstet demo` and the live demo still show the terminal review.
   - The README, `SECURITY.md` and the design no longer say that only a person can approve. They say that no option does it for you, and that an AI agent that controls your browser can press the button.
+- Change 24, 2026-12-23: changed tools keep working, only dangerous changes interrupt, a summary and one list come before the details, and an optional AI reviewer may let short new wording through. The maintainer had found the readings too long to finish, and judged all 21 blocks as false alarms. [quiet.md](quiet.md) and [reviewer.md](reviewer.md) have the design, decisions 34 to 43 are new, the 100 readings stop, and steps 8a to 8h are added. v0.2.0 waits for them. The user approved the direction on 2026-12-23. The details marked as assumed in the decisions are not discussed yet.
+- Change 25, 2026-12-23: small gaps in how changes wait and freeze, decided while building step 8a:
+  - `weaker-hint` in the design is the name in a review. The rule that freezes is `permission-hint`.
+  - While a tool is frozen, the first dangerous version stays the one to review, also if the server sends another one. So a server cannot swap the text that a person is about to read.
+  - The note after a failed call is added to an error of the protocol too, as a last line of its message.
+  - If a person decides while a session is open, the session follows without a reconnect. `guard on` ends a freeze there too.
+  - The 7 days without a second notification also count after a review. Then `held.json` stays without items.
+  - The log of the server still notes every new change, also one that only waits.
+  - `guard status --json` also has `frozen` as a count. Approvals that cannot be read are shown as `frozen` with the reason, as they were shown as `blocked` before.
+  - `guard run` no longer exits 1 by itself.
+  - The evaluation still says "blocked". From its next run on that means frozen, so it also counts a tool that promises less than before. The published numbers are from the commit named there.
+  - The rules take about a second for a megabyte of text, so a session remembers for each version whether it freezes.
+  - What one session freezes is frozen in every open session of that server. Guard decision 29 had assumed that the others go on, but that was about stopping a whole server, and no frozen tool may be called.
+  - A call that names a frozen tool, to an approved tool that runs others, is refused too. A tool that only waits does not count there.
+  - If held changes cannot be saved, the session tries again until they are.
+  - Two rare gaps stay, because closing them needs another file format: dangerous versions of more than 64 MiB together, and a save without the lock that an older one replaces. The guard's threat model names both.

@@ -50,7 +50,7 @@ func TestMain(m *testing.M) {
 	case path != "" && len(os.Args) > 1 && os.Args[1] == "serve":
 		serve(path)
 	default:
-		discoverWait, stopGrace, approvalCheck = 700*time.Millisecond, 2*time.Second, 20*time.Millisecond
+		discoverWait, stopGrace, fileCheck = 700*time.Millisecond, 2*time.Second, 20*time.Millisecond
 		// With -race, a program sleeps for a second before it exits. The
 		// servers that the tests start could then be killed as too slow.
 		os.Setenv("GORACE", strings.TrimSpace(os.Getenv("GORACE")+" atexit_sleep_ms=0"))

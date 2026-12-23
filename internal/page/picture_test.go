@@ -28,7 +28,7 @@ func TestReadmePicture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := picture(t, describe(result.Review, About{Command: GuardReview, App: "Claude Code", Blocked: true}))
+	want := picture(t, describe(result.Review, About{Command: GuardReview, App: "Claude Code", Frozen: true}))
 	if *update {
 		if err := os.WriteFile(file, want, 0o644); err != nil {
 			t.Fatal(err)

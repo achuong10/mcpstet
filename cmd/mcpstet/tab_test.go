@@ -199,16 +199,16 @@ func TestGuardOnThePage(t *testing.T) {
 	now.shows("tickets is approved", "Reconnect tickets with /mcp in Claude Code")
 	d.expect(0, d.guard(nil, "status"))
 
-	// Blocked.
+	// Frozen.
 	d.offer(tool("search", danger), tool("close", "Close a ticket"))
-	d.expect(1, d.connect("tickets", listing))
+	d.expect(0, d.connect("tickets", listing))
 	keep := &browser{yes: []bool{false}}
 	d.expect(4, d.guardOnPage(keep, newKeys(), "review"))
-	keep.shows("tickets stays blocked", "All its tools stay off.", "report the text to its maker")
-	if !strings.Contains(keep.reviews[0], "MCPstet blocked it") || !strings.Contains(keep.reviews[0], `"needsName":true`) {
+	keep.shows("A part of tickets stays frozen", "The rest keeps working as you approved it.", "report the text to its maker")
+	if !strings.Contains(keep.reviews[0], "MCPstet froze a part of it") || !strings.Contains(keep.reviews[0], `"needsName":true`) {
 		t.Error(keep.reviews[0])
 	}
-	d.expect(1, d.guard(nil, "status"), "blocked")
+	d.expect(1, d.guard(nil, "status"), "frozen")
 	d.expect(0, d.guard(nil, "off", "tickets"), "1 change was waiting for your review. The app now gets it without one.")
 }
 
