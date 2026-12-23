@@ -73,4 +73,23 @@ The servers, tools and changes in `testdata` are made up.
 
 ## Log
 
-Nothing yet.
+### 2026-12-22, the one round of tuning
+
+One round of changes was allowed, and it is used up. The latest change of each server, before and after:
+
+| Measure | Target | `tuning`, before | `tuning`, after | `held-out`, before | `held-out`, after |
+| --- | --- | --- | --- | --- | --- |
+| Shown whole, all | 70% | 9.2% | 64.1% | 9.2% | **63.9%, missed** |
+| Shown whole, `packages` | 70% | 12.1% | 36.3% | 11.9% | **38.0%, missed** |
+| Shown whole, `remote` | 70% | 8.6% | 70.0% | 8.7% | **68.6%, missed** |
+| On one screen, all | 95% | 69.3% | 96.8% | 69.4% | 96.7% |
+| On one screen, `packages` | 95% | 89.1% | 90.7% | 90.7% | **91.4%, missed** |
+| On one screen, `remote` | 95% | 65.1% | 98.1% | 65.2% | 97.7% |
+| Something left out, all changes | 0 | 0 | 0 | 0 | 0 |
+| Wrong "accepts less", all changes | 0 | 0 | 0 | 0 | 0 |
+
+- **What was read.** Only the `tuning` half. In 495 of its 518 remote changes that needed more than one screen, at least 4 of 5 tools had the same change.
+- **What changed.** Tools with exactly the same change share one title. Rows that are left over show more of the new texts. The rules of `internal/risk` and the kinds of `internal/ability` did not change. See change 12 in [changes.md](../docs/v0.2/changes.md).
+- **The measure got stricter in the same round.** A tool whose name is only counted in `+<n>` is not on one screen, and `in 3 places` after an excerpt counts as not shown whole. The numbers before have the old measure.
+- **Before** is da25ca4 for `tuning`. For `held-out` it is a build from the same day, which still counted servers without a list, so its latest changes differ a little. **After** is f95f671.
+- 21,902 changes were measured and none was skipped. The attacks in `planted.jsonl` were all held.

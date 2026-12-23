@@ -24,7 +24,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 3a | `mcpstet demo` and the first minute | 1c | | 2a, 2b, 4a, 4b, 4c, 5a | Done (1c675f5) |
 | 3b | The checker for the browser | 3a | | 2a, 2b, 4a, 4b, 4c, 5b | Done (5dd2da8) |
 | 4a | The evaluation program and planted attacks | 1c | | 2a, 2b, 3a, 3b, 5a, 6a | Done (da25ca4) |
-| 4b | First run and one round of tuning | 4a | | 2a, 2b, 3a, 3b, 5a, 6a | to do |
+| 4b | First run and one round of tuning | 4a | | 2a, 2b, 3a, 3b, 5a, 6a | Done (f95f671) |
 | 4c | Reading by hand and publishing the results | 4b | | 2a, 2b, 3a, 3b, 5a, 6a | to do |
 | 5a | Homebrew, winget and a path that survives updates | 2b | | 3a, 4a, 4b, 4c, 6a, 6b | to do |
 | 5b | The new README | 2b, 3a, 4c, 5a | | 3b, 6a, 6b | to do |
