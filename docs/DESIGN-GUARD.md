@@ -457,7 +457,7 @@ You -> AI client -> [ Apps support -> Code Mode -> gate ] -> real MCP servers
 
 **MCP Apps.** MCPstet passes screens through and checks them. The client displays them. A Code Mode layer would have to keep each screen connected to its own server.
 
-**Other later work,** in rough order: remote servers, other clients by default (Codex first), locking package versions, prompts and other resources, and rules shared by an organization. The optional review by a language model is now designed in [v0.2](v0.2/reviewer.md).
+**Other later work,** in rough order: remote servers, other clients by default (Codex first), prompts and other resources, and rules shared by an organization. Locking package versions is no longer later work: it is [step 9e of v0.2](v0.2/slices.md#9e-locking-the-version-of-a-package). The optional review by a language model is now designed in [v0.2](v0.2/reviewer.md).
 
 ## Edits to other files at approval
 
@@ -520,3 +520,4 @@ None.
 - Change 11, 2026-12-22: changed tools stay in the list, open sessions announce approvals, and a blocked server notifies at each start (decision 3; in Setup and daily use, What happens to each change, The proxy, Notifications and Tests). The user approved it on 2026-12-22. The details are assumed, see change 22 of the [v0.2 changes](v0.2/changes.md).
 - Change 12, 2026-12-23: the [v0.2 design](v0.2/README.md) changes what happens to a changed or dangerous tool and adds an optional AI reviewer (decisions 34 to 43 there; pointers in What happens to each change, Layers on top and decisions 3, 4, 6, 10 and 29). Nothing of it is built yet. The user approved it on 2026-12-23.
 - Change 13, 2026-12-23: step 8a of v0.2 is built. Changed tools keep working, a dangerous change freezes one tool, no server is stopped because of its list, and only something frozen notifies (in Setup and daily use, What happens to each change, Risk rules, The proxy, Reviewing, Notifications, Rules and limits, Data, Interfaces, Failure handling, Threat model, Tests, and decisions 3, 6 and 29). The user approved the design on 2026-12-23. The details are in change 25 of the [v0.2 changes](v0.2/changes.md).
+- Change 14, 2026-12-23: locking package versions moves from later work into [v0.2](v0.2/slices.md#9e-locking-the-version-of-a-package), as a design that needs its own approval (decision 47 there; in Layers on top). The user approved it on 2026-12-23.

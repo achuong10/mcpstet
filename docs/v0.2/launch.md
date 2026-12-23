@@ -1,7 +1,7 @@
 # Launch
 
 Status: built, apart from the project page and the release. [release.md](release.md) has the checklists
-Owns: decisions 22 to 26; code: `cmd/mcpstet/readme_test.go`, `.goreleaser.yaml`, `README.md`, `cmd/mcpstet/main.go`, `internal/guard/program.go`
+Owns: decisions 22 to 26 and 44; code: `cmd/mcpstet/readme_test.go`, `.goreleaser.yaml`, `README.md`, `cmd/mcpstet/main.go`, `internal/guard/program.go`
 Uses: [apps](apps.md), [demo](demo.md), [evaluation](evaluation.md)
 
 This is what stands between a working guard and a stranger who uses it: installing, the first minute, the texts, and what has to be true before it is called released.
@@ -99,6 +99,8 @@ v0.2.0 is released when all of these are true. The release notes list the result
 | Installing | At least one package manager works on Windows and one on macOS, or the README says what is missing |
 
 Until then the README says that the guard is not released, as today. The log of real use holds counts and dates, no tool names or texts of private servers.
+
+**Before the gates** ([decision 44](decisions.md), [step 9a](slices.md#9a-real-use-and-a-preview-build)). The maintainer uses the guard from now on, before the list exists. Those days do not count for the gate, and what they find is fixed first. Once the list is built, a preview build `v0.2.0-alpha.1` goes out as a prerelease, with the usual release steps and a yes to the tag. The README names it as a preview and still says that the guard is not released.
 
 If "Shown whole", "On one screen" or the judged summaries miss their target, the release waits for one round of changes on the `tuning` half. After that it can go out with the missed number published.
 

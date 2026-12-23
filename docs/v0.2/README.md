@@ -16,6 +16,9 @@ The guard decided what is held and what is blocked. Since 2026-12-23, [quiet](qu
 | Several other tools hold changed definitions too. Nothing shows that this review is better | Results on 23,821 recorded real changes, with the misses | [evaluation](evaluation.md) |
 | Reviews are too long to finish, and every one of 21 blocks was a false alarm | A short summary with the details behind clicks, one list for everything that waits, and one notification for what looks dangerous | [quiet](quiet.md) |
 | Fixed rules cannot say what a new wording means | An AI reviewer that can do nothing but answer in codes, and tools for the user's own agent | [reviewer](reviewer.md) |
+| Nothing tells a person about a new tool, and a review does not help to say whether a change was expected | The tools for the user's agent come first, and the summary gives the version that the server says | [reviewer](reviewer.md), [quiet](quiet.md) |
+| Approving means leaving the app | An experiment and a design for asking inside the app | [step 9c](slices.md#9c-asking-inside-the-app-experiment-and-design) |
+| A server's code can change while its tools say the same, and the guard only warns | Locking the version of a package | [step 9e](slices.md#9e-locking-the-version-of-a-package), design to come |
 | The value is clear only to people who know MCP well | A demo that shows a server changing, in a browser or with one command | [demo](demo.md) |
 | The guard is unreleased and needs Go to build. The README starts with CI and export files | Package managers, a new README and a project page | [launch](launch.md) |
 
@@ -65,3 +68,7 @@ Made on 2026-12-22. They only point here, because nothing is built yet. Each tex
 Made on 2026-12-23 for [quiet](quiet.md) and [reviewer](reviewer.md), also only as pointers. Step 8a has changed the texts of the guard itself, and the ones after it change the rest.
 
 - `docs/DESIGN-GUARD.md`: What happens to each change, Layers on top, and guard decisions 3, 4, 6, 10 and 29.
+
+Made on 2026-12-23 for [change 27](changes.md):
+
+- `docs/DESIGN-GUARD.md`: Layers on top no longer lists locking package versions as later work.
