@@ -58,7 +58,11 @@ func fakeServer(file string) {
 		reply := func(body string) { fmt.Printf(`{"jsonrpc":"2.0","id":%s,%s}`+"\n", m.ID, body) }
 		switch m.Method {
 		case "initialize":
-			reply(`"result":{"protocolVersion":"2025-11-25","instructions":"Use it well."}`)
+			info := ""
+			if version, err := os.ReadFile(file + ".version"); err == nil {
+				info = `"serverInfo":{"name":"fake","version":` + string(version) + `},`
+			}
+			reply(`"result":{"protocolVersion":"2025-11-25",` + info + `"instructions":"Use it well."}`)
 		case "tools/list":
 			tools, err := os.ReadFile(file)
 			if err != nil {

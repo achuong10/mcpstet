@@ -23,6 +23,8 @@ command line or the report format; the baseline format changes only with a new
   dangerous, you also type the server's name. The page is served to your
   computer only. `--terminal` keeps the review in the terminal, and so do SSH and a computer
   without a browser.
+- The guard's reviews show which version the server says it has, next to the one you approved.
+  `guard status --json` has both. The server writes this text, so it changes no rating.
 - `mcpstet guard review` without a server shows one list of everything that waits, the most
   urgent first. `Approve all` approves the changes in which nothing unusual was found. A frozen
   tool is decided on its own, so it does not hold up the other changes of its server.

@@ -72,6 +72,11 @@ type session struct {
 	// approvals and heldInfo are the files that the state was read from, or
 	// older ones. They are nil without a file.
 	approvals, heldInfo fs.FileInfo
+	// version is what the server last said its version is, or "". sent is that
+	// version once the server has sent something that is not approved, and nil
+	// before.
+	version string
+	sent    *string
 	// wrote means that this session replaced held.json since.
 	wrote bool
 	// was is what held.json is known to have held. unsure means that this
@@ -525,6 +530,9 @@ func (s *session) answered(m *message) {
 		s.refreshHeld()
 		out, err = decide(m.raw)
 	}
+	if version, said := gate.ReadVersion(m.raw); said {
+		s.version = version
+	}
 	if err != nil {
 		s.note("%s: cannot check the answer to %s: %v", s.ID, asked.method, err)
 		m.raw = errorAnswer(asked.id, refused, uncheckable)
@@ -617,7 +625,13 @@ func (s *session) record(seen []gate.Definition) {
 // and says what is new. s.mu is held.
 func (s *session) hold(out gate.Outcome) {
 	before := s.state.Held
-	if out.Held.Equal(before) {
+	other := false
+	if out.Differs && (s.sent == nil || *s.sent != s.version) {
+		// What waits already can be from an older version.
+		other = s.sent != nil || s.store.HeldVersion() != s.version
+		s.sent = new(s.version)
+	}
+	if out.Held.Equal(before) && !other {
 		return
 	}
 	if !s.lost {
@@ -638,7 +652,7 @@ func (s *session) hold(out gate.Outcome) {
 func (s *session) save() {
 	// What a person decided a moment ago must not come back.
 	s.refreshHeld()
-	saved, err := s.store.MergeHeld(s.saved, s.state)
+	saved, err := s.store.MergeHeld(s.saved, s.state, s.sent)
 	if s.unsure = errors.Is(err, errUnlocked); saved != nil && !s.unsure {
 		s.was = *saved
 	}

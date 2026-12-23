@@ -175,8 +175,11 @@ func (s *Store) Approve(reviewed []byte, c *catalog.Catalog) error {
 func (s *Store) RawApproved() ([]byte, error) { return s.raw(approvedFile) }
 
 type heldDocument struct {
-	FormatVersion int            `json:"formatVersion"`
-	Server        string         `json:"server"`
+	FormatVersion int    `json:"formatVersion"`
+	Server        string `json:"server"`
+	// ServerVersion is what the server said its version is when it last sent
+	// something that is held.
+	ServerVersion string         `json:"serverVersion,omitzero"`
 	Tools         []heldTool     `json:"tools"`
 	Instructions  jsontext.Value `json:"instructions,omitzero"`
 	// InstructionsSince is the time that the other items have in since.
@@ -199,8 +202,10 @@ type heldDefinition struct {
 	Since           time.Time `json:"since,omitzero"`
 }
 
-// times says when things happened to what is held.
+// times says when things happened to what is held, and in which version.
 type times struct {
+	// version is what the server said its version is, or "".
+	version string
 	// since is when each item was first seen with exactly this content.
 	since map[string]time.Time
 	// notified is when the user last got a notification, or zero.
@@ -288,9 +293,11 @@ func (s *Store) MarkNotified(at time.Time) error {
 
 // MergeHeld saves what a session holds. before is what it held until now, and
 // now is its state. What other sessions saved stays, see [gate.State.Merge].
-// After an error it has to be called again, although some of it may be saved. It
-// returns what was saved, or nil if nothing was.
-func (s *Store) MergeHeld(before gate.Held, now gate.State) (*gate.Held, error) {
+// version is what its server says its version is, or nil if that server sent
+// nothing that is held, and then the version that is saved stays. After an error
+// it has to be called again, although some of it may be saved. It returns what
+// was saved, or nil if nothing was.
+func (s *Store) MergeHeld(before gate.Held, now gate.State, version *string) (*gate.Held, error) {
 	unlock, unlocked := s.lock()
 	if unlocked == nil {
 		defer unlock()
@@ -317,6 +324,9 @@ func (s *Store) MergeHeld(before gate.Held, now gate.State) (*gate.Held, error) 
 	saved, t, _, damaged := s.saved()
 	if damaged != nil && !froze {
 		return nil, damaged
+	}
+	if version != nil {
+		t.version = *version
 	}
 	now.Held = saved
 	now.Held = now.Merge(before, after)
@@ -428,40 +438,47 @@ func (s *Store) DropHeld(reviewed []byte) (bool, error) {
 
 // Settle writes what a person approved when they decided about a part of the
 // held changes, and takes that part out of them. The rest stays, with its
-// times. reviewed is as for [Store.Approve], and a nil c writes no approvals,
-// for a part that only has definitions from results. Both steps are one under
-// the lock, so that two reviews of one server cannot undo each other. err means
-// that nothing was approved. tidy means that it was, but that the held changes
-// could not be brought up to date. left is what is still held.
-func (s *Store) Settle(reviewed []byte, c *catalog.Catalog) (left gate.Held, tidy, err error) {
+// times. reviewed is as for [Store.Approve], and c is all that is approved now.
+// version is the one that the person was shown. It counts as approved once
+// nothing else is held: until then, the rest has to be compared with the older
+// one. All of it is one step under the lock, so that two reviews of one server
+// cannot undo each other. err means that the approvals were not written. tidy
+// means that they were, but that the held changes could not be brought up to
+// date. left is what is still held.
+func (s *Store) Settle(reviewed []byte, c *catalog.Catalog, version string) (left gate.Held, tidy, err error) {
 	unlock, err := s.lock()
 	if err != nil {
 		return gate.Held{}, nil, err
 	}
 	defer unlock()
-	if c != nil {
-		if err := s.Approve(reviewed, c); err != nil {
+	left, t, tidy := s.undecided(c)
+	approved := *c
+	if tidy == nil && left.Count() == 0 {
+		approved.Version = version
+	}
+	// A part that only has definitions from results can leave the approvals as
+	// they are.
+	if data, err := baseline.Encode(s.id, &approved); err != nil || !bytes.Equal(data, reviewed) {
+		if err := s.Approve(reviewed, &approved); err != nil {
 			return gate.Held{}, nil, err
 		}
 	}
-	left, tidy = s.decided()
+	if tidy == nil {
+		tidy = s.setHeld(left, t, time.Now())
+	}
 	return left, tidy, nil
 }
 
-// decided takes out of the held changes what is approved by now. The caller has
-// the lock.
-func (s *Store) decided() (gate.Held, error) {
+// undecided returns what of the held changes still waits once a list is
+// approved. The caller has the lock.
+func (s *Store) undecided(approved *catalog.Catalog) (gate.Held, times, error) {
 	held, t, _, err := s.saved()
 	if err != nil {
-		return gate.Held{}, err
-	}
-	approved, _, err := s.Approved()
-	if err != nil {
-		return gate.Held{}, err
+		return gate.Held{}, t, err
 	}
 	found, err := s.Found()
 	if err != nil {
-		return gate.Held{}, err
+		return gate.Held{}, t, err
 	}
 	var left gate.Held
 	for _, part := range (gate.State{Approved: approved, Held: held, Found: found}).Parts() {
@@ -472,7 +489,14 @@ func (s *Store) decided() (gate.Held, error) {
 		}
 	}
 	slices.SortFunc(left.Tools, func(a, b catalog.Tool) int { return strings.Compare(a.Name, b.Name) })
-	return left, s.setHeld(left, t, time.Now())
+	return left, t, nil
+}
+
+// HeldVersion is what the server said its version is when it last sent
+// something that is held, or "" if that is not known or nothing is held.
+func (s *Store) HeldVersion() string {
+	_, t, _, _ := s.saved()
+	return t.version
 }
 
 // Since is when the oldest of the held changes was first seen, or zero if
@@ -504,6 +528,9 @@ func (s *Store) Since() time.Time {
 
 func encodeHeld(id string, h gate.Held, at times, now time.Time) ([]byte, error) {
 	doc := heldDocument{FormatVersion: heldFormat, Server: id, Tools: []heldTool{}, Notified: at.notified}
+	if h.Count() > 0 {
+		doc.ServerVersion = at.version
+	}
 	since := func(key string) time.Time { return at.first(key, now).UTC() }
 	for _, t := range h.Tools {
 		doc.Tools = append(doc.Tools, heldTool{t.Name, t.Fingerprint, t.Definition, since(toolKey(t))})
@@ -534,7 +561,7 @@ func decodeHeld(id string, data []byte) (gate.Held, times, error) {
 	if doc.FormatVersion != heldFormat || doc.Server != id {
 		return h, t, errors.New("it has another format or belongs to another server")
 	}
-	t = times{since: map[string]time.Time{}, notified: doc.Notified}
+	t = times{version: catalog.AllowedVersion(doc.ServerVersion), since: map[string]time.Time{}, notified: doc.Notified}
 	definitions := make([]jsontext.Value, len(doc.Tools))
 	for i, r := range doc.Tools {
 		definitions[i] = r.Definition

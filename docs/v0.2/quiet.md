@@ -1,6 +1,6 @@
 # Fewer interruptions
 
-Status: designed on 2026-12-23. The user approved the direction. Steps 8a to 8c are built: what happens to each change, when a person is interrupted, the summary, approving from it, and the list. The server's version is built in step 9b
+Status: designed on 2026-12-23. The user approved the direction. Steps 8a to 8c and 9b are built: what happens to each change, when a person is interrupted, the summary, approving from it, the list, and the server's version
 Owns: [decisions](decisions.md) 34 to 38 and 46; code: `internal/gate`, `internal/guard`, `internal/display`, `internal/page`
 Uses: [the guard](../DESIGN-GUARD.md), [review](review.md), [page](page.md)
 
@@ -119,19 +119,23 @@ What to do             If you did not expect this, keep it frozen.
 | Level | When | What to do |
 | --- | --- | --- |
 | `Needs you` | Something is frozen, or a high finding where nothing can be frozen: in a first review, `snapshot` and `approve` | If you did not expect this, keep it frozen. The other tools keep working. Or: do not approve it |
-| `Worth a look` | A notice, a new or approved tool that newly says it can delete, an input rule that is looser or unclear, new instructions, or an AI opinion other than `own use` | Look at the marked parts before you approve |
-| `Nothing unusual found` | Everything else | Approve it when you like. Nothing is waiting for it. Where something does wait, such as CI: Approve it if you expected these changes |
+| `Worth a look` | A notice, a new or approved tool that newly says it can delete, an input rule that is looser or unclear, new instructions, or an AI opinion other than `own use` | Look at the marked parts first |
+| `Nothing unusual found` | Everything else | Approve it when you like. Where something waits for it, such as CI: Approve it if you expected these changes |
 
 No level is called safe, low risk or clean. New tools that do not say whether they can delete are counted in the summary, but do not raise the level, because most tools say nothing. A first review always says `Approve it if you trust who makes this server`, unless it has a high finding.
 
-**The server's version (designed, [step 9b](slices.md#9b-the-servers-version-in-the-summary)).** Under the title, one fixed line gives what the server says about itself, because it helps to answer whether a change was expected:
+**The server's version (built).** Under the title, one fixed line gives what the server says about itself, because it helps to answer whether a change was expected:
 
-- `The server says it is version 1.14.0. You approved 1.13.0.`
-- `The server still says it is version 1.13.0.`
-- In a first review: `The server says it is version 1.14.0.`
-- Without a version, or with approvals from before step 9b, the line says only what is known, or is left out.
+- `The server says version 1.14.0. You approved 1.13.0.`
+- `The server still says version 1.13.0.`
+- In a first review, or with approvals from before step 9b: `The server says version 1.14.0.`
+- Without a version there is no line.
 
-The server writes this text. So it is shown only if it has at most 32 letters, digits, `.`, `-` and `+`, and it never changes the level ([decision 46](decisions.md)). Many servers change tools without a new version, so the same version says little. The line counts toward the limit of words below.
+The server writes this text. So it is shown and kept only if it has at most 32 letters, digits, `.`, `-` and `+`, and it never changes the level ([decision 46](decisions.md)). Many servers change tools without a new version, so the same version says little.
+
+- **The version belongs to what is shown.** For a change that waits, it is the version of the session that last sent something not approved. Approving records the version that was shown.
+- **The approved version moves only when nothing else of the server waits.** If a frozen tool stays frozen, the approvals are a mix of two versions, and the older one stays.
+- `snapshot`, `approve` and `guard review <server> --seen` have no line, because an export and a tool result do not say the version.
 
 **The details** are the cards of [the page](page.md#what-the-page-shows), one click away. The button names what opens, such as `Show the marked text` or `Show the 2 changes`, and goes to the first card, which is what matters most. The rest of the page is closed until then.
 
@@ -153,15 +157,15 @@ What to do         Approve it if you trust who makes this server.
 
 These numbers are made up.
 
-**How long it is.** The fixed words before the first click, with headings and buttons and without names, on all recorded changes of the `tuning` half (2026-12-23):
+**How long it is.** The fixed words before the first click, with headings and buttons and without names, on all recorded changes of the `tuning` half (2026-12-23). The recorded lists have no version, so the longest line about it was added to every one. The two numbers in that line are not counted:
 
 | What | Number | Median | 9 of 10 have at most | Over the limit |
 | --- | --- | --- | --- | --- |
-| Changes, limit 80 | 4,142 | 68 | 79 | 342 (8.3%) |
-| Of these, local servers | 488 | 71 | 83 | 76 (15.6%) |
-| First reviews, limit 120 | 7,606 | 78 | 78 | 0 |
+| Changes, limit 80 | 4,142 | 67 | 80 | 391 (9.4%) |
+| Of these, local servers | 488 | 72 | 83 | 92 (18.9%) |
+| First reviews, limit 120 | 7,606 | 82 | 82 | 0 |
 
-So the limit holds for all changes together, but not for local servers alone. Step 8f measures the other half.
+So the limit just holds for all changes together, but not for local servers alone. Step 8f measures the other half. Without the line it is 74 for 9 of 10 changes, and 77 for local servers.
 
 The recorded lists hold almost no hints such as `destructiveHint`, so these numbers do not show how often a review speaks about deleting or reading, or freezes a tool because a hint got weaker.
 

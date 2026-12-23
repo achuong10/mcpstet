@@ -359,3 +359,33 @@ func TestLinksAreRefused(t *testing.T) {
 		}
 	})
 }
+
+// The guard keeps the version of the server in the same kind of file. An export
+// never has one, so the files of a project stay as they were.
+func TestServerVersion(t *testing.T) {
+	c := parse(t, twoTools)
+	without := string(encode(t, twoTools))
+	c.Version = "1.14.0"
+	data, err := Encode("tickets", c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.Replace(without, `"server": "tickets",`, `"server": "tickets",
+  "serverVersion": "1.14.0",`, 1); string(data) != want {
+		t.Errorf("got\n%s\nwant\n%s", data, want)
+	}
+	for file, want := range map[string]string{
+		string(data): "1.14.0",
+		without:      "",
+		strings.Replace(string(data), "1.14.0", "1.14.0 <b>", 1): "",
+	} {
+		back, err := Decode("tickets", []byte(file))
+		if err != nil || back.Version != want || back.Digest() != c.Digest() {
+			t.Errorf("version %q, want %q, %v", back.Version, want, err)
+		}
+	}
+	named := parse(t, `{"result":{"protocolVersion":"2025-11-25","serverInfo":{"name":"x","version":"1.14.0"}}}`+"\n"+twoTools)
+	if named.Version != "" {
+		t.Errorf("an export has version %q", named.Version)
+	}
+}

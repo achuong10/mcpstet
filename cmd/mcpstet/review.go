@@ -31,7 +31,9 @@ type decision struct {
 	// frozen means that the part is one frozen item.
 	frozen bool
 	// others means that the server has more parts than this one.
-	others  bool
+	others bool
+	// says is what the server said its version is when it sent this.
+	says    string
 	review  display.Review
 	about   page.About
 	level   display.Level
@@ -125,15 +127,17 @@ func waiting(id, label string) ([]decision, error) {
 		}
 		return nil, nil
 	}
-	since, about := store.Since(), page.About{Command: page.GuardReview, App: appName(appOf(id))}
+	since, says := store.Since(), store.HeldVersion()
+	about := page.About{Command: page.GuardReview, App: appName(appOf(id))}
 	var out []decision
 	for _, part := range parts {
-		d := decision{id: id, label: label, part: part, shown: state, rawApproved: rawApproved, others: len(parts) > 1, about: about, since: since}
+		d := decision{id: id, label: label, part: part, shown: state, rawApproved: rawApproved, others: len(parts) > 1, says: says, about: about, since: since}
 		sub := gate.State{Approved: approved, Held: part, Found: recorded, Verdicts: state.Verdicts}
 		candidate, err := sub.Candidate()
 		if err != nil {
 			return nil, invalid(err)
 		}
+		candidate.Version = says
 		d.frozen = sub.Dangerous().Count() > 0
 		d.loaders = newLoaders(sub)
 		notes := partlyNote(d.loaders)
@@ -549,13 +553,9 @@ func (r *reviewing) approve(d decision) error {
 			return failed(err)
 		}
 	}
-	write := candidate
-	if len(d.part.Tools) == 0 && d.part.Instructions == nil {
-		write = nil
-	}
-	left, tidy, err := store.Settle(d.rawApproved, write)
+	left, tidy, err := store.Settle(d.rawApproved, candidate, d.says)
 	if err != nil {
-		if write != nil && len(d.part.Definitions) > 0 {
+		if len(d.part.Definitions) > 0 {
 			err = fmt.Errorf("%w for its own tools; the ones from its results are approved, so run mcpstet guard review %s again for the rest", err, d.label)
 		}
 		return failed(err)

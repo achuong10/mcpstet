@@ -150,7 +150,10 @@ func NewReview(server string, approved, list *catalog.Catalog, notes ...Note) (R
 
 // Review describes everything that is new for the person who decides about it.
 func (s Subject) Review() (Review, error) {
-	r := Review{Server: s.Server, First: s.Approved == nil, Notes: s.Notes}
+	r := Review{Server: s.Server, First: s.Approved == nil, Notes: s.Notes, Version: s.List.Version}
+	if s.Approved != nil {
+		r.Approved = s.Approved.Version
+	}
 	results, err := inResults(s.Results)
 	if err != nil {
 		return Review{}, err

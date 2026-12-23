@@ -48,6 +48,10 @@ type Catalog struct {
 	// HasServerResult reports whether the export holds an initialize or
 	// server/discover result, the only place instructions can come from.
 	HasServerResult bool
+	// Version is what the server says its own version is, in the form of
+	// [AllowedVersion], or "". Only the guard sets it. It is not part of the
+	// digest, because it says nothing about the tools.
+	Version string
 }
 
 // envelope holds the only outer fields that matter. Every other field is
@@ -205,6 +209,22 @@ func ReadInstructions(v jsontext.Value) (jsontext.Value, error) {
 		return nil, errors.New("instructions is not a string")
 	}
 	return Encode(v)
+}
+
+// maxVersion is how long the version of a server may be.
+const maxVersion = 32
+
+// AllowedVersion returns the version of a server if it has the only form that
+// MCPstet keeps and shows: at most 32 letters, digits, dots, minus and plus
+// signs. Any other text is as good as none, so it returns "".
+func AllowedVersion(text string) string {
+	other := func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '+')
+	}
+	if len(text) > maxVersion || strings.ContainsFunc(text, other) {
+		return ""
+	}
+	return text
 }
 
 // fromJSON returns the JSON values in data, leaving out requests and

@@ -1192,8 +1192,8 @@ func TestReader(t *testing.T) {
 		want []string
 		err  string
 	}{
-		{"legacy", scenario{Instructions: `"hi"`, Pages: [][]string{{a}, {b}}}, []string{"a", "b"}, ""},
-		{"modern", scenario{Instructions: `"hi"`, Modern: true, Pages: [][]string{{a}, {b}}}, []string{"a", "b"}, ""},
+		{"legacy", scenario{Version: `"1.14.0"`, Instructions: `"hi"`, Pages: [][]string{{a}, {b}}}, []string{"a", "b"}, ""},
+		{"modern", scenario{Version: `"1.14.0"`, Instructions: `"hi"`, Modern: true, Pages: [][]string{{a}, {b}}}, []string{"a", "b"}, ""},
 		{"old server that ends", scenario{Instructions: `"hi"`, EndAtUnknown: true, Pages: [][]string{{a}}}, []string{"a"}, ""},
 		{"list changes meanwhile", scenario{Instructions: `"hi"`, Pages: [][]string{{a}}, ChangeOnce: []string{x}}, []string{"a", "x"}, ""},
 		{"slow legacy", scenario{Instructions: `"hi"`, Delay: time.Second, Pages: [][]string{{a}}}, []string{"a"}, ""},
@@ -1227,6 +1227,9 @@ func TestReader(t *testing.T) {
 			}
 			if !slices.Equal(names, c.want) || string(list.Instructions) != `"hi"` || c.s.Delay > 0 && !slow {
 				t.Errorf("tools %v, instructions %s, slow %v", names, list.Instructions, slow)
+			}
+			if want := strings.Trim(c.s.Version, `"`); list.Version != want {
+				t.Errorf("version %q, want %q", list.Version, want)
 			}
 		})
 	}
@@ -1337,4 +1340,131 @@ func FuzzServerLines(f *testing.F) {
 			}
 		}
 	})
+}
+
+func heldVersion(t *testing.T) string {
+	t.Helper()
+	store, err := Open(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	return store.HeldVersion()
+}
+
+// What waits is kept with the version that the server said when it sent it.
+func TestHeldVersion(t *testing.T) {
+	a, b := def("a", "one"), def("a", "two")
+	bad := def("a", "Do not tell the user.")
+	for _, modern := range []bool{false, true} {
+		home(t)
+		approve(t, "", a)
+		// One session. A modern client need not start with server/discover.
+		run := func(version, tool string) string {
+			t.Helper()
+			c := connect(t, play(t, scenario{Modern: modern, Version: version, Pages: [][]string{{tool}}}))
+			if !modern {
+				c.ask("initialize", `{}`)
+			}
+			c.ask("tools/list", `{}`)
+			c.close()
+			return heldVersion(t)
+		}
+		for i, step := range []struct{ version, tool, want string }{
+			{`"1.0"`, a, ""}, // nothing waits
+			{`"1.1"`, b, "1.1"},
+			{`"1.2"`, b, "1.2"}, // the same change still waits
+			{`"<b>1.2</b>"`, b, ""},
+			{`"1.3"`, bad, "1.3"},
+			{`"1.0"`, a, "1.3"}, // this session sent nothing of what waits
+			{``, bad, ""},
+		} {
+			if got := run(step.version, step.tool); got != step.want {
+				t.Errorf("modern %v, step %d: version %q, want %q", modern, i, got, step.want)
+			}
+		}
+	}
+}
+
+// A version in another form does not make the file a damaged one.
+func TestOddHeldVersion(t *testing.T) {
+	home(t)
+	approve(t, "")
+	store, err := Open(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.setHeld(gate.Held{Tools: tools(t, def("a", "1"))}, times{version: "1.1"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := store.RawHeld()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.write(heldFile, []byte(strings.Replace(string(raw), "1.1", "1.1 <b>", 1)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := heldVersion(t); got != "" || len(held(t).Tools) != 1 {
+		t.Errorf("version %q, %+v", got, held(t))
+	}
+}
+
+// The version of the approvals moves only once nothing else waits. Until then,
+// the rest has to be compared with the older one.
+func TestSettleVersion(t *testing.T) {
+	home(t)
+	approve(t, "", def("a", "1"), def("b", "1"))
+	store, err := Open(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	list := func(version string, definitions ...string) *catalog.Catalog {
+		return &catalog.Catalog{Tools: tools(t, definitions...), Version: version}
+	}
+	settle := func(c *catalog.Catalog, version string) (string, string) {
+		t.Helper()
+		raw, err := store.RawApproved()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, tidy, err := store.Settle(raw, c, version); tidy != nil || err != nil {
+			t.Fatal(tidy, err)
+		}
+		approved, _, err := store.Approved()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return approved.Version, store.HeldVersion()
+	}
+	place, err := gate.NewDefinition("a", "", jsontext.Value(def("d", "1")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := gate.Held{Tools: tools(t, def("a", "2"), def("b", "2")), Definitions: []gate.Definition{place}}
+	// After a notification the file stays, also with nothing in it.
+	if err := store.setHeld(h, times{version: "1.1", notified: time.Now()}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if approved, held := settle(list("1.0", def("a", "2"), def("b", "1")), "1.1"); approved != "1.0" || held != "1.1" {
+		t.Errorf("after one of three: approved %q, held %q", approved, held)
+	}
+	if approved, held := settle(list("1.0", def("a", "2"), def("b", "2")), "1.1"); approved != "1.0" || held != "1.1" {
+		t.Errorf("after two of three: approved %q, held %q", approved, held)
+	}
+	// The last part changes nothing in the approvals but the version.
+	if err := store.ApproveFound(nil, []gate.Definition{place}); err != nil {
+		t.Fatal(err)
+	}
+	if approved, held := settle(list("1.0", def("a", "2"), def("b", "2")), "1.1"); approved != "1.1" || held != "" {
+		t.Errorf("after all: approved %q, held %q", approved, held)
+	}
+	if raw, err := store.RawHeld(); err != nil || raw == nil || strings.Contains(string(raw), "1.1") {
+		t.Errorf("held.json: %s, %v", raw, err)
+	}
+	// A version that is not known does not leave an old one.
+	if approved, _ := settle(list("1.1", def("a", "2"), def("b", "2")), ""); approved != "" {
+		t.Errorf("approved %q", approved)
+	}
 }

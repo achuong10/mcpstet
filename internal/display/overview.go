@@ -24,6 +24,9 @@ type Review struct {
 	Counts diff.Counts
 	// Results counts the tools found in results.
 	Results diff.Counts
+	// Version is what the server says its version is, and Approved the one that
+	// was approved. Both have the form of [catalog.AllowedVersion], or are "".
+	Version, Approved string
 	// Color adds terminal colors.
 	Color bool
 }

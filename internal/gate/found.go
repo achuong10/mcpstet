@@ -332,6 +332,7 @@ func (s State) Check(r *ToolResult, call Call) (Outcome, error) {
 		_, again := refused[d.place()]
 		return again || matched[d.place()]
 	})
+	out.Differs = len(refused) > 0
 	for _, d := range refused {
 		held = append(held, d)
 	}

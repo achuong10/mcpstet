@@ -170,7 +170,7 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - Fixed sentences say `the AI` and not `the model`.
   - An approved tool that newly says it can delete is `Worth a look`, with the line `Now says it can delete or overwrite`.
   - `guard on` for a server that the guard is already in front of treats what the guard freezes as `guard review` does. Before, one click released it.
-  - The terminal says `Look at the changes before you approve.`, because nothing is marked there.
+  - The terminal says `Look at the changes before you approve.`, because nothing is marked there. (Shorter since change 29.)
   - On the page the dangerous cards come first and then those that are worth a look. The terminal keeps its order, because its numbers belong to it.
 - Change 27, 2026-12-23: real use starts now, and what is left is built in another order. A review of the whole project on 2026-12-23 found that the guard had protected no real server yet, that nothing tells a person about a new tool, that a review does not help to say whether a change was expected, that approving means leaving the app, and that the best documented real attack changed code and not words. Steps 9a to 9e are new: real use and a preview build, the server's version in the summary, an experiment and a design for asking inside the app, and locking the version of a package. Step 8g comes before 8d, without the verdict and `mcpstet_hold`, which 8d and 8e add. Decisions 44 to 47 are new. The user approved it on 2026-12-23, with all of it in v0.2.0. The designs of 9c and 9e need their own yes.
 - Change 28, 2026-12-23: small gaps in the list, decided while building step 8c:
@@ -186,3 +186,14 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - `cmd/mcpstet/review.go` may import `internal/guard` too. It holds `guard review`, which was in `guard.go`.
   - `guard review` writes an approval and takes it out of the held changes in one step under `changes.lock`, so two reviews of one server cannot undo each other. If only the second half fails, it says that the change is approved and that the list of what waits is not up to date.
   - Known limit: every part of every server is drawn again after each decision, so a server with hundreds of frozen tools makes the list slow. Not measured.
+- Change 29, 2026-12-23: the server's version, decided while building step 9b. The user chose the first two:
+  - With the designed line, 9 of 10 changes had up to 87 words, over the limit of 80. So the line is shorter: `The server says version 1.14.0. You approved 1.13.0.`
+  - Three other sentences are shorter for the same reason: `Your AI still has the old ones.`, `Approve it when you like.` and `Look at the marked parts first.` The terminal says `Look at the changes first.`
+  - The design named one place of the version, `serverInfo.version` in the first answer. MCP 2026-07-28 has it in `_meta` of any answer, as `io.modelcontextprotocol/serverInfo`, and a client may leave out the first request. Both places are read, in the first answer and in answers with the tool list.
+  - The approved version moves only when nothing else of the server waits.
+  - The version is recorded as it was shown, also if the server says another one by then.
+  - A version in another form counts as none. If the server no longer gives one, approving removes the old one, because it no longer fits what is approved.
+  - A held version is saved with what waits, in `held.json`, and belongs to the session that last sent something not approved.
+  - `approved.json` has the version as `serverVersion` and keeps its format number. A file without one is read as before, and written with the same bytes.
+  - `guard status --json` has `approvedVersion` and `waitingVersion`. The text of `guard status` has no version.
+  - The version numbers do not count as fixed words, like names. With them, 9 of 10 changes would have up to 82.

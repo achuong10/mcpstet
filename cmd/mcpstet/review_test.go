@@ -389,3 +389,94 @@ func TestEachFrozenToolOnItsOwn(t *testing.T) {
 		t.Error(got.stdout)
 	}
 }
+
+// upgrade sets what the server says its version is, as JSON, and its tools, and
+// lets an app read them.
+func (d desk) upgrade(version string, tools ...string) {
+	d.t.Helper()
+	d.write(d.tools+".version", version)
+	d.offer(tools...)
+	d.expect(0, d.connect("tickets", hello, listing))
+}
+
+// The summary says which version the server says it has, next to the one that
+// was approved. That one moves only when nothing else of the server waits.
+func TestServerVersion(t *testing.T) {
+	d := newDesk(t)
+	d.write(d.tools+".version", `"1.13.0"`)
+	d.expect(0, d.guard([]string{"y", "", "tickets"}, "on", "--terminal"), "\n  The server says version 1.13.0.\n  After you approve")
+	d.expect(0, d.guard(nil, "status", "--json"), `"approvedVersion": "1.13.0"`)
+	if got := d.guard(nil, "status", "--json"); strings.Contains(got.stdout, "waitingVersion") {
+		t.Error(got.stdout)
+	}
+
+	d.upgrade(`"1.14.0"`, tool("search", danger), tool("close", "Close one ticket"))
+	const line = "The server says version 1.14.0. You approved 1.13.0."
+	d.expect(1, d.guard(nil, "status", "--json"), `"approvedVersion": "1.13.0"`, `"waitingVersion": "1.14.0"`)
+	// The rest is approved, and the frozen tool not.
+	b := &browser{t: t, yes: []bool{false, true}}
+	d.expect(4, d.guardOnPage(b, newKeys(), "review", "tickets"))
+	b.open.Wait()
+	if len(b.reviews) != 2 || !strings.Contains(b.reviews[0], line) || !strings.Contains(b.reviews[1], line) {
+		t.Errorf("%q", b.reviews)
+	}
+	d.expect(4, d.guard([]string{""}, "review", "tickets", "--terminal"), "is frozen until you decide\n  "+line+"\n")
+	d.expect(1, d.guard(nil, "status", "--json"), `"approvedVersion": "1.13.0"`, `"waitingVersion": "1.14.0"`)
+	d.expect(0, d.guard([]string{"", "1", "", "tickets"}, "review", "tickets", "--terminal"), line)
+	d.expect(0, d.guard(nil, "status", "--json"), `"approvedVersion": "1.14.0"`)
+
+	// Another content under the same version.
+	d.upgrade(`"1.14.0"`, tool("search", danger), tool("close", "Close any ticket"))
+	d.expect(4, d.guard([]string{""}, "review", "tickets", "--terminal"), "\n  The server still says version 1.14.0.\n  Your AI still has the old ones.\n")
+}
+
+// Nothing of a version in another form gets anywhere.
+func TestHostileServerVersion(t *testing.T) {
+	for name, version := range map[string]string{
+		"markup":  `"<img src=x>MARK"`,
+		"hidden":  `"MARK\u200b1.0"`,
+		"long":    `"` + strings.Repeat("MARK", 2500) + `"`,
+		"object":  `{"MARK":1}`,
+		"newline": `"1.0\nMARK"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDesk(t)
+			d.write(d.tools+".version", version)
+			on := d.expect(0, d.guard([]string{"y", "", "tickets"}, "on", "--terminal"))
+			d.upgrade(version, tool("search", "Find any ticket"), tool("close", "Close a ticket"))
+			held, status := d.read(d.data("held.json")), d.guard(nil, "status", "--json")
+			b := &browser{t: t, yes: []bool{true}}
+			review := d.expect(0, d.guardOnPage(b, newKeys(), "review", "tickets"))
+			b.open.Wait()
+			for where, text := range map[string]string{
+				"terminal": on.stdout + on.stderr + review.stdout + review.stderr, "status": status.stdout, "page": strings.Join(b.reviews, ""),
+				"held.json": held, "approved.json": d.read(d.data("approved.json")),
+			} {
+				for _, bad := range []string{"MARK", "says version", `"serverVersion"`, `"approvedVersion"`, `"waitingVersion"`} {
+					if text == "" || strings.Contains(text, bad) {
+						t.Errorf("%s has %s: %.300s", where, bad, text)
+					}
+				}
+			}
+		})
+	}
+}
+
+// Files from before there was a version are reviewed as they always were.
+func TestFilesWithoutVersion(t *testing.T) {
+	d := newDesk(t)
+	d.expect(0, d.guard([]string{"y", "", "tickets"}, "on", "--terminal"))
+	d.offer(tool("search", "Find any ticket"), tool("close", "Close a ticket"))
+	d.expect(0, d.connect("tickets", hello, listing))
+	if files := d.read(d.data("approved.json")) + d.read(d.data("held.json")); strings.Contains(files, "serverVersion") {
+		t.Fatal(files)
+	}
+	got := d.expect(0, d.guard([]string{"", "tickets"}, "review", "tickets", "--terminal"), "Approved")
+	if strings.Contains(got.stdout, "says version") {
+		t.Error(got.stdout)
+	}
+	// The first version that the server says has nothing to stand next to.
+	d.upgrade(`"2.0"`, tool("search", "Find all tickets"), tool("close", "Close a ticket"))
+	d.expect(0, d.guard([]string{"", "tickets"}, "review", "tickets", "--terminal"), "\n  The server says version 2.0.\n", "Approved")
+	d.expect(0, d.guard(nil, "status", "--json"), `"approvedVersion": "2.0"`)
+}

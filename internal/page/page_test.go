@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -399,7 +400,7 @@ func TestWords(t *testing.T) {
 	const (
 		keep   = "If you did not expect this, keep it frozen. The other tools keep working."
 		reject = "If you did not expect this, do not approve it."
-		later  = "Approve it when you like. Nothing is waiting for it."
+		later  = "Approve it when you like."
 		expect = "Approve it if you expected these changes."
 		trust  = "Approve it if you trust who makes this server."
 		only   = "After you approve, your AI gets only these. MCPstet started the server once to read them, and called none."
@@ -414,7 +415,7 @@ func TestWords(t *testing.T) {
 		yes, no, show, main, step string
 		name                      bool
 	}{
-		{changedTo(t, ordinary), About{Command: GuardReview, App: "Cursor", Number: 2, Of: 3}, "1 tool changed", "Until you approve, your AI keeps the old ones.", later, "Approve 1 change", "Not now", "Show the change", "yes", "Cursor, review 2 of 3", false},
+		{changedTo(t, ordinary), About{Command: GuardReview, App: "Cursor", Number: 2, Of: 3}, "1 tool changed", "Your AI still has the old ones.", later, "Approve 1 change", "Not now", "Show the change", "yes", "Cursor, review 2 of 3", false},
 		{held, About{Command: GuardReview, Of: 1}, "1 tool is frozen until you decide", "%q cannot be used.", keep, "Approve…", "Keep it frozen", "Show the marked text", "no", "", true},
 		{first, About{Command: GuardOn, App: "Cursor"}, "1 tool", only, trust, "Approve and protect", "Do not protect it", "Show the tool", "yes", "Cursor", false},
 		{firstBad, About{Command: GuardOn, Number: 1, Of: 2}, "1 tool, and 1 may be dangerous", only, reject, "Approve…", "Do not approve", "Show the marked text", "no", "server 1 of 2", true},
@@ -477,7 +478,7 @@ func TestWorthALook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for command, want := range map[Command]string{GuardSeen: "Approve it when you like. Nothing is waiting for it.", GuardReview: "Approve it if you expected these changes."} {
+	for command, want := range map[Command]string{GuardSeen: "Approve it when you like.", GuardReview: "Approve it if you expected these changes."} {
 		if s := (About{Command: command}).Summary(results); s.ToDo != want {
 			t.Errorf("%v: %s", command, s.ToDo)
 		}
@@ -526,16 +527,16 @@ func TestTitles(t *testing.T) {
 		results       []display.Definition
 		title, lead   string
 	}{
-		{list("", a, b, c), list("", tool("a", "A2", ""), tool("d", "D", ""), tool("e", "E", ""), tool("b", "B2", "")), true, nil, "2 tools changed, 2 new, 1 gone", "Until you approve, your AI keeps the old ones."},
+		{list("", a, b, c), list("", tool("a", "A2", ""), tool("d", "D", ""), tool("e", "E", ""), tool("b", "B2", "")), true, nil, "2 tools changed, 2 new, 1 gone", "Your AI still has the old ones."},
 		{list("", a), list("", a, b), true, nil, "1 tool is new", "Your AI does not get this until you approve."},
 		{list("", a), list("Be kind.", a), true, nil, "its instructions changed", "Your AI does not get this until you approve."},
 		{list("", a), list(evil, a), true, nil, "its instructions are frozen until you decide", "Your AI does not get the new instructions."},
 		{list("", a, b), list(evil, bad("a"), tool("b", "B2", "")), true, nil, "1 tool and its instructions are frozen until you decide", "`a` cannot be used. Your AI does not get the new instructions. 1 more tool changed."},
 		{list("", a, b, c), list("", bad("a"), bad("b"), bad("c"), bad("d"), tool("e", "E", "")), true, nil, "4 tools are frozen until you decide", "`a`, `b` and 2 more tools cannot be used. 1 more tool is new."},
-		{list("", a, b), list("", bad("a"), b), false, nil, "1 tool changed, and 1 may be dangerous", "Until you approve, your AI keeps the old ones."},
+		{list("", a, b), list("", bad("a"), b), false, nil, "1 tool changed, and 1 may be dangerous", "Your AI still has the old ones."},
 		{list("", a), list(evil, a), false, nil, "its instructions may be dangerous", "Your AI does not get this until you approve."},
 		{list("", a), list("", a), true, found, "1 tool in its results changed, 1 new", "Your AI cannot use the ones in its results until you approve."},
-		{list("", a), list("", tool("a", "A2", "")), true, found[:1], "1 tool changed; 1 tool in its results is new", "Until you approve, your AI keeps the old ones. Your AI cannot use the ones in its results until you approve."},
+		{list("", a), list("", tool("a", "A2", "")), true, found[:1], "1 tool changed; 1 tool in its results is new", "Your AI still has the old ones. Your AI cannot use the ones in its results until you approve."},
 	} {
 		r, err := display.Subject{Server: "tickets", Approved: x.before, List: x.after, Held: x.held, Results: x.results}.Review()
 		if err != nil {
@@ -549,5 +550,22 @@ func TestTitles(t *testing.T) {
 		if s.Title != x.title || lead != x.lead {
 			t.Errorf("got  %s\n     %s\nwant %s\n     %s", s.Title, lead, x.title, x.lead)
 		}
+	}
+}
+
+// The page gets the line about the version, and only the line differs.
+func TestVersion(t *testing.T) {
+	approved, list := parse(t, before), parse(t, ordinary)
+	approved.Version, list.Version = "1.13.0", "1.14.0"
+	r, err := display.NewReview("tickets", approved, list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, without := describe(r, About{Command: GuardReview}), describe(changedTo(t, ordinary), About{Command: GuardReview})
+	if got.Version != "The server says version 1.14.0. You approved 1.13.0." || without.Version != "" {
+		t.Errorf("%q, and without one %q", got.Version, without.Version)
+	}
+	if got.Version = ""; !reflect.DeepEqual(got, without) {
+		t.Errorf("%+v\n%+v", got, without)
 	}
 }

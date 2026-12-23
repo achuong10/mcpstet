@@ -43,8 +43,10 @@ var (
 )
 
 type document struct {
-	FormatVersion int            `json:"formatVersion"`
-	Server        string         `json:"server"`
+	FormatVersion int    `json:"formatVersion"`
+	Server        string `json:"server"`
+	// ServerVersion is only in the approvals of the guard.
+	ServerVersion string         `json:"serverVersion,omitzero"`
 	Instructions  jsontext.Value `json:"instructions,omitzero"`
 	Tools         []record       `json:"tools"`
 }
@@ -101,7 +103,7 @@ func clip(s string) string {
 // Encode returns the file contents for a catalog. The same list always gives
 // the same bytes, so a baseline only changes when the tools do.
 func Encode(server string, c *catalog.Catalog) ([]byte, error) {
-	doc := document{FormatVersion: formatVersion, Server: server, Tools: make([]record, 0, len(c.Tools))}
+	doc := document{FormatVersion: formatVersion, Server: server, ServerVersion: c.Version, Tools: make([]record, 0, len(c.Tools))}
 	if c.Instructions != nil {
 		doc.FormatVersion, doc.Instructions = formatVersionInstructions, c.Instructions
 	}
@@ -167,7 +169,7 @@ func decode(server string, data []byte) (*catalog.Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.Instructions = instructions
+	c.Instructions, c.Version = instructions, catalog.AllowedVersion(doc.ServerVersion)
 	for _, tool := range c.Tools {
 		fingerprint, ok := recorded[tool.Name]
 		if !ok {

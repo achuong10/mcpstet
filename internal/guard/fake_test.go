@@ -23,6 +23,9 @@ type scenario struct {
 	Capabilities string
 	// Modern servers answer server/discover.
 	Modern bool
+	// Version is JSON. Modern servers say it with every list, others at the
+	// start.
+	Version string
 	// EndAtUnknown ends the server at a method it does not know.
 	EndAtUnknown bool
 	Delay        time.Duration
@@ -122,6 +125,13 @@ func serve(path string) {
 	if s.Capabilities == "" {
 		s.Capabilities = "{}"
 	}
+	info, meta := "", ""
+	if s.Version != "" {
+		info = `,"serverInfo":{"name":"fake","version":` + s.Version + `}`
+		if s.Modern {
+			info, meta = "", `,"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"fake","version":`+s.Version+`}}`
+		}
+	}
 	if s.Deaf {
 		time.Sleep(time.Minute)
 	}
@@ -146,7 +156,7 @@ func serve(path string) {
 		reply := func(result string) { fmt.Printf(`{"jsonrpc":"2.0","id":%s,"result":%s}`+"\n", m.ID, result) }
 		switch {
 		case m.Method == "initialize":
-			reply(`{"protocolVersion":"2025-11-25","capabilities":` + s.Capabilities + instructions + `}`)
+			reply(`{"protocolVersion":"2025-11-25","capabilities":` + s.Capabilities + info + instructions + `}`)
 		case m.Method == "server/discover" && s.Modern:
 			reply(`{"supportedVersions":["2026-07-28"],"resultType":"complete"` + instructions + `}`)
 		case m.Method == "subscriptions/listen" && s.Modern:
@@ -172,7 +182,7 @@ func serve(path string) {
 				fmt.Println(`{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}`)
 				s.Pages, s.ChangeOnce = append(s.Pages, s.ChangeOnce), nil
 			}
-			reply(`{"tools":[` + tools + `]` + next + `}`)
+			reply(`{"tools":[` + tools + `]` + next + meta + `}`)
 		case m.Method == "tools/call":
 			if s.Calls != "" {
 				f, _ := os.OpenFile(s.Calls, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)

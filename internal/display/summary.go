@@ -56,7 +56,9 @@ type Summary struct {
 	Level Level
 	// Title comes after the name of the server.
 	Title string
-	Lead  Sentence
+	// Version says which version the server says it has, or is "".
+	Version string
+	Lead    Sentence
 	// Can is what the server can newly do, and More counts the changes that it
 	// leaves out.
 	Can  []Sentence
@@ -82,7 +84,7 @@ const (
 // Every change is in one of its lines or counted in More. More never has a
 // change that a danger in another tool could push out of sight.
 func (r Review) Summary() Summary {
-	var s Summary
+	s := Summary{Version: r.version()}
 	for _, it := range r.Items {
 		if l := it.level(); l.above() > s.Level.above() {
 			s.Level = l
@@ -109,6 +111,20 @@ func (r Review) Summary() Summary {
 	}
 	s.Risks, s.MoreRisks = r.risks()
 	return s
+}
+
+// version is the line about the server's version. It only says what the server
+// says, so it never changes the level.
+func (r Review) version() string {
+	switch {
+	case r.Version == "":
+		return ""
+	case r.Approved == "":
+		return "The server says version " + r.Version + "."
+	case r.Approved == r.Version:
+		return "The server still says version " + r.Version + "."
+	}
+	return "The server says version " + r.Version + ". You approved " + r.Approved + "."
 }
 
 // level is how much one item needs a person.
@@ -606,13 +622,16 @@ func (r Review) Opening(s Summary, width int) []byte {
 	title.put(r.Server+":", 0)
 	title.words(s.Title, 1)
 	blocks := [][]line{styled(styleBold, title.done())}
-	if s.Lead.Text != "" {
-		lead := newFlow(width, 0)
+	for _, under := range []Sentence{{Text: s.Version}, s.Lead} {
+		if under.Text == "" {
+			continue
+		}
+		f := newFlow(width, 0)
 		// Never a name at the start of a row.
-		lead.indent = 2
-		lead.start()
-		lead.fill(s.Lead.Text, s.Lead.Names, 0)
-		blocks = append(blocks, styled("", lead.done()))
+		f.indent = 2
+		f.start()
+		f.fill(under.Text, under.Names, 0)
+		blocks = append(blocks, styled("", f.done()))
 	}
 	blocks = append(blocks, blank)
 	answer := func(label string, lines []Sentence) {
@@ -649,7 +668,7 @@ func (r Review) Opening(s Summary, width int) []byte {
 	answer(QuestionRisk, risks)
 	if s.ToDo == ToDoLook {
 		// Nothing is marked in the terminal.
-		s.ToDo = "Look at the changes before you approve."
+		s.ToDo = "Look at the changes first."
 	}
 	answer(QuestionToDo, []Sentence{{Text: s.ToDo}})
 	for i, n := range slices.DeleteFunc(slices.Clone(r.Notes), func(n Note) bool { return n.Detail }) {
@@ -675,7 +694,7 @@ const (
 )
 
 // ToDoLook is what to do if something is worth a look.
-const ToDoLook = "Look at the marked parts before you approve."
+const ToDoLook = "Look at the marked parts first."
 
 // Question is what Can answers.
 func (s Summary) Question(first bool) string {
