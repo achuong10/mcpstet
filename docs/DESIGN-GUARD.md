@@ -3,7 +3,7 @@
 Status: build steps 1 to 3 are built and not released. Step 4 is designed
 Code: `cmd/mcpstet/guard.go`, `internal/gate`, `internal/guard`, `internal/clients`, `internal/risk`, `internal/jsonedit`, `internal/files`
 
-An MCP server can change what it tells your AI agent after you approved it. MCPstet v0.1 catches that in a repository's CI. The guard catches it on your own machine, while you work: it sits between the AI client and each local server, lets approved tools through, and holds new or changed ones until you review them. You never save or handle an export file.
+An MCP server can change what it tells your AI agent after you approved it. MCPstet v0.1 catches that in a repository's CI. The guard catches it on your own machine, while you work: it sits between the AI client and each local server, lets approved tools work, and keeps new and changed text away from the AI until you review it. You never save or handle an export file.
 
 Sections marked `(built)` still describe the parts that belong to [build step](#build-order) 4: app screens and `screens.json`. Those are not built.
 
@@ -45,27 +45,32 @@ mcpstet guard off       # take the guard out again
 
 **Normally.** Nothing visible happens.
 
-**When a server changes a tool.** The tool stays in the agent's list as it was approved, but calls to it are refused, with a text that names the review command. The rest keep working, and a desktop notification says `MCPstet is holding 1 change from tickets. Run: mcpstet guard review tickets`. The review shows the changed words. After the approval, an open session tells the app to read the list again. Until an app was seen to do that, the review also says how to reconnect.
+**When a server changes a tool.** Nothing interrupts. The tool stays in the agent's list as it was approved, and calls to it work. The change waits until the user looks at it with `guard status` and `guard review`. If a call to such a tool fails, the agent gets the server's error and a note that the tool changed. New tools wait too, and cannot be called. The review shows the changed words. After the approval, an open session tells the app to read the list again. Until an app was seen to do that, the review also says how to reconnect.
 
-**When a change looks dangerous.** The server is stopped and does not start again until a person has reviewed the change.
+**When a change looks dangerous.** That tool is frozen: calls to it are refused, with a text that names the review command, until a person has reviewed the change. The server keeps running, and its other tools work. A desktop notification says `MCPstet froze 1 change from tickets that can be dangerous. The rest keeps working. Run: mcpstet guard review tickets`.
 
 ## What happens to each change (built)
+
+A change **waits**, or is **frozen** if it looks dangerous. Both are held until a review. Why it works like this is in [quiet](v0.2/quiet.md).
 
 | Change | Result |
 | --- | --- |
 | Tools in another order, or JSON keys in another order | Accepted. Fingerprints already ignore both |
 | A tool is gone | Accepted. Its approval is kept, so the identical tool may return |
-| A tool is new | **Held:** left out of the list, and calls to it are refused |
-| Any field of a tool changed | **Held:** the list shows the approved definition, and calls to it are refused |
-| Server instructions are new, changed or gone | **Held:** the client gets the approved instructions, or none if none were approved |
+| A tool is new | **Waits:** left out of the list, and calls to it are refused |
+| Any field of a tool changed | **Waits:** the list shows the approved definition, and calls to it work |
+| Server instructions are new, changed or gone | **Waits:** the client gets the approved instructions, or none if none were approved |
 | A tool definition [found inside a result](#tools-behind-other-tools-built) changed, or has a high finding | **Held:** taken out of the result, and calls that would run it are refused |
 | An [app screen](#app-screens-designed) is new or changed | **Held:** the client cannot load the screen. The tool itself still works |
-| A held tool or held instructions have a [high finding](#risk-rules-built) | **Blocked:** the server is stopped |
+| A changed tool has a [high finding](#risk-rules-built) or `permission-hint` | **Frozen:** the list shows the approved definition, and calls to it are refused |
+| A new tool, or new or changed instructions, have a high finding | **Frozen:** the same as waiting, and a notification |
 | The tool list cannot be read under the [input rules](DESIGN.md#input-and-comparison-rules) | The client gets an error instead of the list. Tools already approved can still be called |
 
 The proxy never writes an approval. Accepted changes need no new snapshot, because the approved one already matches them. This replaces the idea of an automatic new snapshot: there is no case where one is needed.
 
-An item stops being held when the server sends the approved version again, or for a definition found inside a result, the recorded one. A block is different: only `guard review` or `guard on` ends it, whatever the server sends in another open session.
+An item stops being held when the server sends the approved version again, or for a definition found inside a result, the recorded one. Something frozen is different: only `guard review` or `guard on` ends that, whatever the server sends, also in another open session. While it is frozen, the first dangerous version is the one that the review shows.
+
+No server is stopped because of what its list says. A hostile server therefore keeps running until the person acts, and gets calls to its other approved tools.
 
 ## Risk rules (built)
 
@@ -86,8 +91,8 @@ Rules are fixed patterns, checked on this machine. They run on every string in a
 | `unpinned-package` | Notice | In `guard on` only: `npx`, `bunx`, `uvx`, `pnpm dlx`, `yarn dlx` or `pipx run` without an exact version, so new code can run without a tool change |
 | `loads-tools` | Notice | A tool that looks like it finds or runs other tools. See [Tools behind other tools](#tools-behind-other-tools-built) |
 
-- A high finding blocks. A notice is only shown.
-- Findings are listed first in each item of the [review](v0.2/review.md), and counted in its second row. During `guard on`, a high finding blocks nothing by itself: the person sees it and decides.
+- A high finding freezes the tool or the instructions. Of the notices, `permission-hint` does so too, because an app may stop asking about a tool that says it only reads. The others are only shown.
+- Findings are listed first in each item of the [review](v0.2/review.md), and counted in its second row. During `guard on`, a high finding freezes nothing: the person sees it and decides.
 - No findings is shown as `No known risks found`, never as "safe" or "clean".
 - Patterns miss reworded attacks. That is why every new or changed text waits for a person, finding or not.
 - `TestPhrases` lists hostile and ordinary phrases with the finding each must give. `TestKnownMisses` and `TestKnownFalseBlocks` list what the rules still get wrong, such as other languages.
@@ -120,9 +125,9 @@ A server with such a tool is shown as `partly protected: it can offer tools that
 6. **Changed, or with a high finding:** hold it. Take it out of every list it is in, in both places from step 1, and pass on the rest. If it is not in a list, take out its text block, or for `structuredContent` replace the whole result with an error.
 7. **Can be read in two ways,** such as with a duplicate key or with `Description` next to `description`: take it out, and note it on stderr. A result with `Content` or `StructuredContent` is replaced with an error.
 
-**Refusing calls.** Only running a held definition is refused. Searching, listing and describing always work, and their results are checked. Refuse a call to a `loads-tools` tool that runs others if any text in its arguments is exactly the name of a held definition, or if a `code` argument contains that name as a whole word. A tool runs others if its verb is load, call, execute, run or invoke, or if it matches by what it takes. The server behind is not compared, so a tool of the same name elsewhere is refused too.
+**Refusing calls.** Only running a held definition is refused. Searching, listing and describing always work, and their results are checked. Refuse a call to a `loads-tools` tool that runs others if any text in its arguments is exactly the name of a held definition, or if a `code` argument contains that name as a whole word. The names of frozen tools from the server's own list count too. A tool runs others if its verb is load, call, execute, run or invoke, or if it matches by what it takes. The server behind is not compared, so a tool of the same name elsewhere is refused too.
 
-A high finding here does not stop the server, because one search can return tools from many authors.
+A definition in a result is never frozen, only held, because one search can return tools from many authors.
 
 **What this misses.** A server can describe tools in plain sentences, return only names, or put the JSON before other text or in a code block. It can also use embedded resources, MCP tasks or notifications. It can also reword a changed definition and return it through another tool or with another `server` text: each place counts as seen for the first time. A `title` or any other field is not compared or checked against the risk rules. The refusal of calls needs the exact name, so it misses one inside arguments that are sent as a JSON string, or one that the server reads loosely, such as `get_note` for `get-note`. When neither the result nor the call names the server behind, two tools of the same name from one search look like one that changes. Data that has the form of a definition is treated as one. First-time definitions pass without a review, since holding each one would make searching unusable. For such servers the strongest protection is to have the client ask before every call, which `guard on` recommends.
 
@@ -151,21 +156,22 @@ The client starts `mcpstet guard run --id <id> -- <original command>` instead of
 | --- | --- |
 | Answer to `tools/list` | Checks each tool on the page against the approvals. Forwards the original bytes if nothing is held, otherwise the same answer with the approved definitions of changed tools and without new ones |
 | Answer to `initialize` or `server/discover` | Replaces `instructions` with the approved text if they are held. In an answer to `initialize` with `capabilities.tools`, sets `listChanged` to true, because the proxy announces approvals |
-| `tools/call` for an approved tool that is not held | Forwards it |
+| `tools/call` for an approved tool that is not frozen | Forwards it, also while a change of it waits |
 | `tools/call` for any other tool | Does not forward it. Answers with an error that names the review command |
+| Answer to `tools/call` for a tool with a change that waits | If the call failed, adds a fixed note after what the server says: as a last text block if `isError` is true, or as a last line of `error.message` |
 | Answer to `tools/call`, on a server with a `loads-tools` tool | Checks [definitions inside it](#tools-behind-other-tools-built) |
 | Answer to `resources/read` that holds a screen | Forwards it if approved, otherwise answers with an error |
 | Anything else that is valid | Forwards it unchanged, in both directions |
 
-1. **Fresh approvals.** Read the approvals when the process starts and again before each `tools/list` answer, so a reconnect or a new listing picks up a review. Look once a second whether `approved.json` is another file, and before refusing a held tool. If other tools are approved than the client knows about, and it has asked for the list before, send `notifications/tools/list_changed`: once after `initialize`, and for each `subscriptions/listen` that the server acknowledged with `toolsListChanged`. Read `found.json` again when a result holds definitions, before a call is refused because of one, and before a `tools/list` answer while one is held.
-2. **Remembered holds.** Read held changes at the start. A tool held in an earlier session stays held, even if the client calls it before listing tools.
+1. **Fresh approvals.** Read the approvals when the process starts and again before each `tools/list` answer, so a reconnect or a new listing picks up a review. Look once a second whether `approved.json` is another file, and before each call. If other tools are approved than the client knows about, and it has asked for the list before, send `notifications/tools/list_changed`: once after `initialize`, and for each `subscriptions/listen` that the server acknowledged with `toolsListChanged`. Read `found.json` again when a result holds definitions, before a call is refused because of one, and before a `tools/list` answer while one is held.
+2. **Remembered changes.** Read held changes at the start. A tool frozen in an earlier session stays frozen, even if the client calls it before listing tools. Look at `held.json` at the same moments, before a list is checked, before held changes are saved and before a notification, and read it again if it is another file. What another session froze is then frozen here too. What was in it and is no longer was decided by a person, so this session lets go of it. What could not be saved stays held here, and the session tries again until it is saved: after a second, then after twice as long each time, up to a minute, and once more when it ends.
 3. **Matching answers.** Remember the method of every client request until it is answered. Compare number ids by value, so `1` and `1.0` are the same. Drop an answer to a request nobody made.
 4. **Strict reading.** Drop a line that is not one JSON object, has a duplicate key, has a carriage return inside, has `id`, `method`, `result` or `error` in other letters, such as `Result`, or is both a request and an answer, and note it on stderr. The id in such a line cannot be trusted, so a request it may answer stays unanswered, as if the server had not answered. A result with `Tools` or `Instructions` is one that cannot be read. Two parsers could read such a line differently. Tool lists, instructions and `tools/call` requests must also be valid UTF-8. Other messages may hold invalid UTF-8 and are passed on as they came.
-5. **Blocking.** On a high finding, save the held change, answer every open request with an error, stop the server and exit 1. Never forward the page that held the finding.
-6. **Error text.** Errors sent to the client contain only fixed text and the server's id. The client may show them to the model, and the changed text could be the attack.
+5. **Freezing.** On a [reason to freeze](#risk-rules-built), save the change and go on. Whether a version freezes is worked out once per session, because the rules take about a second for each megabyte. Messages wait for that, also when another session held the change.
+6. **Error text.** Errors and notes sent to the client contain only fixed text and the server's id. The client may show them to the model, and the changed text could be the attack.
 7. **Protocol versions.** Support MCP 2026-07-28 and the older `initialize` versions. The proxy does not take part in choosing one.
 
-**The gate.** Every rule about what passes, is held or is blocked lives in `internal/gate`. It takes approvals, held items and one message, and returns the message to pass on, the new held items and any block. It starts nothing, reads and writes no files, and knows nothing about stdio. `internal/guard` does all of that around it. A later layer can then use the same gate for each real tool call.
+**The gate.** Every rule about what passes, waits or is frozen lives in `internal/gate`. It takes approvals, held items and one message, and returns the message to pass on and the new held items. It starts nothing, reads and writes no files, and knows nothing about stdio. `internal/guard` does all of that around it. A later layer can then use the same gate for each real tool call.
 
 ## Starting and stopping servers (built)
 
@@ -236,15 +242,16 @@ A project's `.mcp.json` is shared through Git, and teammates may not have MCPste
 
 `guard review <server> --seen` shows the definitions that are not reviewed yet as new tools, and marks exactly those as reviewed.
 
-Any other answer leaves everything held or blocked. `guard on <server>` for a protected server reads its current tools again, shows the full difference including removed tools, and replaces both the approvals and the held changes. That is the way out when a server was blocked and has since been fixed. `guard status` and the review of a blocked server say so.
+Any other answer leaves everything held. `guard on <server>` for a protected server reads its current tools again, shows the full difference including removed tools, and replaces both the approvals and the held changes. That is the way out when something was frozen and the server has since been fixed. `guard status` and the review say so. A review with something frozen is approved as a whole, like any other. Deciding it apart from the rest is [step 8c](v0.2/slices.md#8c-the-list-of-what-waits).
 
 ## Notifications (built)
 
-- Send one when something is held that was not held before, and one when a server is blocked. The same held content never notifies twice, but a blocked server notifies again each time an app tries to start it, because it is missing from the app each time. A client can end a session before the notification is out, so `held.json` records when it was. If it was not, the next session sends it at its start. Two sessions that are open at once can each send one. If they hold different changes, the next session sends one more.
+- Send one when something is frozen, never for what only waits. The same content never notifies twice, and a server at most once in 7 days. What is frozen in between is notified when the 7 days are over, if it is still frozen: by an open session, or by the next one at its start.
+- `held.json` records when the last one was shown, also after a review has emptied it. A client can end a session before the notification is out, or it can fail. Then the next session sends it. Two sessions that freeze something at the same moment can each send one.
 - The text is fixed apart from a count and the id. No text from a server is ever passed to a notification command.
 - Use what the system has: PowerShell toast on Windows, `osascript` on macOS, `notify-send` on Linux. Give it 5 seconds. A failure is noted on stderr and changes nothing else.
 - `guard on --no-notify` turns them off for the servers it protects, by adding the option to their `guard run` entry.
-- The same message always goes to stderr, and `guard status` always shows it.
+- Everything new that is held is also noted on stderr with its count, and `guard status` always shows it.
 
 ## Rules and limits (built)
 
@@ -252,7 +259,7 @@ Any other answer leaves everything held or blocked. `guard on <server>` for a pr
 | --- | --- | --- |
 | One message | 64 MiB | Stop the server, exit 3 |
 | One `tools/list` page | 8 MiB, 2,000 tools, 64 levels | Treated as a list that cannot be read |
-| Approved tools plus held tools | 2,000 each per server | Further tools are left out of the list and counted on stderr. Dangerous ones are held first, then changed ones, then those that wait already |
+| Approved tools plus held tools | 2,000 each per server | Further tools are left out of the list and counted on stderr. Frozen ones that are approved are held first, then other frozen ones, then changed ones, then those that wait already |
 | Definitions recorded from results | 2,000 per server, 8 MiB, 1 MiB each | Later ones pass without being recorded, and `guard status` says so |
 | Held definitions from results | 2,000 per server, 16 MiB | Further ones are taken out of the result and counted on stderr, but calls to them are not refused |
 | One result checked for definitions | 8 MiB, 64 levels | Passed on unchecked, noted on stderr |
@@ -269,13 +276,14 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 | --- | --- | --- |
 | `approved.json` | The [baseline format](DESIGN.md#baseline-file), with the id as `server` | `guard on`, `guard review` |
 | `found.json` | `formatVersion` 1, `server` and `definitions`: the tool that returned it (`via`), the inner `server` if any, `name`, `definition`, and `reviewed`, true or false | `guard run` adds new entries with `reviewed` false and never changes one. `guard review` adds or replaces one and sets it to true |
-| `changes.lock` | Empty. Locked while `found.json` or `held.json` is read and replaced, so sessions that are open at once lose none of their entries. After 2 seconds of waiting, both count as not writable, but a block is saved without the lock. Whoever gets the lock removes temporary files of `found.json` that a killed program left | `guard run`, `guard on`, `guard review` |
+| `changes.lock` | Empty. Locked while `found.json` or `held.json` is read and replaced, so sessions that are open at once lose none of their entries. After 2 seconds of waiting, both count as not writable, but something newly frozen is saved without the lock, unless the file was replaced since it was read, and then once more with it. Whoever gets the lock removes temporary files of `found.json` that a killed program left | `guard run`, `guard on`, `guard review` |
 | `screens.json` | `formatVersion` 1, `server` and `screens`: `uri`, `sha256`, `bytes` and the three address lists | `guard on`, `guard review` |
-| `held.json` | `formatVersion` 1, `server`, `notified` if the user got a notification about this content, `tools` as baseline records, `definitions` and `screens` as above, and `instructions` only when they are held: the new text, or null if they are gone | `guard run` adds and removes. `guard on` and `guard review` clear |
+| `held.json` | `formatVersion` 1, `server`, `notified` with the time of the last notification, `tools` as baseline records, `definitions` and `screens` as above, and `instructions` only when they are held: the new text, or null if they are gone. Each item has `since`, the time when exactly this content was first seen, and the instructions have `instructionsSince` | `guard run` adds and removes. `guard on` and `guard review` clear. If `notified` is less than 7 days old, the file stays without items |
 
 - Write each file to a temporary name, then rename it.
-- Each session saves only its own changes to `held.json`: what it holds now is added, and what it no longer holds is removed. Items of other sessions stay. If two sessions hold different versions of one item, the later one is saved, unless the earlier one blocks the server.
-- A session that is open when another one blocks the server keeps running, with its own checks. The next start is refused.
+- Each session saves only its own changes to `held.json`: what it holds now is added, and what it no longer holds is removed. Items of other sessions stay. If two sessions hold different versions of one item, the later one is saved, unless the earlier one is frozen.
+- What one session freezes is frozen in every open session of that server, within a second and before its next call. What only waits is not taken over: each session finds that itself.
+- A `since` or `notified` that is missing or in the future does not count. The item is then first seen now.
 - Findings are not stored. They are worked out again from the held content.
 - `found.json` is a record of what was seen, not an approval, unless `reviewed` is true. `guard on <server>` for a protected server clears it.
 - Apart from definitions found in results, and the `server` argument of the call that returned one, no tool calls, results, arguments or environment values are ever stored.
@@ -292,9 +300,9 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 
 `guard on` and `guard review` need an interactive terminal, and no option skips the question. The review itself opens [in the browser](v0.2/page.md#when-the-page-opens), or in the terminal with `--terminal`. `guard off` without a server or `--all` is an error.
 
-Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard status` exits 1 when something is held or blocked. `guard run` exits 1 when the server is blocked, 3 when it cannot start, and otherwise with the server's own code.
+Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard status` exits 1 when something waits or is frozen. `guard run` exits 3 when the server cannot start, and otherwise with the server's own code.
 
-`guard status --json` prints one object with `formatVersion` 1 and `servers`. Each has `app` (`claude-code`, `claude-desktop`, `cursor` or `file`), `id` (absent if not protected), `name`, `state` (`protected`, `holding`, `blocked` or `not protected`), `partly` (true or false), `held` as a count, `seenNotReviewed` as a count, and `reason` when there is something else to say.
+`guard status --json` prints one object with `formatVersion` 1 and `servers`. Each has `app` (`claude-code`, `claude-desktop`, `cursor` or `file`), `id` (absent if not protected), `name`, `state` (`protected`, `waiting`, `frozen` or `not protected`), `partly` (true or false), `held` as a count of all that waits or is frozen, `frozen` as a count of those that are frozen, `seenNotReviewed` as a count, and `reason` when there is something else to say. If the approvals cannot be read, `state` is `frozen` with a `reason`, because the server does not start.
 
 **The offline promise.** `snapshot`, `verify`, `diff` and `approve` still never start or contact a server. Of the packages about servers, only `internal/guard` may import `os/exec`, only `cmd/mcpstet/guard.go` may import `internal/guard`, `internal/gate` imports neither `os` nor `internal/guard`, and only `internal/page/page.go` may import `net` and `net/http`, to serve a review to this computer. `internal/page/browser.go` may also import `os/exec`, to open the browser.
 
@@ -303,7 +311,7 @@ Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard sta
 | Failure | What the user sees | State left |
 | --- | --- | --- |
 | A data file missing or damaged when a session starts | The client shows the server as failed. stderr names the fix. Only `approved.json` must exist: a missing `held.json`, `found.json` or `screens.json` counts as empty | The server never started |
-| `held.json` or `found.json` cannot be written, or `held.json` was damaged during a session | A stderr message | Still held in this session, and checked again in the next. A block replaces a damaged `held.json`. If the changes are too large and one is dangerous, that one is saved alone, so the server stays blocked. Definitions from results are left out before held tools are |
+| `held.json` or `found.json` cannot be written, or `held.json` was damaged during a session | A stderr message | Still held in this session, which tries again until it can save it. Something newly frozen replaces a damaged `held.json`. If the changes are too large, the frozen ones are saved alone, and of those the approved tools first, the smallest before the others. Definitions from results are left out before held tools are |
 | The proxy crashes | The client shows the server as failed | The server is stopped. Nothing gets through |
 | `guard on` cannot start or read one server | The reason and the server's last 20 stderr lines. It goes on with the others and exits 3 | That server is unchanged and unprotected |
 | `guard on` saved approvals but could not change the settings | The reason, and that the server is not protected yet | Running it again is safe |
@@ -316,7 +324,10 @@ The server is untrusted, and so are its tool list, instructions and every messag
 
 **Not protected against:**
 
-- **A server that turns bad without changing its tool list.** This is a known kind of attack. `unpinned-package` warns about the easiest way in.
+- **A server that turns bad without changing its tool list.** This is a known kind of attack. `unpinned-package` warns about the easiest way in. It is also why calls to a tool with a waiting change work: refusing them would not stop such a server.
+- **What a server does with a call while a change waits.** The AI sees the approved text, but the server may already do what the new text says.
+- **A hostile server after a tool was frozen.** It keeps running, and its other approved tools can be called.
+- **Two rare ways in which a frozen tool can be called without a review.** If the dangerous versions of one server are too large for `held.json` together (64 MiB, escaped), the largest are not saved, so only the session that saw them refuses calls. And if a session had to save without the lock while another program wrote an older file, other sessions can allow calls until the first one saves again, normally after a second, or not at all if it is killed before that.
 - **A server that was bad from the start,** if a person approves it.
 - **A program running as you,** including a server or an AI agent with a shell. It can edit the approvals or the settings.
 - **Tools behind other tools,** beyond the checks above. The server is shown as partly protected.
@@ -330,18 +341,25 @@ The server is untrusted, and so are its tool list, instructions and every messag
 
 | Case | Expected |
 | --- | --- |
-| Change one word in a description between two sessions | Approved text in the list, call refused, other tools work, one notification |
+| Change one word in a description between two sessions | Approved text in the list, calls work, no notification |
+| A call to that tool fails | The server's error, then the fixed note. No note after a call that works |
 | Add a tool between two sessions | Tool absent, call refused |
-| Same change again in a third session | Still held, no new notification |
+| Same change again in a third session | Still waits |
 | Approve it, then reconnect | New text in the list, call forwarded |
 | Approve it in an open session | One `list_changed`, and calls are forwarded with or without a new listing |
 | Approve only instructions, or before the client listed tools | No `list_changed` |
 | Reorder tools and keys, or remove a tool | Nothing held, original bytes forwarded |
 | Remove a tool, then return it the same, then changed | Allowed, then held |
-| Each high rule in a description, a parameter name and the instructions | Server stopped, page not forwarded, next start refused |
-| Each notice rule, and all fixtures in `testdata` | Nothing blocked |
+| Each high rule in a changed tool | That tool frozen, its approved text in the list, other tools work, the next session refuses calls too |
+| A high rule in a new tool, a parameter name or the instructions | Nothing new passes, the server runs, one notification |
+| `readOnlyHint` changes from true to false | Frozen |
+| A frozen tool, then the server sends the approved or another version | Still frozen, also in the next session |
+| A person approves a frozen tool, or `guard on` clears it, while a session is open | Calls work in that session, and it does not freeze again |
+| Two frozen changes of one server within 7 days | One notification, the second after 7 days, both in `guard status` |
+| Random lists and lines of a server | No unapproved definition reaches the client, and no frozen tool is called |
+| Each other notice rule, and all fixtures in `testdata` | Nothing frozen |
 | Held tool on page 2 of 3 | Pages 1 and 3 unchanged |
-| Call a held tool before any listing | Refused |
+| Call a new or frozen tool from an earlier session before any listing | Refused |
 | `search_tools` returns 3 definitions, then 1 of them changed | All pass the first time. Later 2 pass, and a call naming the third is refused |
 | A returned definition has only a new score or order | Nothing held |
 | A returned definition has a high finding | Taken out, server keeps running |
@@ -365,9 +383,11 @@ The server is untrusted, and so are its tool list, instructions and every messag
 | A held definition comes from another tool | Taken out, and still held once |
 | Another terminal approves something during a review | Nothing is written |
 | Several sessions record definitions at once | None is lost, and only one version of each is recorded |
-| One session blocks the server, then another open one gets the approved list or another change | Still blocked, and the other change is held too |
+| One session freezes a tool, then another open one gets the approved list or another change | Still frozen, the other session refuses calls to it too, and the other change is held |
+| `held.json` cannot be saved for a while | Still frozen in this session, and saved as soon as that works |
+| Run a frozen tool through an approved tool that runs others | Refused |
 | Several sessions save held changes at once | None is lost |
-| A session blocks the server while `guard review` or `guard on` is open | Still blocked afterwards |
+| A session freezes a tool while `guard review` or `guard on` is open | Still frozen afterwards |
 | `found.json` cannot be written | Noted on stderr, and a change is still held in that session |
 | Hostile results: duplicate keys, look-alike names, deep or huge JSON | As [Checking results](#tools-behind-other-tools-built) and the limits say |
 | Import check for the offline promise | Fails if a package breaks one of its import rules |
@@ -437,7 +457,7 @@ You -> AI client -> [ Apps support -> Code Mode -> gate ] -> real MCP servers
 
 **MCP Apps.** MCPstet passes screens through and checks them. The client displays them. A Code Mode layer would have to keep each screen connected to its own server.
 
-**Other later work,** in rough order: remote servers, other clients by default (Codex first), locking package versions, prompts and other resources, and an optional review by a language model. A model may raise a finding's level or add one. It may never lower one or approve, because the text under review can be written to persuade it.
+**Other later work,** in rough order: remote servers, other clients by default (Codex first), locking package versions, prompts and other resources, and rules shared by an organization. The optional review by a language model is now designed in [v0.2](v0.2/reviewer.md).
 
 ## Edits to other files at approval
 
@@ -452,14 +472,14 @@ Made together with build step 1.
 
 1. **A small drop-in guard first, not a gateway.** Established gateways already exist, and review quality is where MCPstet is strong. Rejected: a full MCPProxy rival, which is far larger, and not building it. Approved by the user 2026-12-20, and confirmed the same day as "guard first, then layer".
 2. **One program with `guard` commands.** One install. Rejected: a second program, which keeps the offline promise whole but adds setup. Approved by the user 2026-12-20.
-3. **Hold only new and changed tools, and block the whole server on a high finding.** Extended by [decisions 32 and 33 of v0.2](v0.2/decisions.md): a changed tool stays in the list with its approved definition, and open sessions announce an approval. Routine updates do not stop work. Rejected: blocking the server on any change. Approved by the user 2026-12-20.
-4. **Accept only reordering and removed tools without a review.** Rejected: accepting changes that pass a scan, because a reworded attack would pass. Approved by the user 2026-12-20.
+3. **Hold only new and changed tools, and block the whole server on a high finding.** Extended by [decisions 32 and 33 of v0.2](v0.2/decisions.md): a changed tool stays in the list with its approved definition, and open sessions announce an approval. Decisions 35 and 36 of v0.2 changed the rest: calls to a changed tool work, and a high finding freezes one tool instead of blocking the server. Routine updates do not stop work. Rejected: blocking the server on any change. Approved by the user 2026-12-20.
+4. **Accept only reordering and removed tools without a review.** [Decision 40 of v0.2](v0.2/decisions.md) adds one exception that the user can turn on. Rejected: accepting changes that pass a scan, because a reworded attack would pass. Approved by the user 2026-12-20.
 5. **Review before the first use.** Rejected: trusting the first list seen, which misses a server that is bad from the start. Assumed: it follows from the user's request to review the first snapshot.
-6. **Blocking stops the server process.** A server that shows signs of an attack should not keep running. Rejected: keeping it running with no tools. Assumed: the stricter reading of "block".
+6. *(Replaced by [decision 36 of v0.2](v0.2/decisions.md).)* **Blocking stops the server process.** A server that shows signs of an attack should not keep running. Rejected: keeping it running with no tools. Assumed: the stricter reading of "block".
 7. **The proxy never writes approvals.** Only a review can, and a person starts it at a terminal. Since [decision 28](v0.2/decisions.md) of v0.2, its page in the browser can approve too. Rejected: automatic new snapshots, which are not needed. Assumed: it follows from decision 4.
 8. **Held instructions are replaced by the approved text.** Rejected: sending none, which could drop safety guidance the user relies on. Assumed: instructions were not part of the question.
 9. **Edit the client's settings in place, without a backup copy.** The file can hold secrets, and the change can be undone from the entry itself. Rejected: a backup folder. Assumed: small and reversible.
-10. **Fixed rules only, no language model.** They work offline and cannot be talked round. Rejected: a model review in the first version. Assumed: the user accepted this order when it was proposed.
+10. *(Extended by [decisions 39 and 40 of v0.2](v0.2/decisions.md): an optional AI reviewer, under the fixed rules.)* **Fixed rules only, no language model.** They work offline and cannot be talked round. Rejected: a model review in the first version. Assumed: the user accepted this order when it was proposed.
 11. **Claude Code and local servers first.** Rejected: many clients at once. Assumed: see Assumptions. Extended by [decision 2 of v0.2](v0.2/decisions.md): Claude Desktop and Cursor follow.
 12. **Store data in the home folder, not `%APPDATA%`.** Rejected: the usual Windows place, which packaged apps see differently. Assumed: technical.
 13. **Say "partly protected", record definitions when first seen, and hold them when they change.** Rejected: holding every new one, which makes searching unusable, and only warning, which misses changes that can be caught. Assumed: proposed to the user, who chose the direction but did not discuss the details.
@@ -479,7 +499,7 @@ Made together with build step 1.
 26. **Hide a held definition and refuse only to run it.** Rejected: also refusing to search for or describe it, which gets in the way of loading tools on demand. Approved by the user 2026-12-20.
 27. **Lock `found.json` while it changes.** Rejected: last one wins, because a lost entry would let a later change pass as seen for the first time. Assumed: technical.
 28. **A held definition does not pass from another tool or server behind either.** Only the same content counts. Rejected: comparing every definition of the same name, because a search often returns a shorter text than a describe call. Approved by the user 2026-12-20.
-29. **A block always survives other open sessions.** Sessions add to `held.json` under the lock instead of replacing it. Rejected: last one wins, because any later save of another session ended the block. Approved by the user 2026-12-20. Assumed: the other session is not stopped, because its own server showed nothing dangerous.
+29. *(Since step 8a of v0.2, this is about a frozen tool.)* **A block always survives other open sessions.** Sessions add to `held.json` under the lock instead of replacing it. Rejected: last one wins, because any later save of another session ended the block. Approved by the user 2026-12-20. Assumed: the other session is not stopped, because its own server showed nothing dangerous. Since step 8a it is not stopped either, but the tool is frozen there too.
 
 ## Open questions
 
@@ -498,3 +518,5 @@ None.
 - Change 9, 2026-12-22: `conceal` and `override` find more wordings, `conceal` blocks fewer ordinary ones, and `withhold` is new (in Risk rules). The user asked for wider rules with a set of test phrases on 2026-12-22. The wordings and the level of `withhold` are assumed.
 - Change 10, 2026-12-22: the [v0.2 design](v0.2/README.md) extends this one (decision 11; pointers in Finding and changing client settings, Reviewing and Interfaces). The user approved it on 2026-12-22.
 - Change 11, 2026-12-22: changed tools stay in the list, open sessions announce approvals, and a blocked server notifies at each start (decision 3; in Setup and daily use, What happens to each change, The proxy, Notifications and Tests). The user approved it on 2026-12-22. The details are assumed, see change 22 of the [v0.2 changes](v0.2/changes.md).
+- Change 12, 2026-12-23: the [v0.2 design](v0.2/README.md) changes what happens to a changed or dangerous tool and adds an optional AI reviewer (decisions 34 to 43 there; pointers in What happens to each change, Layers on top and decisions 3, 4, 6, 10 and 29). Nothing of it is built yet. The user approved it on 2026-12-23.
+- Change 13, 2026-12-23: step 8a of v0.2 is built. Changed tools keep working, a dangerous change freezes one tool, no server is stopped because of its list, and only something frozen notifies (in Setup and daily use, What happens to each change, Risk rules, The proxy, Reviewing, Notifications, Rules and limits, Data, Interfaces, Failure handling, Threat model, Tests, and decisions 3, 6 and 29). The user approved the design on 2026-12-23. The details are in change 25 of the [v0.2 changes](v0.2/changes.md).

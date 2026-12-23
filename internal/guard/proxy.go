@@ -27,11 +27,12 @@ const (
 	refused = -32050
 )
 
-// approvalCheck is how often an open session looks for a review.
-var approvalCheck = time.Second
+// fileCheck is how often an open session looks for a review, or for what another
+// session froze.
+var fileCheck = time.Second
 
-// ErrBlocked means the server may not run until a person has reviewed it.
-var ErrBlocked = errors.New("the server is blocked")
+// maxRetry is the longest time until a session tries again to save what it holds.
+const maxRetry = time.Minute
 
 // Proxy says how to run one guarded server.
 type Proxy struct {
@@ -53,15 +54,31 @@ type session struct {
 	Proxy
 	store  *Store
 	server *process
-	notes  *notifier
+	// remind is nil without notifications.
+	remind *reminder
 
 	// writing guards Stdout, which both directions write to.
 	writing sync.Mutex
 
 	mu    sync.Mutex
 	state gate.State
-	// approvals is the file that state.Approved was read from, or older.
-	approvals fs.FileInfo
+	// saved is what this session held when it was last saved. lost means that
+	// what it holds now could not all be saved, and is saved again at retry,
+	// which is wait after the last time.
+	saved gate.Held
+	lost  bool
+	retry time.Time
+	wait  time.Duration
+	// approvals and heldInfo are the files that the state was read from, or
+	// older ones. They are nil without a file.
+	approvals, heldInfo fs.FileInfo
+	// wrote means that this session replaced held.json since.
+	wrote bool
+	// was is what held.json is known to have held. unsure means that this
+	// session last saved without the lock, so that another one can still
+	// replace it with something older.
+	was    gate.Held
+	unsure bool
 	// known is the approved list that the client knows about. announces is
 	// whether it expects to hear about another one, and asked whether it has
 	// asked for the tools at all.
@@ -92,41 +109,36 @@ func (p Proxy) Run() (int, error) {
 	}
 	defer store.Close()
 	s := &session{Proxy: p, store: store, open: map[string]message{}}
-	// Before reading it, so that a review in between is not missed.
+	// Before reading them, so that a change in between is not missed.
 	s.approvals, _ = store.root.Stat(approvedFile)
+	s.heldInfo, _ = store.root.Stat(heldFile)
 	if s.state, err = load(store); err != nil {
 		return 0, fmt.Errorf("cannot read what is approved for %s (%w); run mcpstet guard on %s", p.ID, err, p.ID)
 	}
-	s.known, s.loads = s.state.Approved, s.state.LoadsTools()
-	s.notes = newNotifier(p.ID, p.Notify, s.note, s.told)
-	// A client can end a session before the notification is out. Then the next
-	// session sends it.
-	missed := p.Notify && s.state.Held.Count() > 0 && !store.Notified()
-	if s.state.Blocked() {
-		// Each time, because the server is missing from the app each time.
-		if p.Notify {
-			s.notes.blocked(s.state.Held)
-			s.notes.flush()
-		}
-		return 0, fmt.Errorf("%w: a change looks dangerous; run mcpstet guard review %s", ErrBlocked, p.ID)
-	}
+	s.known, s.loads, s.was = s.state.Approved, s.state.LoadsTools(), s.state.Held
 	if s.server, err = start(launch{command: p.Command, stderr: p.Stderr}); err != nil {
 		return 0, fmt.Errorf("cannot start the server: %w", err)
 	}
-	if missed {
-		s.notes.holding(s.state.Held, 0)
+	if p.Notify {
+		s.remind = &reminder{note: s.note, due: s.due, told: s.told}
+		// A client can end a session before the notification is out. Then the
+		// next session sends it.
+		s.remind.in(0)
+		defer s.remind.close()
 	}
 	watchSignals(s.server)
 	go s.fromClient()
 	over := make(chan struct{})
 	defer close(over)
-	go s.watchApprovals(approvalCheck, over)
+	go s.watchFiles(fileCheck, over)
 	s.fromServer()
 	code := s.server.wait()
-	s.notes.flush()
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.lost {
+		s.save()
+	}
 	return code, s.ended
 }
 
@@ -140,7 +152,7 @@ func load(store *Store) (gate.State, error) {
 		return gate.State{}, err
 	}
 	found, err := store.Found()
-	return gate.State{Approved: approved, Held: held, Found: found}, err
+	return gate.State{Approved: approved, Held: held, Found: found, Verdicts: gate.Verdicts{}}, err
 }
 
 // note writes a line to the client's log. The text can quote the server.
@@ -148,8 +160,26 @@ func (s *session) note(format string, args ...any) {
 	fmt.Fprintf(s.Stderr, "mcpstet: %s\n", display.Line(fmt.Sprintf(format, args...)))
 }
 
-func (s *session) told(held gate.Held) {
-	if err := s.store.MarkNotified(held); err != nil {
+// due returns the notification about what is frozen, if it is time for one, or
+// how long to wait for that. The text is fixed apart from a count and the id,
+// so nothing a server wrote reaches another program.
+func (s *session) due(now time.Time) (text string, again time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refreshHeld()
+	count, wait := s.store.Unannounced(s.state.Dangerous(), now)
+	if count == 0 || wait > 0 {
+		return "", wait
+	}
+	changes := "1 change"
+	if count > 1 {
+		changes = fmt.Sprintf("%d changes", count)
+	}
+	return fmt.Sprintf("MCPstet froze %s from %s that can be dangerous. The rest keeps working. Run: mcpstet guard review %s", changes, s.ID, s.ID), 0
+}
+
+func (s *session) told(at time.Time) {
+	if err := s.store.MarkNotified(at); err != nil {
 		s.note("%s: cannot record the notification: %v", s.ID, err)
 	}
 }
@@ -171,9 +201,9 @@ func (s *session) end(why error) {
 	s.server.kill()
 }
 
-// watchApprovals tells the client when a review changed which tools it can use,
-// so that it asks for them again.
-func (s *session) watchApprovals(every time.Duration, over <-chan struct{}) {
+// watchFiles follows reviews and other sessions, and tells the client when a
+// review changed which tools it can use, so that it asks for them again.
+func (s *session) watchFiles(every time.Duration, over <-chan struct{}) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
@@ -196,6 +226,10 @@ func (s *session) news() [][]byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.refreshApproved()
+	if s.lost && !time.Now().Before(s.retry) {
+		s.save()
+	}
+	s.refreshHeld()
 	same := gate.SameTools(s.known, s.state.Approved)
 	s.known = s.state.Approved
 	if same || !s.asked {
@@ -217,7 +251,7 @@ func (s *session) news() [][]byte {
 // that fails, the ones this session knows still count. s.mu is held.
 func (s *session) refreshApproved() {
 	now, err := s.store.root.Stat(approvedFile)
-	if err != nil || s.approvals != nil && os.SameFile(now, s.approvals) && now.Size() == s.approvals.Size() && now.ModTime().Equal(s.approvals.ModTime()) {
+	if err != nil || sameVersion(now, s.approvals) {
 		return
 	}
 	approved, _, err := s.store.Approved()
@@ -225,6 +259,42 @@ func (s *session) refreshApproved() {
 		return
 	}
 	s.approvals, s.state.Approved, s.loads = now, approved, (gate.State{Approved: approved}).LoadsTools()
+}
+
+// sameVersion reports whether nothing replaced a file. Each write makes a new one.
+func sameVersion(a, b fs.FileInfo) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
+}
+
+// refreshHeld follows held.json if it is another file: what another session
+// froze is frozen here too, and what a person decided about is not frozen any
+// more. If it cannot be read, what this session knows still counts. s.mu is
+// held.
+func (s *session) refreshHeld() {
+	now, err := s.store.root.Stat(heldFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		now, err = nil, nil
+	}
+	if err != nil || !s.wrote && sameVersion(now, s.heldInfo) {
+		return
+	}
+	saved, _, err := s.store.Held()
+	if err != nil {
+		return
+	}
+	s.heldInfo, s.wrote = now, false
+	before := s.state.Held
+	s.state.Held = s.state.Follow(s.was, saved)
+	if !s.unsure {
+		s.was = saved
+	}
+	if s.remind != nil && s.state.Froze(before) {
+		// The other session says it, unless it ends before it may.
+		s.remind.in(time.Minute)
+	}
 }
 
 // fromClient passes on what the client sends, until it closes its side.
@@ -297,7 +367,7 @@ func (s *session) admit(m message) bool {
 		case m.method == "tools/call" && !s.allowed(m.call.Tool):
 			pass, reply = false, "MCPstet: this server has no approved tool with that name, so nothing was called."
 			if held, changed := s.state.Waits(m.call.Tool); changed {
-				reply = "MCPstet: this tool changed since the user approved it, so it was not called. Only the user can approve it, by running this in a terminal: mcpstet guard review " + s.ID
+				reply = "MCPstet: this tool changed in a way that can be dangerous, so it was not called. Only the user can decide about it, by running this in a terminal: mcpstet guard review " + s.ID
 			} else if held {
 				reply = "MCPstet: this tool is not approved, so it was not called. Only the user can approve it, by running this in a terminal: mcpstet guard review " + s.ID
 			}
@@ -332,12 +402,11 @@ func (s *session) admit(m message) bool {
 	return pass
 }
 
-// allowed reports whether a tool may be called. A review may have approved it
-// since it was held. s.mu is held.
+// allowed reports whether a tool may be called. A person may have decided about
+// it, or another session may have frozen it, a moment ago. s.mu is held.
 func (s *session) allowed(tool string) bool {
-	if held, _ := s.state.Waits(tool); held && !s.state.Allowed(tool) {
-		s.refreshApproved()
-	}
+	s.refreshApproved()
+	s.refreshHeld()
 	return s.state.Allowed(tool)
 }
 
@@ -371,8 +440,8 @@ func (s *session) fromServer() {
 			s.note("dropped a line from the server: %v", err)
 			continue
 		}
-		if m.kind == answer && !s.answered(&m) {
-			return
+		if m.kind == answer {
+			s.answered(&m)
 		}
 		if m.kind == notification && m.method == "notifications/subscriptions/acknowledged" {
 			s.subscribed(m.raw)
@@ -412,8 +481,7 @@ func (s *session) subscribed(raw []byte) {
 }
 
 // answered checks an answer of the server and replaces what the client gets.
-// It returns false when the server is blocked.
-func (s *session) answered(m *message) bool {
+func (s *session) answered(m *message) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	key, _ := idKey(m.id)
@@ -421,12 +489,17 @@ func (s *session) answered(m *message) bool {
 	if !ok {
 		s.note("dropped an answer from the server that nobody asked for")
 		m.raw = nil
-		return true
+		return
 	}
-	if asked.method == "tools/call" && s.loads && !isError(m.raw) {
-		s.checkResult(m, asked)
-		delete(s.open, key)
-		return true
+	delete(s.open, key)
+	if asked.method == "tools/call" {
+		if _, changed := s.state.Waits(asked.call.Tool); changed {
+			m.raw = gate.Explain(m.raw, "MCPstet: this tool changed since the user approved it, and that may be the reason. The user can look at the change with: mcpstet guard review "+s.ID)
+		}
+		if s.loads && !isError(m.raw) {
+			s.checkResult(m, asked)
+		}
+		return
 	}
 	var decide func([]byte) (gate.Outcome, error)
 	switch asked.method {
@@ -436,8 +509,7 @@ func (s *session) answered(m *message) bool {
 		decide = func(raw []byte) (gate.Outcome, error) { return s.state.Server(raw) }
 	}
 	if decide == nil || isError(m.raw) {
-		delete(s.open, key)
-		return true
+		return
 	}
 
 	// A review may have changed what is approved.
@@ -450,33 +522,22 @@ func (s *session) answered(m *message) bool {
 			// A review may have approved them.
 			s.refreshFound()
 		}
+		s.refreshHeld()
 		out, err = decide(m.raw)
 	}
 	if err != nil {
 		s.note("%s: cannot check the answer to %s: %v", s.ID, asked.method, err)
-		delete(s.open, key)
 		m.raw = errorAnswer(asked.id, refused, uncheckable)
-		return true
+		return
 	}
 	if out.Dropped > 0 {
 		s.note("%s: left out %d more new tools; too many are waiting for a review", s.ID, out.Dropped)
 	}
-	if !out.Held.Equal(s.state.Held) {
-		s.hold(out.Held, out.Blocked, out.Blocked || out.New > 0)
-	}
-	if out.Blocked {
-		s.block()
-		return false
-	}
-	if out.New > 0 {
-		s.notes.holding(out.Held, notifyDelay)
-	}
-	delete(s.open, key)
+	s.hold(out)
 	m.raw = out.Message
 	if asked.method == "initialize" {
 		m.raw, s.announces = gate.Announce(m.raw)
 	}
-	return true
 }
 
 const uncheckable = "MCPstet: the server's answer could not be checked, so it was not passed on. See the log of this server."
@@ -516,12 +577,7 @@ func (s *session) checkResult(m *message, asked message) {
 	if out.Dropped > 0 {
 		s.note("%s: cannot remember %d more held tool definitions; too many are waiting for a review", s.ID, out.Dropped)
 	}
-	if !out.Held.Equal(s.state.Held) {
-		s.hold(out.Held, false, out.New > 0)
-	}
-	if out.New > 0 {
-		s.notes.holding(out.Held, notifyDelay)
-	}
+	s.hold(out)
 	if m.raw = out.Message; m.raw == nil {
 		m.raw = errorAnswer(asked.id, refused, "MCPstet: this answer describes a tool that changed or looks dangerous, so it was not passed on. Only the user can approve that tool, by running this in a terminal: mcpstet guard review "+s.ID)
 	}
@@ -557,25 +613,41 @@ func (s *session) record(seen []gate.Definition) {
 	s.unsaved, s.state.Found = nil, found
 }
 
-// hold replaces what this session holds and saves it. isNew means that the
-// user should be notified about it. s.mu is held.
-func (s *session) hold(held gate.Held, blocked, isNew bool) {
+// hold replaces what this session holds with what an answer leaves, saves it,
+// and says what is new. s.mu is held.
+func (s *session) hold(out gate.Outcome) {
 	before := s.state.Held
-	s.state.Held = held
-	if err := s.store.MergeHeld(before, s.state, blocked, isNew); err != nil {
-		s.note("%s: cannot save the held changes: %v", s.ID, err)
+	if out.Held.Equal(before) {
+		return
+	}
+	if !s.lost {
+		s.saved = before
+	}
+	s.state.Held, s.wait = out.Held, 0
+	s.save()
+	if out.New > 0 {
+		s.note("%s: held for a review: %d, frozen: %d; run mcpstet guard review %s", s.ID, out.Held.Count(), s.state.Dangerous().Count(), s.ID)
+	}
+	if s.remind != nil && s.state.Froze(before) {
+		s.remind.in(notifyDelay)
 	}
 }
 
-// block ends a server whose change looks like an attack. s.mu is held.
-func (s *session) block() {
-	s.ended = fmt.Errorf("%w: a change looks dangerous; run mcpstet guard review %s", ErrBlocked, s.ID)
-	s.server.kill()
-	for _, m := range s.open {
-		s.send(errorAnswer(m.id, refused, "MCPstet: this server is blocked because a change looks dangerous. Only the user can review it, by running this in a terminal: mcpstet guard review "+s.ID))
+// save saves what this session holds. If that fails, it is tried again until
+// the session ends, after a longer time each time. s.mu is held.
+func (s *session) save() {
+	// What a person decided a moment ago must not come back.
+	s.refreshHeld()
+	saved, err := s.store.MergeHeld(s.saved, s.state)
+	if s.unsure = errors.Is(err, errUnlocked); saved != nil && !s.unsure {
+		s.was = *saved
 	}
-	clear(s.open)
-	s.notes.blocked(s.state.Held)
+	if err != nil && !s.lost {
+		s.note("%s: cannot save the held changes, trying again: %v", s.ID, err)
+	}
+	s.lost, s.wrote = err != nil, true
+	s.wait = min(max(2*s.wait, fileCheck), maxRetry)
+	s.retry = time.Now().Add(s.wait)
 }
 
 func isError(raw []byte) bool {

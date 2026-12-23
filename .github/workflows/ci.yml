@@ -171,7 +171,7 @@ jobs:
           printf '%s\n' LICENSE THIRD-PARTY-NOTICES.txt example.json mcpstet-demo.wasm wasm_exec.LICENSE.txt wasm_exec.js | LC_ALL=C sort >want.txt
           unzip -Z1 "$zip" | LC_ALL=C sort | diff want.txt -
           grep "  $zip\$" checksums.txt
-          unzip -p "$zip" example.json | jq -e '.change.id == "attack" and (.results | map(.state) == ["blocked", "blocked"])'
+          unzip -p "$zip" example.json | jq -e '.change.id == "attack" and (.results | map(.state) == ["frozen", "frozen"])'
           test "$(ls mcpstet_*.tar.gz mcpstet_*.zip | wc -l)" = 6
       - name: Write the Homebrew and winget files
         run: |

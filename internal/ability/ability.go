@@ -1,6 +1,6 @@
 // Package ability says what a new or changed tool can newly do, in lines that
 // a person can read. It uses fixed rules, does no I/O and never decides what is
-// held or blocked.
+// held or frozen.
 package ability
 
 import (

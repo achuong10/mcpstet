@@ -213,10 +213,10 @@ func TestTheProgramChecksTheName(t *testing.T) {
 	b := openTab(t)
 	b.enter()
 	for _, c := range []struct {
-		list    string
-		blocked bool
+		list   string
+		frozen bool
 	}{{dangerous, false}, {ordinary, true}} {
-		id, decided := b.ask(t.Context(), changedTo(t, c.list), About{Command: GuardReview, Blocked: c.blocked})
+		id, decided := b.ask(t.Context(), changedTo(t, c.list), About{Command: GuardReview, Frozen: c.frozen})
 		for _, name := range []string{"", "ticket", "Tickets", "tickets "} {
 			if code, body := b.decide(id, true, name); code != http.StatusForbidden || body != "name" {
 				t.Errorf("%q: %d %s", name, code, body)
@@ -391,7 +391,7 @@ func TestWords(t *testing.T) {
 		step, sum, unit string
 	}{
 		{changedTo(t, ordinary), About{Command: GuardReview, App: "Cursor", Number: 2, Of: 3}, "tickets changed", "Approve 1 change", "Not now", false, "Cursor, server 2 of 3", "No known risky wording. Only you can tell if the changes fit.", "change"},
-		{changedTo(t, dangerous), About{Command: GuardReview, Blocked: true, Of: 1}, "tickets changed, and MCPstet blocked it", "Approve…", "Keep it blocked", true, "", "", "change"},
+		{changedTo(t, dangerous), About{Command: GuardReview, Frozen: true, Of: 1}, "tickets changed, and MCPstet froze a part of it", "Approve…", "Keep it frozen", true, "", "", "change"},
 		{first, About{Command: GuardOn, App: "Cursor"}, "Review tickets to protect it", "Approve and protect", "Do not protect it", false, "Cursor", "No known risky wording. Only you can tell if the tools fit. Later changes will wait for you.", ""},
 		{firstBad, About{Command: GuardOn, Number: 1, Of: 2}, "Review tickets to protect it", "Approve…", "Do not approve", true, "server 1 of 2", "Later changes will wait for you.", ""},
 		{first, About{Command: Snapshot}, "Review tickets to save its tools", "Approve", "Do not approve", false, "", "No known risky wording. Only you can tell if the tools fit.", ""},
@@ -404,8 +404,8 @@ func TestWords(t *testing.T) {
 		}
 	}
 	// Every note of the terminal is on the page.
-	r := changedTo(t, dangerous, display.BlockedNote("tickets"), display.Note{Label: display.NoteCandidate, Text: "sha256:1"}, display.Note{Label: "Partly protected", Tools: []string{"a\u200bb"}, Text: "can offer tools"})
-	got := describe(r, About{Command: GuardReview, Blocked: true})
+	r := changedTo(t, dangerous, display.FrozenNote("tickets"), display.Note{Label: display.NoteCandidate, Text: "sha256:1"}, display.Note{Label: "Partly protected", Tools: []string{"a\u200bb"}, Text: "can offer tools"})
+	got := describe(r, About{Command: GuardReview, Frozen: true})
 	if len(got.Notes) != 2 || got.Digest != "sha256:1" || got.Notes[1].Tools[0] == "a\u200bb" || got.Notes[0].Text != r.Notes[0].Text {
 		t.Errorf("%+v", got.Notes)
 	}

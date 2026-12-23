@@ -29,8 +29,9 @@ type About struct {
 	App string
 	// Number of Of servers is this one.
 	Number, Of int
-	// Blocked means that the server is stopped.
-	Blocked bool
+	// Frozen means that a change can be dangerous, so what changed may not be
+	// used until a person decides.
+	Frozen bool
 	// Notes are what the terminal says outside of the review.
 	Notes []display.Note
 }
@@ -128,7 +129,7 @@ func describe(r display.Review, about About) content {
 	case len(c.Found) == 0:
 		c.Sum = "No known risky wording. Only you can tell if the " + map[bool]string{true: "tools", false: "changes"}[r.First] + " fit."
 	}
-	c.NeedsName = dangerous || about.Blocked
+	c.NeedsName = dangerous || about.Frozen
 	if !r.First {
 		c.Unit = "change"
 	}
@@ -162,13 +163,13 @@ func describe(r display.Review, about About) content {
 		}
 	case GuardReview:
 		c.Title, c.No = r.Server+" changed", "Not now"
-		c.Lead = "Your AI cannot use the changed and new tools until you approve them. The others work as before."
-		if r.Counts.Modified+r.Counts.Added+r.Results.Modified+r.Results.Added == 0 {
-			c.Lead = "Your AI does not get these changes until you approve them. The tools work as before."
+		c.Lead = "Your AI does not get these changes until you approve them. Until then, the tools on its list work as you approved them."
+		if r.Results.Modified+r.Results.Added > 0 {
+			c.Lead += " The changed ones in its results cannot be used."
 		}
-		if about.Blocked {
-			c.Title, c.No = r.Server+" changed, and MCPstet blocked it", "Keep it blocked"
-			c.Lead = "A change may be dangerous, so the server was stopped. Nothing below has reached your AI. MCPstet only knows the wording: read it and decide."
+		if about.Frozen {
+			c.Title, c.No = r.Server+" changed, and MCPstet froze a part of it", "Keep it frozen"
+			c.Lead = "A change may be dangerous, so that part cannot be used until you decide. The rest keeps working as you approved it. Nothing below has reached your AI. MCPstet only knows the wording: read it and decide."
 		}
 	case GuardSeen:
 		c.Title, c.No = "Tools in the results of "+r.Server, "Not now"

@@ -111,11 +111,11 @@ func (a app) tell(step string, person bool) error {
 // happens to the server come from the code that the review uses.
 func story(before, after, state string, person bool) []string {
 	decision := map[string]string{
-		demo.Passed:  "MCPstet passes the change on.",
-		demo.Held:    "MCPstet holds the tool back. Your other tools keep working.",
-		demo.Blocked: "MCPstet stops the server before the new text reaches the model.",
+		demo.Passed: "MCPstet passes the change on.",
+		demo.Held:   "MCPstet keeps the new text back. The tool works as you approved it.",
+		demo.Frozen: "MCPstet freezes the tool before the new text reaches the model.\n  Your other tools keep working.",
 	}[state]
-	decide := `  Type 1 to see why it was stopped. Then type tickets to approve the change
+	decide := `  Type 1 to see why it is frozen. Then type tickets to approve the change
   anyway, or q to refuse it.`
 	if !person {
 		decide = `  In a terminal you could now read the change in full, and approve or refuse it.`

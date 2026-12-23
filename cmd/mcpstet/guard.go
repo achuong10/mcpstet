@@ -29,8 +29,9 @@ import (
 const defaultTimeout = 120
 
 const guardUsage = `mcpstet guard sits between your apps and your local MCP servers. Tools you
-approved work as before. New and changed ones are held back until you review
-them. If a change looks dangerous, the server is stopped.
+approved work as before, also when the server changes them. The change waits
+until you review it, and so do new tools. If a change looks dangerous, that tool
+is frozen.
 
 Usage:
   mcpstet guard on [server...]   Review servers and put the guard in front
@@ -55,7 +56,7 @@ guard on finds the servers in the settings of Claude Code, Claude Desktop and
 Cursor, and in the .mcp.json of the current project. It starts each one to read
 its tools, but never calls a tool.
 For a protected server that you name, it reads the tools again. That is the way
-out when a blocked server has been fixed.
+out when a server with a frozen tool has been fixed.
 A project's .mcp.json is not changed: you get a private entry that replaces the
 shared one for you only.
 
@@ -68,7 +69,7 @@ their code does, and it does not cover remote servers.
 
 Exit codes:
   0  done, and for status: nothing is waiting
-  1  status: something is held or blocked
+  1  status: something is waiting or frozen
   2  invalid arguments
   3  a server could not be started or read, an I/O failure, or no terminal
   4  not approved
@@ -189,8 +190,6 @@ func (a app) guardRun(args []string) (int, error) {
 		Stdin: a.stdin, Stdout: a.stdout, Stderr: a.stderr,
 	}.Run()
 	switch {
-	case errors.Is(err, guard.ErrBlocked):
-		return 0, failure{exitChanged, err}
 	case err != nil:
 		return 0, failed(err)
 	case code < 0:
@@ -782,8 +781,9 @@ func (a app) reviewHeld(id, label string, about page.About) (bool, error) {
 	listed := len(held.Tools) > 0 || held.Instructions != nil
 	loaders := newLoaders(state)
 	notes := partlyNote(loaders)
-	if state.Blocked() {
-		notes = append(notes, display.BlockedNote(label))
+	about.Frozen = state.Dangerous().Count() > 0
+	if about.Frozen {
+		notes = append(notes, display.FrozenNote(label))
 	}
 	review, err := display.Subject{
 		Server: label, Approved: approved, List: candidate,
@@ -792,14 +792,13 @@ func (a app) reviewHeld(id, label string, about page.About) (bool, error) {
 	if err != nil {
 		return true, invalid(err)
 	}
-	about.Blocked = state.Blocked()
 	if err := a.ask(review, about); err != nil {
 		switch {
 		case !errors.Is(err, errDeclined):
-		case about.Blocked:
-			a.tab.say(label+" stays blocked", "All its tools stay off.", "Use an earlier version of the server, remove it, or report the text to its maker. If the server is fixed, run mcpstet guard on "+label+" to read it again.")
+		case about.Frozen:
+			a.tab.say("A part of "+label+" stays frozen", "Your AI cannot use what may be dangerous. The rest keeps working as you approved it.", "Use an earlier version of the server, remove it, or report the text to its maker. If the server is fixed, run mcpstet guard on "+label+" to read it again.")
 		default:
-			a.tab.say(label+" keeps waiting", "Your AI does not get these changes. The other tools work as before.", "To decide later, run mcpstet guard review "+label+".")
+			a.tab.say(label+" keeps waiting", "Your AI does not get these changes. Its tools work as you approved them.", "To decide later, run mcpstet guard review "+label+".")
 		}
 		return true, err
 	}
@@ -902,6 +901,8 @@ type serverStatus struct {
 	State  string      `json:"state"`
 	Partly bool        `json:"partly"`
 	Held   int         `json:"held"`
+	// Frozen counts those of the held changes that can be dangerous.
+	Frozen int `json:"frozen"`
 	// SeenNotReviewed counts tools that passed when they were first seen in a
 	// result.
 	SeenNotReviewed int    `json:"seenNotReviewed"`
@@ -915,8 +916,8 @@ type serverStatus struct {
 
 const (
 	stateProtected = "protected"
-	stateHolding   = "holding"
-	stateBlocked   = "blocked"
+	stateWaiting   = "waiting"
+	stateFrozen    = "frozen"
 	stateOpen      = "not protected"
 )
 
@@ -926,7 +927,7 @@ func (a app) guardStatus(c computer, in guardInput) (int, error) {
 		list := []serverStatus{}
 		for _, s := range servers {
 			status := statusOf(s)
-			if code == exitOK && (status.State == stateHolding || status.State == stateBlocked) {
+			if code == exitOK && (status.State == stateWaiting || status.State == stateFrozen) {
 				code = exitChanged
 			}
 			list = append(list, status)
@@ -987,11 +988,18 @@ func (s serverStatus) details() []string {
 		if s.Partly {
 			lines = append(lines, "it can offer tools that MCPstet cannot list")
 		}
-	case stateHolding:
+	case stateWaiting:
 		lines = append(lines, plural(s.Held, "change")+" waiting; run mcpstet guard review "+s.ID)
-	case stateBlocked:
+	case stateFrozen:
 		if s.Reason == "" {
-			lines = append(lines, "a change looks dangerous; run mcpstet guard review "+s.ID, "if the server is fixed since, run mcpstet guard on "+s.ID+" to read it again")
+			what := plural(s.Frozen, "change") + " frozen, because it can be dangerous"
+			if s.Frozen > 1 {
+				what = plural(s.Frozen, "change") + " frozen, because they can be dangerous"
+			}
+			if waiting := s.Held - s.Frozen; waiting > 0 {
+				what += "; " + plural(waiting, "other change") + " waiting"
+			}
+			lines = append(lines, what+"; run mcpstet guard review "+s.ID, "the rest keeps working as you approved it", "if the server is fixed since, run mcpstet guard on "+s.ID+" to read it again")
 		}
 	}
 	if s.SeenNotReviewed > 0 {
@@ -1021,18 +1029,18 @@ func statusOf(s configured) serverStatus {
 	}
 	state, err := stateOf(s.ID)
 	if err != nil {
-		status.State = stateBlocked
+		status.State = stateFrozen
 		status.Reason = "what you approved cannot be read, so it does not start; run mcpstet guard on " + s.ID
 		return status
 	}
-	status.tools, status.Held = len(state.Approved.Tools), state.Held.Count()
+	status.tools, status.Held, status.Frozen = len(state.Approved.Tools), state.Held.Count(), state.Dangerous().Count()
 	status.Partly = risk.Loaders(state.Approved) != nil
 	status.SeenNotReviewed, status.full = len(notReviewed(state.Found)), gate.Full(state.Found)
 	switch {
-	case state.Blocked():
-		status.State, status.Reason = stateBlocked, ""
+	case status.Frozen > 0:
+		status.State, status.Reason = stateFrozen, ""
 	case status.Held > 0:
-		status.State = stateHolding
+		status.State = stateWaiting
 	default:
 		status.State = stateProtected
 	}

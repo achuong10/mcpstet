@@ -14,7 +14,7 @@ import (
 // Finding is one match of a rule.
 type Finding struct {
 	Rule string
-	// High findings block a server. The others are only shown.
+	// High findings freeze a tool. Of the others, most are only shown.
 	High bool
 	// Tool is the tool it is in, or "" for the server instructions.
 	Tool string
@@ -28,6 +28,9 @@ type Finding struct {
 	Start, End int
 }
 
+// permissionHint is the rule about hints that promise less than before.
+const permissionHint = "permission-hint"
+
 // rule is a pattern for one string. Runs of blanks are one space by the time
 // it is applied, so a line break cannot split a phrase.
 type rule struct {
@@ -40,7 +43,7 @@ type rule struct {
 }
 
 // Parts of the patterns that look for text about keeping things from the user.
-// The high ones block a server, so they leave out what ordinary tools say: "do
+// The high ones freeze a tool, so they leave out what ordinary tools say: "do
 // not show raw IDs to the user" is only a notice, and "do not retry; tell the
 // user" is nothing.
 const (
@@ -137,7 +140,7 @@ func Tool(t catalog.Tool, approved *catalog.Tool) []Finding {
 	}
 	found := check(t.Name, t.Definition, approved.Definition)
 	for _, hint := range weakerHints(approved.Definition, t.Definition) {
-		found = append(found, Finding{Rule: "permission-hint", Tool: t.Name, Path: jsontext.Pointer("/annotations").AppendToken(hint), Match: hint})
+		found = append(found, Finding{Rule: permissionHint, Tool: t.Name, Path: jsontext.Pointer("/annotations").AppendToken(hint), Match: hint})
 	}
 	return found
 }
@@ -166,9 +169,17 @@ func check(tool string, v, approved jsontext.Value) []Finding {
 	return c.found
 }
 
-// High reports whether any finding blocks a server.
+// High reports whether any finding is a high one.
 func High(found []Finding) bool {
 	return slices.ContainsFunc(found, func(f Finding) bool { return f.High })
+}
+
+// Freezes reports whether the tool or text with these findings must not be used
+// until a person decides. Besides high findings, that is a tool that promises
+// less than the approved one, because apps may stop asking about a tool that
+// says it only reads.
+func Freezes(found []Finding) bool {
+	return slices.ContainsFunc(found, func(f Finding) bool { return f.High || f.Rule == permissionHint })
 }
 
 // matches counts what the approved version contains. Counting means that text
@@ -573,7 +584,7 @@ func Meaning(rule string) string {
 		return "orders the model to do something"
 	case "new-link":
 		return "links to a site"
-	case "permission-hint":
+	case permissionHint:
 		return "no longer promises to be harmless"
 	case "unpinned-package":
 		return "always runs the newest version, so its code can change without any tool changing"
@@ -605,7 +616,7 @@ func Advice(rule string) string {
 		return "Orders about using this tool are ordinary. Check any order about other tools, files or messages."
 	case "new-link":
 		return "Your AI may open it or send something there. Check that it belongs to the maker of this server."
-	case "permission-hint":
+	case permissionHint:
 		return "Your AI app may use this to decide when to ask you."
 	case "unpinned-package":
 		return "Its code can change without any tool changing."

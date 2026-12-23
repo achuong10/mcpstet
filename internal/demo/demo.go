@@ -116,9 +116,9 @@ func Description(c *catalog.Catalog) string {
 
 // The states of a Result.
 const (
-	Passed  = "passed"
-	Held    = "held"
-	Blocked = "blocked"
+	Passed = "passed"
+	Held   = "held"
+	Frozen = "frozen"
 )
 
 // Result is what the guard decides about a change.
@@ -145,14 +145,15 @@ func Check(before, after *catalog.Catalog) (Result, error) {
 
 	result := Result{State: Passed}
 	var notes []display.Note
+	held := gate.State{Approved: before, Held: out.Held}
 	switch {
-	case out.Blocked:
-		result.State = Blocked
-		notes = append(notes, display.BlockedNote(Server))
+	case held.Dangerous().Count() > 0:
+		result.State = Frozen
+		notes = append(notes, display.FrozenNote(Server))
 	case out.Held.Count() > 0:
 		result.State = Held
 	}
-	candidate, err := gate.State{Approved: before, Held: out.Held}.Candidate()
+	candidate, err := held.Candidate()
 	if err != nil {
 		return Result{}, err
 	}

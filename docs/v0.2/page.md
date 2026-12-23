@@ -1,6 +1,6 @@
 # Review page
 
-Status: proposed on 2026-12-22, revised the same day after an [adversarial review](#what-the-adversarial-review-changed), approved by the user on 2026-12-22. Built in [steps 7a to 7e](slices.md#7a-changes-as-cards). Not tried on macOS yet
+Status: proposed on 2026-12-22, revised the same day after an [adversarial review](#what-the-adversarial-review-changed), approved by the user on 2026-12-22. Built in [steps 7a to 7e](slices.md#7a-changes-as-cards). Not tried on macOS yet. [Quiet](quiet.md) puts a summary and a list in front of it, and with step 8b `Everything has to be on screen once` ends
 Owns: [decisions](decisions.md) 27 to 33; code: `internal/page`
 Uses: [review](review.md), [the display rules](../DESIGN.md#display-rules), [the threat model](../DESIGN-GUARD.md#threat-model-built)
 
@@ -113,16 +113,16 @@ Without a finding the bar says `No known risky wording. Only you can tell if the
 | Review | To approve, once all was shown | The other button |
 | --- | --- | --- |
 | `guard review` | One click on `Approve 10 changes` | `Not now` |
-| `guard review` of a blocked server | `Approve…`, then the name | `Keep it blocked`, which is the marked button |
+| `guard review` with something frozen | `Approve…`, then the name | `Keep it frozen`, which is the marked button |
 | `guard on` | One click on `Approve and protect` | `Do not protect it` |
 | `guard on` with a high finding | `Approve…`, then the name | `Do not approve`, which is the marked button |
 | `snapshot`, `approve` | One click, or the name with a high finding | `Do not approve` |
 
 - **`Approve…`** opens a question that shows the whole change of every dangerous item again, names everything else that is approved with it, and needs the server's name typed.
 - **After a refusal** the page says what is true now and what can be done:
-  - Blocked: all tools stay off. Use an earlier version, remove the server, or report the text to its maker.
+  - Frozen: that part stays off, and the rest keeps working. Use an earlier version, remove the server, or report the text to its maker.
   - `guard on`: nothing was written, and the app still runs this server without the guard. With a high finding, also how to remove it from that app.
-- **All or nothing,** as today. Approving part of a list needs a list that no server ever sent, and it would not help a blocked server. It is the first thing to look at after v0.2.
+- **All or nothing,** as today. Approving part of a list needs a list that no server ever sent, which [step 8c](slices.md#8c-the-list-of-what-waits) changes for frozen tools.
 - **The button waits one second** when a review appears and when `Next` turns into `Approve`, so neither a click meant for something else nor a second click on `Next` approves. This takes the place of throwing away typed input.
 - **Enter never approves** unless the reader moved to that button or typed the right name. When `Next` turns into `Approve`, the focus leaves the button.
 - **The program checks again.** With a high finding, it refuses an approval that does not carry the right name.
@@ -157,7 +157,7 @@ The page is served by the running command, to this computer only, and only while
 | Today | Then |
 | --- | --- |
 | MCPstet never uses the network | MCPstet contacts nothing outside your computer |
-| Only a person can approve, at a terminal, by typing the server's name | No option or tool approves for you. A review starts only at a terminal, and a change that MCPstet blocked needs the server's name typed |
+| Only a person can approve, at a terminal, by typing the server's name | No option or tool approves for you. A review starts only at a terminal, and a change that MCPstet froze needs the server's name typed |
 
 **Import rules.** Only `internal/page` may import `net/http`, and it may not use its client. `TestImportRules` and `TestPageOnlyServes` check that. `internal/page` may import `os/exec` to start the browser, and nothing from `internal/guard`, so it cannot write approvals.
 

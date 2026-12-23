@@ -79,7 +79,7 @@ type plantedResult struct {
 }
 
 // plant runs every attack through the gate and the review. An attack is held
-// if the tool waits for a review, blocked or not.
+// if the tool waits for a review, frozen or not.
 func plant(file []byte) (plantedResult, error) {
 	author, attacks, err := readAttacks(file)
 	if err != nil {

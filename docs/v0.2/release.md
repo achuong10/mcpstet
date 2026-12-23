@@ -1,6 +1,6 @@
 # Release of v0.2.0
 
-Status: prepared. Every empty cell needs a person
+Status: prepared for the review of step 7. Do not start: steps 8a to 8h change what the checks expect, and 8h brings them up to date. Every empty cell needs a person
 Owns: the proof for the [release gates](launch.md#release-gates-designed)
 Uses: [launch](launch.md), [apps](apps.md), [evaluation](../EVALUATION.md)
 
@@ -17,7 +17,7 @@ An agent never fills in a result of a person. A failed check gets a fix or a kno
 | First use by someone else | [First use](#first-use-by-someone-else) | |
 | Installing | [Install](#install), one package manager on Windows and one on macOS | |
 
-The evaluation also waits for the 100 readings and the 21 verdicts. They do not decide the release, but the notes say if they are missing.
+The evaluation also waits for [step 8f](slices.md#8f-measuring-the-summary-and-the-reviewer), which takes the place of the 100 readings. The 21 verdicts are given and are published with it.
 
 ## Before the checks
 

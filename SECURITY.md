@@ -21,8 +21,9 @@ These are security bugs:
 - The page approves although a change was never on screen, or a dangerous one without the
   server's name.
 - An export or baseline makes MCPstet read or write outside `.mcpstet`.
-- With `mcpstet guard`, a tool or instructions that nobody approved reach the client, or a
-  call to such a tool reaches the server. For tools that a server shows only in results,
+- With `mcpstet guard`, a tool definition or instructions that nobody approved reach the
+  client, or a call to a new or frozen tool reaches the server. Calls to an approved tool
+  with a change that only waits do reach the server, and that is intended. For tools that a server shows only in results,
   this means a changed or dangerous definition in a form the
   [design](docs/DESIGN-GUARD.md#tools-behind-other-tools-built) says is recognized.
 - `mcpstet guard` changes a part of the client's settings other than the entries of the

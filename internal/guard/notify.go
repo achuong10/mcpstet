@@ -2,12 +2,9 @@ package guard
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/achuong10/mcpstet/internal/gate"
 )
 
 const (
@@ -16,19 +13,28 @@ const (
 	notifyDelay = time.Second
 )
 
-// notifier tells the user about held changes. Its texts are fixed apart from
-// a count and the id, so nothing a server wrote reaches another program.
-type notifier struct {
-	id   string
-	on   bool
-	note func(format string, args ...any)
-	// told records that the user was notified about these held changes.
-	told func(gate.Held)
+// notifyEvery is how long a server has to wait for its next notification.
+var notifyEvery = 7 * 24 * time.Hour
 
-	mu    sync.Mutex
-	timer *time.Timer
-	held  gate.Held
-	sent  sync.WaitGroup
+// reminder notifies the user about what is frozen.
+type reminder struct {
+	note func(format string, args ...any)
+	// due returns the notification to show now, if any, and how long to wait
+	// before asking again, or 0.
+	due func(now time.Time) (text string, again time.Duration)
+	// told records that one was shown.
+	told func(at time.Time)
+
+	mu      sync.Mutex
+	timer   *time.Timer
+	at      time.Time // when the timer ends
+	closed  bool
+	running sync.WaitGroup // of what timers started
+
+	// showing is held while a notification is shown, and guards last, the time
+	// of the latest one.
+	showing sync.Mutex
+	last    time.Time
 }
 
 // showNotification can be replaced in tests.
@@ -42,65 +48,72 @@ var showNotification = func(text string) error {
 	return cmd.Run()
 }
 
-func newNotifier(id string, on bool, note func(string, ...any), told func(gate.Held)) *notifier {
-	return &notifier{id: id, on: on, note: note, told: told}
-}
-
-// holding says which changes wait now.
-func (n *notifier) holding(held gate.Held, delay time.Duration) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	n.held = held
-	if n.timer == nil {
-		n.timer = time.AfterFunc(delay, n.sendHolding)
-	}
-}
-
-func (n *notifier) sendHolding() {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	if n.timer == nil {
+// in looks for something to say after a delay, or before if that is planned
+// already.
+func (r *reminder) in(delay time.Duration) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	at := time.Now().Add(delay)
+	if r.closed || r.timer != nil && !at.Before(r.at) {
 		return
 	}
-	n.timer = nil
-	changes := "1 change"
-	if count := n.held.Count(); count != 1 {
-		changes = fmt.Sprintf("%d changes", count)
+	if r.timer != nil {
+		r.timer.Stop()
 	}
-	n.send(fmt.Sprintf("MCPstet is holding %s from %s. Run: mcpstet guard review %s", changes, n.id, n.id), n.held)
-}
-
-func (n *notifier) blocked(held gate.Held) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	if n.timer != nil {
-		n.timer.Stop()
-		n.timer = nil
-	}
-	n.send(fmt.Sprintf("MCPstet blocked %s: a change looks dangerous. Run: mcpstet guard review %s", n.id, n.id), held)
-}
-
-// send runs with n.mu held and does not wait for the notification.
-func (n *notifier) send(text string, held gate.Held) {
-	n.note("%s", text)
-	if !n.on {
-		return
-	}
-	n.sent.Add(1)
-	go func() {
-		defer n.sent.Done()
-		if err := showNotification(text); err != nil {
-			n.note("cannot show a notification: %v", err)
-			return
+	var timer *time.Timer
+	timer = time.AfterFunc(delay, func() {
+		r.mu.Lock()
+		current := r.timer == timer
+		if current {
+			r.timer = nil
+			r.running.Add(1)
 		}
-		n.told(held)
-	}()
+		r.mu.Unlock()
+		if current {
+			defer r.running.Done()
+			r.look()
+		}
+	})
+	r.timer, r.at = timer, at
 }
 
-// flush sends what is still waiting and lets every notification finish.
-func (n *notifier) flush() {
-	n.sendHolding()
-	n.sent.Wait()
+// look shows what is due.
+func (r *reminder) look() {
+	r.showing.Lock()
+	defer r.showing.Unlock()
+	now := time.Now()
+	if !r.last.IsZero() && now.Sub(r.last) < notifyEvery {
+		r.in(notifyEvery - now.Sub(r.last))
+		return
+	}
+	text, again := r.due(now)
+	if again > 0 {
+		r.in(again)
+	}
+	if text == "" {
+		return
+	}
+	if err := showNotification(text); err != nil {
+		r.note("cannot show a notification: %v", err)
+		return
+	}
+	r.last = now
+	r.told(now)
+}
+
+// close shows what is due by now and waits until that is done.
+func (r *reminder) close() {
+	r.mu.Lock()
+	planned := r.timer != nil
+	if planned {
+		r.timer.Stop()
+	}
+	r.timer, r.closed = nil, true
+	r.mu.Unlock()
+	r.running.Wait()
+	if planned {
+		r.look()
+	}
 }
 
 // replaceText puts a notification into a script. The text has only characters

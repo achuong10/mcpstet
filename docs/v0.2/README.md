@@ -5,7 +5,7 @@ Code: `cmd/mcpstet`, `internal/ability`, `internal/words`, `internal/clients`, `
 
 An MCP server can change what it tells your AI after you approved it. Version 0.2 stops the change, says on one screen what the tool can newly do, and asks you. It makes the [guard](../DESIGN-GUARD.md) ready for people who have never seen it: a review you can finish, setup that finds your apps, a demo that needs no setup, and published measurements.
 
-The guard decides what is held and what is blocked. Nothing here changes that.
+The guard decided what is held and what is blocked. Since 2026-12-23, [quiet](quiet.md) changes that: a changed tool keeps working as approved, and only a dangerous change interrupts.
 
 ## Problems this design solves
 
@@ -14,6 +14,8 @@ The guard decides what is held and what is blocked. Nothing here changes that.
 | The first review of Chrome DevTools MCP is 854 lines for 33 tools. Nobody reads that, so people approve blindly | One screen, riskiest first, with every tool one number away | [review](review.md) |
 | `guard on` finds Claude Code only, and fails if Claude Code was never started | It finds three apps and skips the ones that are missing | [apps](apps.md) |
 | Several other tools hold changed definitions too. Nothing shows that this review is better | Results on 23,821 recorded real changes, with the misses | [evaluation](evaluation.md) |
+| Reviews are too long to finish, and every one of 21 blocks was a false alarm | A short summary with the details behind clicks, one list for everything that waits, and one notification for what looks dangerous | [quiet](quiet.md) |
+| Fixed rules cannot say what a new wording means | An AI reviewer that can do nothing but answer in codes, and tools for the user's own agent | [reviewer](reviewer.md) |
 | The value is clear only to people who know MCP well | A demo that shows a server changing, in a browser or with one command | [demo](demo.md) |
 | The guard is unreleased and needs Go to build. The README starts with CI and export files | Package managers, a new README and a project page | [launch](launch.md) |
 
@@ -21,7 +23,7 @@ The guard decides what is held and what is blocked. Nothing here changes that.
 
 - **Remote servers.** They need sign-in, token storage and network code. They get their own design.
 - **A Code Mode layer, App screens, Codex and prompts or resources.** [DESIGN-GUARD.md](../DESIGN-GUARD.md#layers-on-top) says when they follow.
-- **A review by a language model.** Guard decision 10 stands.
+- **Rules shared by an organization.** One person first ([decision 43](decisions.md)). The settings are files that an organization could manage later.
 - **An app for approving, or a page that keeps running.** Decision 27 adds a page that is open only during a review.
 
 ## Assumptions
@@ -40,9 +42,11 @@ The guard decides what is held and what is blocked. Nothing here changes that.
 | Module | What it holds | Status |
 | --- | --- | --- |
 | [review.md](review.md) | What a change makes possible, the one-screen review, and approving | built |
-| [page.md](page.md) | The review as a page in the browser | designed |
+| [page.md](page.md) | The review as a page in the browser | built |
+| [quiet.md](quiet.md) | What waits, what is frozen, the summary and the list | designed |
+| [reviewer.md](reviewer.md) | The AI reviewer, what it may let through, and tools for agents | designed |
 | [apps.md](apps.md) | Finding and protecting servers in Claude Code, Claude Desktop and Cursor | built, not tried by hand yet |
-| [evaluation.md](evaluation.md) | Measuring the review on real changes, and publishing the result | built and [published](../EVALUATION.md), the readings by a person are missing |
+| [evaluation.md](evaluation.md) | Measuring the review on real changes, and publishing the result | built and [published](../EVALUATION.md). Measuring the summary and the reviewer is designed |
 | [demo.md](demo.md) | `mcpstet demo` and the browser demo | built, except the page of the browser demo |
 | [launch.md](launch.md) | Installing, first run, README, project page and release gates | built, apart from the project page and the release |
 | [release.md](release.md) | Checklists, log and notes for the release | prepared |
@@ -57,3 +61,7 @@ Made on 2026-12-22. They only point here, because nothing is built yet. Each tex
 - `docs/DESIGN-GUARD.md`: Reviewing, step 2, points to [review](review.md). Finding and changing client settings, Interfaces and the `Not checked` line point to [apps](apps.md). Guard decision 11 is marked as extended by decision 2 here.
 - `docs/DESIGN.md`: Writing and confirmation, its paging, and the summary in Display rules point to [review](review.md) for `snapshot` and `approve`. A name without Enter at the end of input no longer approves. The command contract gains `demo`.
 - `CONTRIBUTING.md`: names this folder as a design source and `eval` as a separate Go module.
+
+Made on 2026-12-23 for [quiet](quiet.md) and [reviewer](reviewer.md), also only as pointers. Step 8a has changed the texts of the guard itself, and the ones after it change the rest.
+
+- `docs/DESIGN-GUARD.md`: What happens to each change, Layers on top, and guard decisions 3, 4, 6, 10 and 29.

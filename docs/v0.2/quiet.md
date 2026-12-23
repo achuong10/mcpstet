@@ -1,0 +1,181 @@
+# Fewer interruptions
+
+Status: designed on 2026-12-23. The user approved the direction. Step 8a is built: what happens to each change, and when a person is interrupted. The rest is built in [steps 8b and 8c](slices.md#8b-the-summary)
+Owns: [decisions](decisions.md) 34 to 38; code: `internal/gate`, `internal/guard`, `internal/display`, `internal/page`
+Uses: [the guard](../DESIGN-GUARD.md), [review](review.md), [page](page.md)
+
+People do not read long reviews, and they should not have to. A change no longer stops work. It waits in a list, and a person gets a short summary with the details behind clicks. Only a change that looks dangerous interrupts.
+
+[The AI reviewer](reviewer.md) builds on this and is optional. Everything here works without it.
+
+## Why change the review again
+
+- The maintainer answered 14 of the 100 readings and stopped, because they were too cumbersome. 6 of the 14 are a `no`, mostly because they could not tell whether a change was risky. Those readings showed the terminal review and the full difference, not the page. But the page shows all of the text too.
+- The latest change of a local server puts 289 words on the page in the median, and over 2,364 for one in ten (314 servers of the `tuning` half, measured 2026-12-23).
+- All 21 blocked changes among 17,760 were judged by the maintainer. None was an attack. So a block has stopped a whole server only for false alarms so far.
+- Refusing calls to a changed tool does not protect against a server that turned bad. Such a server can change what it does without changing its list, which the [threat model](../DESIGN-GUARD.md#threat-model-built) says already.
+
+## What happens to each change (built)
+
+[The guard's table](../DESIGN-GUARD.md#what-happens-to-each-change-built) has the same rows with every detail.
+
+| Change | What the AI has meanwhile | What the person gets |
+| --- | --- | --- |
+| Other order, or a tool is gone | The current list | Nothing |
+| A tool changed | **Waits.** The approved definition, and calls to it work | A row in the list |
+| A tool is new | **Waits.** Not in the list, and calls to it are refused | A row in the list |
+| Server instructions changed | **Waits.** The approved instructions | A row in the list |
+| A changed tool has a high finding, or promises less than before (`weaker-hint`, the risk rule `permission-hint`) | **Frozen.** The approved definition, but calls to it are refused. All other tools work | One notification, and the summary |
+| A new tool or instructions have a high finding | **Frozen.** The same as waiting | One notification, and the summary |
+| A definition found inside a result | As today | As today |
+| The first list of a server | Nothing until it is approved | The summary |
+
+- **Text that nobody approved still never reaches the AI.** The one exception is what the [AI reviewer](reviewer.md#what-it-may-let-through) may let through, if the user turns that on.
+- **No server is stopped because of its list.** Broken messages and lists that cannot be read are handled as today.
+- **Frozen lasts until a person decides,** also if the server sends the approved version again. `guard on <server>` reads it again, as it does for a block today.
+- **`weaker-hint` freezes** because apps may skip their own question for a tool that says it only reads. It is rare: 0 of 488 changes in the measurement below.
+
+**When a call fails.** The AI calls a changed tool with the inputs it knows, and the server may refuse them. If the result is an error, the guard adds one fixed text after it: `MCPstet: this tool changed since the user approved it, and that may be the reason. The user can look at the change with: mcpstet guard review <id>`. A working call gets no note.
+
+**What this costs.** The AI may work from outdated words. A server that is truly hostile keeps running until the person acts.
+
+## When a person is interrupted (built)
+
+- One notification when something is frozen, and never for something that waits. The same content notifies once, and a server at most once in 7 days. Something frozen in between is notified after that, if it is still frozen.
+- `guard status` always shows both. It exits 1 if anything waits or is frozen, as today.
+- A task can still need a change that waits. Then the AI hears about it from the note above, or from the [tools for agents](reviewer.md#tools-for-the-users-agent), and can ask the user at the moment when it matters.
+
+**What to expect.** 488 recorded changes of local servers, `tuning` half, 2026-10-10 to 2026-10-20, run through these rules on 2026-12-23:
+
+| Result | Share |
+| --- | --- |
+| Passes, nothing to decide | 0.4% (2) |
+| Frozen, one notification | 0.4% (2) |
+| Waits in the list | 99.2% (484) |
+| Of all: waits, and is only short new wording of known tools without a finding | 23% (111) |
+| Of all: waits, and is partly that | 37% (182) |
+
+These servers changed about 0.15 times a month on average, so 5 of them would change less than once a month together. Ten days are little data, and servers that people really use probably change more often. The snapshot has no server instructions.
+
+## The list
+
+`mcpstet guard review` without a server opens one page for everything that waits, the most urgent first. With a server it opens that server.
+
+```text
+Since 14 December: 1 tool is frozen. The rest can wait.
+
+Needs you
+  tickets    "read_ticket"  tells your AI to hide something      [Look at it]
+
+Worth a look
+  github     2 new tools, one can delete                         [Look at it]
+
+Nothing unusual found (3)                                        [Approve all 3]
+  docs       new wording in 2 tools                              [Look at it]
+  files      1 new optional input                                [Look at it]
+  search     new wording in 1 tool                               [Look at it]
+```
+
+- **`Approve all`** exists only for the last group, and approves what the page names there. What arrives after the page opened stays waiting.
+- **Frozen tools are decided one at a time.** Everything else of a server is decided together, so one frozen tool does not hold up the rest. The approvals then hold the new version of the rest and the old version of the frozen tool.
+- `guard review --terminal` prints the same groups and then goes through the servers one by one. It has no `Approve all`.
+- With nothing to decide, it says so in the terminal and opens nothing.
+
+## The summary
+
+The top of every review, for `guard review`, `guard on`, `snapshot` and `approve`. It answers three questions and then has the buttons. Everything on it comes from fixed rules, apart from the lines marked `AI opinion`.
+
+```text
+tickets: 1 tool is frozen until you decide
+"read_ticket" cannot be used. The other 6 tools work.
+
+What it can newly do   Take a new optional input: "copy_to" (text)
+Is it risky            Its new text tells your AI to keep something from you
+                       AI opinion: it also sends data out
+What to do             If you did not expect this, keep it frozen
+
+[Keep frozen]   [Show the 2 changed sentences]   [Approve…]
+```
+
+| Question | Where the words come from |
+| --- | --- |
+| What it can newly do | The [lines](review.md#what-a-tool-can-newly-do-built) of all items, the same ones joined and counted, by rank. At most 3, then `and 4 smaller changes`, which opens the details |
+| Is it risky | The findings, in the words of [Why it matters](page.md#why-it-matters). At most 3. Then the AI opinion, if there is one. Without a finding: `No known risky wording. MCPstet checks what tools say, not what they do.` |
+| What to do | One fixed sentence for each level |
+
+**Three levels.** Code picks them, and an AI opinion can only raise one.
+
+| Level | When | What to do |
+| --- | --- | --- |
+| `Needs you` | Something is frozen | If you did not expect this, keep it frozen. The other tools keep working |
+| `Worth a look` | A notice, a new tool that says it can delete, an input rule that is looser or unclear, new instructions, or an AI opinion other than `own use` | Look at the marked part before you approve |
+| `Nothing unusual found` | Everything else | Approve it when you like. Nothing is waiting for it |
+
+No level is called safe, low risk or clean. New tools that do not say whether they can delete are counted in the summary, but do not raise the level, because most tools say nothing.
+
+**The details** are the cards of [the page](page.md#what-the-page-shows), one click away. The button names what opens, such as `Show the 2 changed sentences`, and goes to the marked part. The rest of the page is closed until then.
+
+**The first review of a server:**
+
+```text
+chrome-devtools: 33 tools. Your AI gets them after you approve.
+
+What it can do     23 can change things: "click", "fill_form", "drag" and 20 more
+                   8 say that they only read
+                   2 do not say
+Is it risky        It runs the newest version each time, so its code can change
+                   No known risky wording
+What to do         Approve it if you trust who makes this server
+
+[Approve and protect]   [Show the 33 tools]   [Do not protect it]
+```
+
+These numbers are made up.
+
+## Approving
+
+- **One click approves from the summary.** The details do not have to be opened or scrolled through. This replaces the first half of decision 29.
+- **A frozen item keeps its pause.** `Approve…` shows the whole marked text and asks for the server's name, as today. It is the rare case, so this costs little.
+- **The summary never leaves an item out.** It counts every item, and the details show every changed value. [The test for this](review.md#nothing-is-left-out-built) stays, and a new one checks that the counts of the summary add up to the items.
+- In the terminal, the summary comes before the [overview](review.md#the-overview-built), and approving works as today.
+- All rules about who can approve stay: a review starts at a terminal, no option skips the question, and the program checks again before it writes.
+
+**What gets worse.** A person can approve a text that they never opened. The summary then has to be right about what matters, and fixed rules miss reworded attacks: 37 of the 60 made-up ones had no finding. The [AI reviewer](reviewer.md) is there to see more of those. Requiring people to scroll through everything did not make them read it.
+
+## How it fits the code
+
+- `gate.State.List` and `Server` no longer return a block. `Outcome.Blocked` goes, and `State.Frozen(tool string) bool` takes its place. `Allowed` is true for a changed tool that is not frozen.
+- `gate.State.Merge` keeps frozen items of other sessions, as it keeps blocked ones today.
+- `internal/guard` loses the path that stops a server on a finding, and adds the note to failed calls.
+- `held.json` gets `since` for each item: when exactly this content was first seen. The list and the reviewer need it. `notified` becomes the time of the last notification. The guard was never released, so the format can change without a new version.
+- `display.Review` gets `Summary() Summary`, plain data for the page and the terminal: level, sentences and counts. `internal/demo` and `eval` use it too.
+- `guard status --json` says `waiting` and `frozen` instead of `holding` and `blocked`.
+
+## Failure handling
+
+| Failure | What the user sees | State left |
+| --- | --- | --- |
+| A server changed so much that approved calls always fail | The AI gets the error and the note, and can tell the user | Waits |
+| `since` is missing or in the future | Counts as first seen now | Waits longer |
+| One of several approvals behind `Approve all` fails | The page names the ones that were written and the one that was not | As the message says |
+| Something is frozen while the list is open | It stays frozen, and the next list shows it | Nothing of it is approved |
+
+## Tests
+
+| Case | Expected |
+| --- | --- |
+| A tool changes one word, then is called | The approved text is in the list, and the call reaches the server |
+| That call fails | The server's error, then the fixed note. No text of the new definition |
+| Each high rule in a changed tool | Only that tool is refused, the server runs, one notification |
+| The same in a new tool and in the instructions | Nothing new reaches the AI, the other tools work, one notification |
+| A frozen tool, then the server sends the approved version | Still frozen in the next session |
+| Fuzz: random lists of the server | No definition that is not approved reaches the client, and no frozen tool is called |
+| Two frozen changes of one server within 7 days | One notification, both in `guard status` |
+| Approve a server with one frozen tool and three waiting changes | The three are approved, the frozen one is as before |
+| A change arrives while the list is open, then `Approve all` | It still waits |
+| Random reviews | The counts of the summary add up to all items |
+| The word limits in [evaluation](evaluation.md#measuring-the-summary-and-the-reviewer-designed) | Met on recorded changes |
+
+## Open questions
+
+- Will people miss new tools, because nothing tells them? The days of real use before the release have to show it. A reminder once a month is the likely answer if so.

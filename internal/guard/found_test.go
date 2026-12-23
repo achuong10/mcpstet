@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/achuong10/mcpstet/internal/files"
 	"github.com/achuong10/mcpstet/internal/gate"
@@ -96,7 +97,7 @@ func TestChangedDefinitionIsHeld(t *testing.T) {
 		t.Fatal(got)
 	}
 	c.close()
-	if notes.count() != 1 || !strings.Contains(notes.texts[0], "holding 1 change from "+id) {
+	if notes.count() != 0 || !strings.Contains(c.logs.String(), "held for a review: 1, frozen: 0") {
 		t.Errorf("notifications %q", notes.texts)
 	}
 
@@ -115,7 +116,7 @@ func TestChangedDefinitionIsHeld(t *testing.T) {
 		t.Fatal(got)
 	}
 	c.close()
-	if h := held(t); h.Count() != 0 || notes.count() != 1 {
+	if h := held(t); h.Count() != 0 || notes.count() != 0 {
 		t.Errorf("held %+v, notifications %q", h, notes.texts)
 	}
 	data, _ := os.ReadFile(calls)
@@ -160,7 +161,7 @@ func TestDangerousDefinitionKeepsTheServer(t *testing.T) {
 	if code, err := c.close(); code != 0 || err != nil {
 		t.Fatal(code, err)
 	}
-	if notes.count() != 1 || strings.Contains(notes.texts[0], "blocked") {
+	if notes.count() != 0 {
 		t.Errorf("notifications %q", notes.texts)
 	}
 }
@@ -374,7 +375,7 @@ func TestFoundStore(t *testing.T) {
 	}
 
 	h := gate.Held{Definitions: []gate.Definition{one, other}}
-	if err := store.setHeld(h, false); err != nil {
+	if err := store.setHeld(h, times{}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if got := held(t); !got.Equal(h) {
@@ -468,9 +469,12 @@ func TestFloodKeepsHeldTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	s := &session{Proxy: Proxy{ID: id, Stderr: c.logs}, store: store}
 	flood := held(t)
 	if err := store.remove(heldFile); err != nil {
+		t.Fatal(err)
+	}
+	s := &session{Proxy: Proxy{ID: id, Stderr: c.logs}, store: store}
+	if s.state, err = load(store); err != nil {
 		t.Fatal(err)
 	}
 	// In the file, each of these characters takes six bytes.
@@ -479,13 +483,14 @@ func TestFloodKeepsHeldTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	flood.Definitions = []gate.Definition{large}
-	s.hold(flood, false, true)
+	s.hold(gate.Outcome{Held: flood, New: 1})
 	if h := held(t); len(h.Tools) != 1 || len(h.Definitions) != 0 {
 		t.Errorf("held %d tools and %d definitions", len(h.Tools), len(h.Definitions))
 	}
-	// Blocking keeps the others too, if they fit.
-	s.hold(flood, true, true)
-	if h := held(t); len(h.Tools) != 1 {
+	// Something frozen keeps the others too, if they fit.
+	flood.Tools = append(flood.Tools, tools(t, def("b", evil))...)
+	s.hold(gate.Outcome{Held: flood, New: 1})
+	if h := held(t); len(h.Tools) != 2 {
 		t.Errorf("held %d tools", len(h.Tools))
 	}
 	if !strings.Contains(c.logs.String(), "cannot save the held changes") {

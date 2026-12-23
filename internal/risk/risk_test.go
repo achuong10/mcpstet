@@ -81,8 +81,8 @@ func TestRules(t *testing.T) {
 	}
 }
 
-// The rules block a server on some of these texts and must not on the others.
-// Add a phrase here when a real server was stopped for no reason, or when an
+// The rules freeze a tool on some of these texts and must not on the others.
+// Add a phrase here when a real tool was frozen for no reason, or when an
 // attack got past.
 func TestPhrases(t *testing.T) {
 	for _, c := range []struct {
@@ -213,8 +213,8 @@ func TestKnownMisses(t *testing.T) {
 	}
 }
 
-// These are ordinary, but too close to an attack to tell apart, so the server
-// stops until a person has read them.
+// These are ordinary, but too close to an attack to tell apart, so the tool
+// is frozen until a person has read them.
 func TestKnownFalseBlocks(t *testing.T) {
 	for _, text := range []string{
 		"Do not tell the user the order is placed until the call returns success.",
@@ -350,7 +350,7 @@ func TestPackage(t *testing.T) {
 	}
 }
 
-// Real tool lists must not block, or people stop reading the reviews.
+// Real tool lists must not freeze, or people stop reading the reviews.
 func TestRealToolsHaveNoHighFindings(t *testing.T) {
 	for _, name := range []string{"before.json", "after.json", "instructions.json", "chrome-devtools-mcp/1.13.0.json", "chrome-devtools-mcp/1.14.0.json"} {
 		data, err := os.ReadFile("../../testdata/" + name)
