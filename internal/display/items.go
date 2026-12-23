@@ -2,6 +2,7 @@ package display
 
 import (
 	"cmp"
+	"crypto/sha256"
 	"encoding/json/jsontext"
 	"fmt"
 	"io"
@@ -40,6 +41,9 @@ type Item struct {
 	// item that is listed on its own.
 	group ability.Kind
 	rank  int
+	// twin is the same number, above 0, for all tools with exactly the same
+	// change. They stand next to each other and share one title.
+	twin int
 	// hidden counts hidden characters, and refs schemas that are elsewhere.
 	hidden, refs int
 }
@@ -127,10 +131,61 @@ func (s Subject) Review() (Review, error) {
 	}
 	// Items on their own come first. Within a rank, the instructions were added
 	// first, then the tools by name, those from results, and the removed ones.
-	slices.SortStableFunc(r.Items, func(a, b Item) int {
-		return cmp.Or(boolRank(a.group != "")-boolRank(b.group != ""), a.rank-b.rank, strings.Compare(string(a.group), string(b.group)))
+	// Tools with the same change stand where the first of them does.
+	places := findTwins(r.Items)
+	order := make([]int, len(r.Items))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(i, j int) int {
+		a, b := r.Items[i], r.Items[j]
+		return cmp.Or(boolRank(a.group != "")-boolRank(b.group != ""), a.rank-b.rank, strings.Compare(string(a.group), string(b.group)), places[i]-places[j])
 	})
+	sorted := make([]Item, len(order))
+	for k, i := range order {
+		sorted[k] = r.Items[i]
+	}
+	r.Items = sorted
 	return r, nil
+}
+
+// findTwins marks the changed tools that have exactly the same change, and
+// returns the place of every item: its own, or that of its first twin. A tool
+// with a high finding always stands alone, and so does one from a result.
+func findTwins(items []Item) []int {
+	places := make([]int, len(items))
+	first := map[[sha256.Size]byte]int{}
+	for i := range items {
+		places[i] = i
+		it := &items[i]
+		if it.Title != "" || it.State != "changed" || it.Via != "" || it.High() {
+			continue
+		}
+		key := it.sameness()
+		k, found := first[key]
+		if !found {
+			first[key] = i
+			continue
+		}
+		places[i] = k
+		items[k].twin, it.twin = k+1, k+1
+	}
+	return places
+}
+
+// sameness is equal for two tools if a review shows the same for both, in the
+// overview and in full, apart from their names.
+func (it *Item) sameness() [sha256.Size]byte {
+	h := sha256.New()
+	fmt.Fprintf(h, "%q %q %d %d", it.Hint, it.Full, it.hidden, it.refs)
+	for _, l := range it.Lines {
+		l.Tool = ""
+		fmt.Fprintf(h, " %#v", l)
+	}
+	for _, f := range it.Findings {
+		fmt.Fprintf(h, " %#v", f)
+	}
+	return [sha256.Size]byte(h.Sum(nil))
 }
 
 // builder makes the items of one review, under one limit for all their text.

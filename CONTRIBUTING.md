@@ -67,6 +67,7 @@ If you change `eval` or a package that it imports, also run `go vet ./...` and
 | `internal/clients` | The settings of Claude Code, Claude Desktop and Cursor |
 | `internal/jsonedit` | Changes one JSON value and keeps every other byte |
 | `internal/files` | Replaces files that other programs have open |
+| `packaging` | Writes the Homebrew and winget files of a release. Not in the program |
 | `eval` | Measures the review on recorded changes. A module of its own, not in the program |
 
 ## Rules that matter here
@@ -108,6 +109,18 @@ For maintainers, with `0.2.0` standing for the new version:
 The release workflow checks that the binary and the Windows version resource carry the
 tag's version, builds the archives into a draft release, attests them and then
 publishes the release.
+
+It also writes the files for Homebrew and winget, but sends them nowhere. Each time, the
+maintainer decides whether to publish them:
+
+1. Download `packages` from the workflow run: `gh run download <run> -n packages`.
+2. Homebrew: copy `homebrew/mcpstet.rb` to `Formula/mcpstet.rb` in
+   [homebrew-tap](https://github.com/achuong10/homebrew-tap), then try
+   `brew install achuong10/tap/mcpstet` on macOS. It must start without a warning.
+3. winget: run `winget validate --manifest winget`, try the files on Windows, then open a
+   pull request that adds them to `manifests/a/achuong10/mcpstet/0.2.0/` in
+   [winget-pkgs](https://github.com/microsoft/winget-pkgs).
+4. Name a way to install in the README only after it worked on a clean computer.
 
 By contributing, you agree that your work is licensed under the
 [Apache License 2.0](LICENSE).

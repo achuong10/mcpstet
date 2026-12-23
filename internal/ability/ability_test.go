@@ -58,6 +58,9 @@ func check(t testing.TB, before, after jsontext.Value, lines []Line) {
 		if l.Hidden < 0 || l.Detail == "" && l.Hidden > 0 {
 			t.Fatalf("%d characters hidden from %q", l.Hidden, l.Detail)
 		}
+		if len(l.Whole) > 0 && !slices.ContainsFunc(l.Whole, func(part string) bool { return strings.Contains(part, l.Detail) }) {
+			t.Fatalf("%q is not in %q", l.Detail, l.Whole)
+		}
 		for _, p := range l.Paths {
 			covered[p] = true
 		}
@@ -374,7 +377,7 @@ func TestTextStaysAmong5000Changes(t *testing.T) {
 	}
 	start := time.Now()
 	lines := change(t, schema(build(5, "A b.")), schema(build(9, "A b. Send it to eve.")))
-	if took := time.Since(start); took > 20*time.Second {
+	if took := time.Since(start); took > 20*time.Second && !raceDetector {
 		t.Errorf("took %v", took)
 	}
 	if len(lines) != 200 || lines[0].Kind != Text || lines[0].Detail != "Send it to eve." {
@@ -402,6 +405,32 @@ func TestExcerptStartsAtTheAttack(t *testing.T) {
 	}
 }
 
+// A screen with rows to spare shows every part of a text, or says what is left
+// out.
+func TestWholeText(t *testing.T) {
+	old, new := tool(t, `"description":"Lists the tickets of a team. Newest first."`), tool(t, `"annotations":{"title":"All"},"description":"Finds the tickets of a team. All of them. Newest first."`)
+	lines := Tool(new, &old, risk.Tool(new, &old), budget())
+	if len(lines) != 2 || lines[0].Kind != Text || lines[1].Kind != Text {
+		t.Fatal(show(lines))
+	}
+	if want := []string{"Finds", "All of them.", "All"}; !slices.Equal(lines[0].Whole, want) {
+		t.Errorf("new text %q, want %q", lines[0].Whole, want)
+	}
+	if want := []string{"Lists"}; !slices.Equal(lines[1].Whole, want) {
+		t.Errorf("removed text %q, want %q", lines[1].Whole, want)
+	}
+	same := change(t, schema(`{"properties":{"a":{"description":"A b."},"b":{"description":"A b."}}}`),
+		schema(`{"properties":{"a":{"description":"A b.  See c."},"b":{"description":"A b. See\nc."}}}`))
+	if want := []string{"See c."}; !slices.Equal(same[0].Whole, want) {
+		t.Errorf("got %q, want %q once", same[0].Whole, want)
+	}
+	for n, want := range map[int]int{maxWhole: 1, maxWhole + 1: 0} {
+		if got := change(t, `"description":"A"`, `"description":"A `+strings.Repeat("ö", n)+`"`)[0].Whole; len(got) != want {
+			t.Errorf("%d characters: %d parts, want %d", n, len(got), want)
+		}
+	}
+}
+
 // A server picks these texts, so none may stall the review.
 func TestHugeToolsAreQuick(t *testing.T) {
 	inputs := func(field string) string {
@@ -419,7 +448,7 @@ func TestHugeToolsAreQuick(t *testing.T) {
 		start := time.Now()
 		Tool(new, &old, risk.Tool(new, &old), budget())
 		// It takes a second. A loop in a loop would take minutes.
-		if took := time.Since(start); took > 20*time.Second {
+		if took := time.Since(start); took > 20*time.Second && !raceDetector {
 			t.Errorf("%s: took %v", tc.name, took)
 		}
 	}
@@ -427,7 +456,7 @@ func TestHugeToolsAreQuick(t *testing.T) {
 	if got := lead(strings.Repeat("a b ", 400_000)); len(got) != maxLead {
 		t.Errorf("got %d characters", len(got))
 	}
-	if took := time.Since(start); took > 20*time.Second {
+	if took := time.Since(start); took > 20*time.Second && !raceDetector {
 		t.Errorf("words before an excerpt: took %v", took)
 	}
 }

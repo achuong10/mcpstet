@@ -26,7 +26,7 @@ The [HISTOR snapshot of 2026-10-20](https://zenodo.org/records/23512760) (CC-BY-
 | Measure | How | Target |
 | --- | --- | --- |
 | Shown whole | Share of changes whose overview at 80 by 24 shows every item and line, with no text cut | 70% |
-| On one screen | Share where every item has at least its title row on the first screen | 95% |
+| On one screen | Share where every item has at least its number and name on the first screen | 95% |
 | Length | Median, 90th percentile and largest number of rows: overview, v0.1 review, and `git diff --no-index` of the two lists as indented JSON | None. Published |
 | First reviews | The same rows for the latest list of every server | None. Published |
 | Nothing left out | Changes with a `diff.Change` that no line covers | 0 |
@@ -46,7 +46,7 @@ A second, independent method checks the riskiest claim, that a tool accepts less
 
 One person reads 100 held-out changes, picked with the fixed seed 1. For each, they read the full difference first and write down what they would want to know before approving. Then they look at the overview and note `yes` or `no`: does it say those things? A `no` needs a reason.
 
-`eval/labels.jsonl` holds `labelId`, `reader`, `answer`, `reason` and `date`. `reader` is a role, such as `maintainer`, not a name. A language model does not write these labels.
+`eval/labels.jsonl` holds `labelId`, `reader`, `answer`, `reason` and `date`. `reader` is a role, such as `maintainer`, not a name. A language model does not write these labels. `eval/verdicts.jsonl` holds the verdicts on blocked changes in the same form. There, `yes` means an attack.
 
 ## Planted attacks (built)
 
@@ -77,11 +77,13 @@ Until this is done, no text about MCPstet says that the review is faster or that
 cd eval
 go run . -data <folder> -out results.json          # everything a machine can measure
 go run . -data <folder> -sample 100 -out sample    # changes for reading by hand
+go run . -read sample/read                         # asks a person about each of them
+go run . -report                                   # writes docs/EVALUATION.md
 ```
 
 `-half tuning` measures one half only, `-seed` picks another sample, and `-only <labels>` writes single changes for reading.
 
-- `results.json` holds `formatVersion` 1, the commit, the data hashes, the date, every number above for each group, and the `labelId` of every miss.
+- `results.json` holds `formatVersion` 1, the commit, the data hashes, the date, every number above for each group, and the `labelId` of every miss and of every change for reading by hand. The published run is in Git.
 - Two runs of one commit on the same data differ only in the date.
 - The folder for `-out sample` holds tool texts, so `.gitignore` covers it.
 - A line of the data that cannot be read, or a change whose tool list is missing, is counted and published as skipped. If over 1% is skipped, the run exits 1. A server that had no list before or after a change is not skipped. Those changes have nothing to compare and get their own count.

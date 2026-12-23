@@ -69,3 +69,29 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - The rows of v0.1 are what `mcpstet diff` prints for a change, and every item in full for a first review.
   - `-half`, `-seed` and `-only` are extra flags. A sample has a second folder with the blocked changes for the verdicts.
   - `TestImportRules` checks the released program only, so it skips `eval`, which starts `git`.
+- Change 12, 2026-12-22: tools with exactly the same change share one title, and rows that are left over show more of the new texts. Found by step 4b on the `tuning` half: 65% of the remote changes fit on one screen, mostly because one change was repeated in every tool. Approved by the user on 2026-12-22. Small gaps settled with it, under change 3:
+  - Names give way before the change itself does. Names that do not fit are in `+<n>` and in `list`.
+  - `ability.Line` gets `Whole`, every added or removed part of a text.
+  - Blank rows are left out where that lets everything show.
+  - More than 6 lines of an item can show once all other items have theirs.
+  - `eval` counts a tool as on one screen only if its number and name are there, not if it is one of `+<n>`.
+  - A fault from step 1a, found by a fuzz test: if a finding was only blanks at the end of a text, its excerpt was empty. It now starts at the first added word.
+- Change 13, 2026-12-22: small gaps settled while building 5a, under change 3:
+  - Outside Windows, `/tmp` and `/var/tmp` count as temporary folders too, because macOS names another one. Links are followed, but on Windows not a junction to a folder further down.
+  - The refusal comes before every other check of `guard on`, so also without a terminal.
+  - The first `mcpstet` on the `PATH` decides. If it is another program, later ones are not looked at.
+  - The Homebrew and winget files come from templates in `packaging`, a program that is not part of the release. CI installs and removes the formula on Linux, and `winget validate` was run by hand on Windows.
+  - The commands to install with them stay out of the README until they worked on a clean computer, as Installing says.
+- Change 14, 2026-12-22: small gaps settled while preparing 4c, under change 3:
+  - The published `results.json` is in Git, because it lists the `labelId` of every miss. `docs/EVALUATION.md` is written from it and from the answers, and a test fails if they differ.
+  - The verdicts are in `eval/verdicts.jsonl`, apart from the 100 labels, since the question is another one.
+  - `-read` asks the questions one by one. It shows the overview only after the reader typed what they want to know, and does not save those notes.
+  - The page exists before the readings are done and says that they are missing. 4c stays open until then.
+  - Shares of blocked and skipped changes are rounded up, not down.
+- Change 15, 2026-12-22: under 60 columns, `Open [1] before you approve.` moves to a row of its own if it does not fit, instead of losing the number. If rows are still free there, cut texts get them, as on wider screens. Found while building the browser panel. Reviews from 60 columns up stay the same.
+- Change 16, 2026-12-22: small gaps settled while building 5b, under change 3:
+  - Two of the four numbers are misses, both for local packages, because those are the servers that the guard protects.
+  - The picture is the review of `mcpstet demo` at 72 columns. `go test ./cmd/mcpstet -run TestReadmePicture -update` draws it again.
+  - Until the release, the one way to install is `go install` with `@main`, because the archives of v0.1.0 have no guard. The archives are under Checks for CI.
+  - Claude Desktop on Windows is listed with what was tried: servers start through the guard. Holding a change there is `not tested yet`.
+  - The checklists, the log form and the draft of the notes for 5c are in `release.md`. `scripts/practice-server.mjs` is a harmless server for the checks by hand.

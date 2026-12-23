@@ -8,6 +8,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"flag"
+	"fmt"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -56,7 +57,7 @@ func evaluate(t *testing.T, from source, args ...string) (code int, out, errs st
 	t.Helper()
 	out = filepath.Join(t.TempDir(), "out")
 	var stderr bytes.Buffer
-	code = run(append(args, "-out", out), from, &stderr)
+	code = run(append(args, "-out", out), from, nil, nil, &stderr)
 	return code, out, stderr.String()
 }
 
@@ -124,7 +125,7 @@ func TestArguments(t *testing.T) {
 	folder, from := madeUp(t, nil)
 	for _, args := range [][]string{{}, {"-data", folder}, {"-out", "x"}, {"-data", folder, "-out", "x", "y"}, {"-data", folder, "-out", "x", "-sample", "-1"}, {"-data", folder, "-out", "x", "-half", "other"}, {"-other"}} {
 		var stderr bytes.Buffer
-		if code := run(args, from, &stderr); code != exitInvalid || stderr.Len() == 0 {
+		if code := run(args, from, nil, nil, &stderr); code != exitInvalid || stderr.Len() == 0 {
 			t.Errorf("%q: exit %d", args, code)
 		}
 	}
@@ -364,15 +365,84 @@ func TestHalf(t *testing.T) {
 
 func TestCut(t *testing.T) {
 	for text, want := range map[string]bool{
-		`new text "a \" +5 b"`:             false,
-		`new text "a b" +5`:                true,
-		`[1] "a"  changed  (+2 lines)`:     true,
-		`[1] "+3" and "+4"  changed`:       false,
-		"Not opened yet: 2 of 2":           false,
-		"new names \"a\" \"b\" +12\nother": true,
+		`new text "a \" +5 b"`:                                  false,
+		`new text "a b" +5`:                                     true,
+		`[1] "a"  changed  (+2 lines)`:                          true,
+		`[1] "+3" and "+4"  changed`:                            false,
+		"Not opened yet: 2 of 2":                                false,
+		"new names \"a\" \"b\" +12\nother":                      true,
+		"accepts more: \"a\" and 2 more values":                 true,
+		"new text \"a\"\n      in 3 places\n[2] \"b\"  changed": true,
+		"removed text \"in 3 places\" in 2 places":              true,
+		"new text in 3 places:\n      \"a\" \"b\"":              false,
 	} {
 		if got := cut([]byte(text)); got != want {
 			t.Errorf("%q: %v", text, got)
+		}
+	}
+}
+
+func TestShownWhole(t *testing.T) {
+	list := func(text string) *catalog.Catalog {
+		c, err := parse([]byte(`[{"name":"a","description":"` + text + `","inputSchema":{"type":"object"}}]`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	for words, want := range map[int]bool{100: true, 1000: false} {
+		after := strings.TrimSpace(strings.Repeat("word ", words))
+		m := measure(&change{}, lists{before: list(""), after: list(after), servedNow: []byte("[]")})
+		if m.err != nil || !m.oneScreen || m.whole != want {
+			t.Errorf("%d words: %+v", words, m)
+		}
+	}
+}
+
+// An item that comes on the next page is not on one screen.
+func TestOneScreen(t *testing.T) {
+	list := func(n int, text string) *catalog.Catalog {
+		var tools []string
+		for i := range n {
+			tools = append(tools, fmt.Sprintf(`{"name":"tool%02d","description":"Text%s","inputSchema":{"type":"object"}}`, i, strings.Repeat(text, i+1)))
+		}
+		if text == "" {
+			tools = append(tools, `{"name":"zz_old","description":"Text","inputSchema":{"type":"object"}}`)
+		}
+		c, err := parse([]byte("[" + strings.Join(tools, ",") + "]"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	seen := map[bool]bool{}
+	for n := 1; n < 30; n++ {
+		l := lists{before: list(n, ""), after: list(n, " x"), servedNow: []byte("[]")}
+		r, err := display.NewReview("server", l.before, l.after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		screen, _ := r.Overview(width, height, 0, make([]bool, len(r.Items)))
+		want := bytes.Contains(screen, []byte("zz_old"))
+		if m := measure(&change{}, l); m.err != nil || m.oneScreen != want {
+			t.Errorf("%d tools: %+v, want %v\n%s", n, m, want, screen)
+		}
+		seen[want] = true
+	}
+	if len(seen) != 2 {
+		t.Error("only one outcome")
+	}
+}
+
+func TestNamesAll(t *testing.T) {
+	items := []display.Item{{Title: "instructions"}, {Names: []string{"a"}}, {Names: []string{"b"}}}
+	for screen, want := range map[string]bool{
+		"[1] instructions\n[2] \"a\"  changed\n[3] \"b\"  new":              true,
+		"The same change in 2 tools:\n      [2] \"a\" [3] \"b\"":            true,
+		"[1] instructions\nThe same change in 2 tools:\n      [2] \"a\" +1": false,
+	} {
+		if got := namesAll([]byte(screen), items); got != want {
+			t.Errorf("%q: %v", screen, got)
 		}
 	}
 }

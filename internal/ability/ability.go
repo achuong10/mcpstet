@@ -90,6 +90,10 @@ type Line struct {
 	// including those in Lead.
 	Hidden int
 	Rest   string
+	// Whole is every part of the new or removed text, of all places, for a
+	// screen with rows to spare. It is nil if that is more than a screen holds.
+	// The same part is in it once.
+	Whole []string
 }
 
 // line is a Line with what decides its place among others of its kind.

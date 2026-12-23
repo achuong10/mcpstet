@@ -3,6 +3,6 @@
 /dist/
 /eval/eval
 /eval/eval.exe
-/eval/results*.json
+/eval/results?*.json
 /eval/sample*/
 /eval/*.gz

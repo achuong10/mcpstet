@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
+PackageIdentifier: achuong10.mcpstet
+PackageVersion: {{.Version}}
+PackageLocale: en-US
+Publisher: achuong10
+PublisherUrl: https://github.com/achuong10
+PublisherSupportUrl: https://github.com/achuong10/mcpstet/issues
+PackageName: MCPstet
+PackageUrl: https://github.com/achuong10/mcpstet
+License: Apache-2.0
+LicenseUrl: https://github.com/achuong10/mcpstet/blob/v{{.Version}}/LICENSE
+ShortDescription: Holds back changes to the tools of MCP servers until you approve them.
+Moniker: mcpstet
+Tags:
+  - cli
+  - mcp
+  - security
+ReleaseNotesUrl: https://github.com/achuong10/mcpstet/releases/tag/v{{.Version}}
+InstallationNotes: |-
+  Protected servers need this program to start. Before you uninstall it, run: mcpstet guard off --all
+ManifestType: defaultLocale
+ManifestVersion: 1.12.0

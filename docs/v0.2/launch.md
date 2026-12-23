@@ -1,12 +1,12 @@
 # Launch
 
-Status: designed
-Owns: decisions 22 to 26; code: `.goreleaser.yaml`, `README.md`, `cmd/mcpstet/main.go`, `internal/guard/program.go`
+Status: built, apart from the project page and the release. [release.md](release.md) has the checklists
+Owns: decisions 22 to 26; code: `cmd/mcpstet/readme_test.go`, `.goreleaser.yaml`, `README.md`, `cmd/mcpstet/main.go`, `internal/guard/program.go`
 Uses: [apps](apps.md), [demo](demo.md), [evaluation](evaluation.md)
 
 This is what stands between a working guard and a stranger who uses it: installing, the first minute, the texts, and what has to be true before it is called released.
 
-## Installing (designed)
+## Installing (built)
 
 | Way | Command |
 | --- | --- |
@@ -17,14 +17,16 @@ This is what stands between a working guard and a stranger who uses it: installi
 
 - Each way is in the README only after it was used on a clean computer. Until then the README lists the others.
 - The Homebrew install must start on macOS without a security warning, although the program is not signed by Apple. If it cannot, macOS keeps the archive and its instructions.
-- The release workflow writes the Homebrew and winget files. Publishing them needs the maintainer's accounts and their approval each time.
+- The release workflow writes the Homebrew and winget files with `packaging`, a small program in this repository, and keeps them as the artifact `packages`. Publishing them needs the maintainer's accounts and their approval each time. [CONTRIBUTING.md](../../CONTRIBUTING.md#releasing) has the steps.
+- Homebrew gets a formula, not a cask. macOS checks a downloaded program that carries the quarantine mark. Homebrew sets that mark for casks only, so nothing has to switch the check off. Whether it starts on macOS without a warning is checked by hand in 5c.
+- Both say after the install that `mcpstet guard off --all` comes before uninstalling.
 - There is no script to pipe into a shell.
 
 **Updates must not break protected servers.** Package managers put each version in its own folder and delete the old one, but the settings of the apps hold the path of the program. So `guard on` writes the path that stays the same:
 
 1. Find `mcpstet` on the `PATH`. If it is the same file as the running program, after following links, use the path from the `PATH`, made absolute.
 2. Otherwise use the path of the running program, as today.
-3. If that path is in the system's folder for temporary files, stop before any server starts: `Install mcpstet first. This copy is in a temporary folder and would disappear.` Exit 3.
+3. If that path, or the running program, is in the system's folder for temporary files, stop before any server starts: `Install mcpstet first. This copy is in a temporary folder and would disappear.` Exit 3.
 
 A protected server whose program is gone gets the new path when `guard on` reviews it again, as built.
 
@@ -42,7 +44,7 @@ MCPstet holds back changes to your AI's tools until you approve them.
 
 `mcpstet --help` lists `demo` and `guard` first, then the commands for CI.
 
-## README (designed)
+## README (built)
 
 In this order:
 
@@ -108,7 +110,7 @@ If "Shown whole", "On one screen" or "Useful to a person" misses its target, the
 | An update is installed while an app is open | Nothing. Open sessions keep the old version, and the next start uses the new one | |
 | The new version cannot read the approvals | It cannot happen in v0.2: the file format stays at version 1 | |
 
-## Tests (designed)
+## Tests (first three rows and the last one built)
 
 | Case | Expected |
 | --- | --- |

@@ -173,3 +173,26 @@ jobs:
           grep "  $zip\$" checksums.txt
           unzip -p "$zip" example.json | jq -e '.change.id == "attack" and (.results | map(.state) == ["blocked", "blocked"])'
           test "$(ls mcpstet_*.tar.gz mcpstet_*.zip | wc -l)" = 6
+      - name: Write the Homebrew and winget files
+        run: |
+          go run ./packaging dist
+          cat dist/packages/homebrew/* dist/packages/winget/*
+      # From the archives of this build, since there is no release to take them from.
+      - name: Homebrew installs and removes the program
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_ANALYTICS: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew tap-new --no-git mcpstet/test
+          tap="$(brew --repository mcpstet/test)/Formula"
+          cp dist/packages/homebrew/mcpstet.rb "$tap/"
+          brew style mcpstet/test/mcpstet
+          go run ./packaging -url "file://$PWD/dist" dist
+          cp dist/packages/homebrew/mcpstet.rb "$tap/"
+          brew install mcpstet/test/mcpstet
+          test "$(command -v mcpstet)" = "$(brew --prefix)/bin/mcpstet"
+          mcpstet demo </dev/null
+          brew uninstall mcpstet
+          test ! -e "$(brew --prefix)/bin/mcpstet"
