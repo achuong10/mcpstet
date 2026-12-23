@@ -27,7 +27,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 4b | First run and one round of tuning | 4a | | 2a, 2b, 3a, 3b, 5a, 6a | Done (f95f671) |
 | 4c | Reading by hand and publishing the results | 4b | | 2a, 2b, 3a, 3b, 5a, 6a | prepared, needs the readings |
 | 5a | Homebrew, winget and a path that survives updates | 2b | | 3a, 4a, 4b, 4c, 6a, 6b | Done (2cc7eb0) |
-| 5b | The new README | 2b, 3a, 4c, 5a | | 3b, 6a, 6b | to do |
+| 5b | The new README | 2b, 3a, 4c, 5a | | 3b, 6a, 6b | Done (d01570e) |
 | 5c | Release gates and v0.2.0 | 3b, 5b | | 6a, 6b | prepared, needs a person: [release.md](release.md) |
 | 6a | Browser panel, in the site's repository | 3b | | 2a, 2b, 4a, 4b, 4c, 5a, 5b, 5c | to do |
 | 6b | Project page, in the site's repository | 4c, 6a | | 2a, 2b, 5a, 5b, 5c | to do |
