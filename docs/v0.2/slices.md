@@ -29,8 +29,8 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 5a | Homebrew, winget and a path that survives updates | 2b | | 3a, 4a, 4b, 4c, 6a, 6b | Done (2cc7eb0) |
 | 5b | The new README | 2b, 3a, 4c, 5a | | 3b, 6a, 6b | Done (d01570e) |
 | 5c | Release gates and v0.2.0 | 3b, 5b | | 6a, 6b | prepared, needs a person: [release.md](release.md) |
-| 6a | Browser panel, in the site's repository | 3b | | 2a, 2b, 4a, 4b, 4c, 5a, 5b, 5c | to do |
-| 6b | Project page, in the site's repository | 4c, 6a | | 2a, 2b, 5a, 5b, 5c | to do |
+| 6a | Browser panel, in the site's repository | 3b | | 2a, 2b, 4a, 4b, 4c, 5a, 5b, 5c | built and tested, goes live with 6b |
+| 6b | Project page, in the site's repository | 4c, 6a | | 2a, 2b, 5a, 5b, 5c | drafted, needs approval |
 
 Tier is filled by a difficulty rating, or left blank. Status is `to do`, `blocked (finding N)` while a design finding it depends on is unsettled, or `Done (<commit>)`.
 
