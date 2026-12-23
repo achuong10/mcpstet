@@ -9,6 +9,7 @@ import (
 
 	"github.com/achuong10/mcpstet/internal/demo"
 	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/achuong10/mcpstet/internal/page"
 )
 
 // errLeft means that the reader left the demo before its review.
@@ -54,7 +55,7 @@ func (a app) demo(args []string) (int, error) {
 		out.WriteString("\n" + protectYourOwn)
 		return a.print(out.Bytes(), exitOK)
 	}
-	err = a.ask(r)
+	err = a.ask(r, page.About{})
 	var f failure
 	if err != nil && (!errors.As(err, &f) || f.code != exitDeclined) {
 		return 0, err

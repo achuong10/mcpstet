@@ -6,8 +6,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// startBrowser opens a link.
-func startBrowser(url string) error {
+// Browser opens a link.
+func Browser(url string) error {
 	verb, err := windows.UTF16PtrFromString("open")
 	if err != nil {
 		return err

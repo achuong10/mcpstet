@@ -171,8 +171,8 @@ package page
 // Page is one tab that shows reviews, one after the other.
 type Page struct{ /* server, key, state */ }
 
-// Open serves the page and starts the browser.
-func Open() (*Page, error)
+// Open serves the page and opens its link with start: Browser, or a test.
+func Open(start func(url string) error) (*Page, error)
 
 // Reopen starts the browser with a new link. The old page can do nothing more.
 func (p *Page) Reopen() error

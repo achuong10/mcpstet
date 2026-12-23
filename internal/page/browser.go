@@ -10,9 +10,9 @@ import (
 	"time"
 )
 
-// startBrowser opens a link. Other people on this computer can see the
+// Browser opens a link. Other people on this computer can see the
 // arguments of a program, so the link is not one where the system allows it.
-func startBrowser(url string) error {
+func Browser(url string) error {
 	cmd := exec.Command("xdg-open", url)
 	if runtime.GOOS == "darwin" {
 		cmd = exec.Command("/usr/bin/osascript", "-")

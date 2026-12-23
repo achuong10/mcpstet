@@ -38,6 +38,7 @@ func TestMain(m *testing.M) {
 }
 
 func fakeServer(file string) {
+	os.WriteFile(file+".started", nil, 0o600)
 	in := bufio.NewReader(os.Stdin)
 	for {
 		line, err := in.ReadBytes('\n')

@@ -2,6 +2,7 @@ package page
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -30,6 +31,8 @@ type About struct {
 	Number, Of int
 	// Blocked means that the server is stopped.
 	Blocked bool
+	// Notes are what the terminal says outside of the review.
+	Notes []display.Note
 }
 
 // content is a review as the page gets it.
@@ -89,7 +92,7 @@ func describe(r display.Review, about About) content {
 	if about.Of > 1 {
 		c.Step = strings.TrimPrefix(fmt.Sprintf("%s, server %d of %d", about.App, about.Number, about.Of), ", ")
 	}
-	for _, n := range r.Notes {
+	for _, n := range slices.Concat(r.Notes, about.Notes) {
 		if n.Label == display.NoteCandidate {
 			c.Digest = n.Text
 			continue

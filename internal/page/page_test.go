@@ -47,7 +47,7 @@ type tab struct {
 func openTab(t *testing.T) *tab {
 	t.Helper()
 	b := &tab{t: t}
-	p, err := open(func(url string) error { b.link = url; return nil })
+	p, err := Open(func(url string) error { b.link = url; return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +369,7 @@ func TestMovedToTheTerminal(t *testing.T) {
 
 func TestNoBrowser(t *testing.T) {
 	want := errors.New("no browser")
-	if p, err := open(func(string) error { return want }); p != nil || !errors.Is(err, want) {
+	if p, err := Open(func(string) error { return want }); p != nil || !errors.Is(err, want) {
 		t.Error(p, err)
 	}
 }

@@ -17,6 +17,9 @@ const maxAnswer = 1024
 // errInterrupted means the reviewer pressed Ctrl+C.
 var errInterrupted = errors.New("interrupted")
 
+// errElsewhere means that the answer came from somewhere else.
+var errElsewhere = errors.New("answered elsewhere")
+
 // confirmer gets a decision from the reviewer. It is an interface so tests can
 // answer. There is deliberately no flag that skips it.
 type confirmer interface {
@@ -31,6 +34,8 @@ type confirmer interface {
 	// answer reads one line. At the end of input it returns io.EOF, also if
 	// there is something before it.
 	answer() (string, error)
+	// answerUntil is answer, but returns errElsewhere once done is closed.
+	answerUntil(done <-chan struct{}) (string, error)
 	// stopped gets a signal when the reviewer presses Ctrl+C while nothing is
 	// being read. It is nil if that ends the program anyway.
 	stopped() <-chan os.Signal
@@ -44,6 +49,9 @@ type terminal struct {
 	start    sync.Once
 	requests chan chan<- line
 	stop     chan os.Signal
+	// pending gets the line that is being read, or is nil. A read goes on when
+	// nobody waits for it anymore, so the next answer takes it over.
+	pending chan line
 }
 
 type line struct {
@@ -70,7 +78,14 @@ func (t *terminal) size() (width, height int) {
 	return width, height
 }
 
-func (t *terminal) discard() error { return discardInput(t.in) }
+func (t *terminal) discard() error {
+	select {
+	case <-t.pending:
+		t.pending = nil
+	default:
+	}
+	return discardInput(t.in)
+}
 
 func (t *terminal) stopped() <-chan os.Signal { return t.stop }
 
@@ -89,25 +104,28 @@ func (t *terminal) begin() {
 
 // answer reads one line from the reviewer. Nothing reads ahead, so discard can
 // throw away all that was typed before the question.
-func (t *terminal) answer() (string, error) {
+func (t *terminal) answer() (string, error) { return t.answerUntil(nil) }
+
+func (t *terminal) answerUntil(done <-chan struct{}) (string, error) {
 	t.begin()
 	select {
 	case <-t.stop: // pressed before the question
 		return "", errInterrupted
 	default:
 	}
-	// Room for one, so that feed can end a read that nobody waits for.
-	reply := make(chan line, 1)
-	select {
-	case t.requests <- reply:
-	case <-t.stop:
-		return "", errInterrupted
+	if t.pending == nil {
+		// Room for one, so that feed can end a read that nobody waits for.
+		t.pending = make(chan line, 1)
+		t.requests <- t.pending // feed waits for it, since nothing is pending
 	}
 	select {
-	case l := <-reply:
+	case l := <-t.pending:
+		t.pending = nil
 		return l.text, l.err
 	case <-t.stop:
 		return "", errInterrupted
+	case <-done:
+		return "", errElsewhere
 	}
 }
 

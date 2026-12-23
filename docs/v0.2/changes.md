@@ -120,3 +120,11 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - For `guard on` without a finding in the changes of a server that was approved before, the title says that it changed since then.
   - An empty list of inputs of a new tool is only in the technical details.
   - The policy also allows images inside the page itself, for an empty icon. Without it, Firefox reports a fault.
+- Change 21, 2026-12-22: small gaps in how the commands use the page, decided while building step 7c:
+  - The first line in the terminal is `<server> is ready for its first review.` or `<server> has tools to review.` where `has changes` would be wrong.
+  - Anything else that is typed while the page is open repeats what can be typed. `q` does not refuse there, because the page has a button for it.
+  - What the terminal says outside of the review is also on the page: links in an export to schemas elsewhere, and a file with variables that MCPstet did not read.
+  - The last page also lists servers that could not be started, also those from before the first review.
+  - `guard on` reads the next server ahead with `--terminal` too. What it has to say about it comes when it is its turn. The same server in two apps is not read ahead, because the first review can change what is held for it.
+  - `guard off` says how many changes were waiting, and that the app now gets them without a review.
+  - The end of a command does not wait for a page whose tab was closed.

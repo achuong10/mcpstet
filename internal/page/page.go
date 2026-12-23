@@ -70,6 +70,10 @@ type Page struct {
 	twice   bool
 	// told is closed when the page got the last state.
 	told chan struct{}
+	// waiting is how many requests wait for a new state, and seen when the page
+	// last asked for anything.
+	waiting int
+	seen    time.Time
 }
 
 // state is what the page shows. A new one has a higher version.
@@ -96,10 +100,9 @@ type review struct {
 	approved bool
 }
 
-// Open serves the page and starts the browser.
-func Open() (*Page, error) { return open(startBrowser) }
-
-func open(start func(url string) error) (*Page, error) {
+// Open serves the page and opens its link with start, which is Browser outside
+// of tests.
+func Open(start func(url string) error) (*Page, error) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -223,9 +226,10 @@ func (p *Page) Say(m Message) {
 func (p *Page) Close(m Message) {
 	p.mu.Lock()
 	p.set("end", "", m)
-	open := p.session != ""
+	// Nobody is there if the tab was closed.
+	there := p.waiting > 0 || time.Since(p.seen) < goodbye
 	p.mu.Unlock()
-	if open {
+	if there {
 		select {
 		case <-p.told:
 		case <-time.After(goodbye):
@@ -368,6 +372,7 @@ func (w *review) done() bool {
 // allowed checks the second value. It needs the lock.
 func (p *Page) allowed(w http.ResponseWriter, r *http.Request) bool {
 	if p.session != "" && same(r.Header.Get(header), p.session) {
+		p.seen = time.Now()
 		return true
 	}
 	refuse(w, http.StatusForbidden, "old")
@@ -378,6 +383,12 @@ func (p *Page) allowed(w http.ResponseWriter, r *http.Request) bool {
 func (p *Page) state(w http.ResponseWriter, r *http.Request) {
 	after, _ := strconv.Atoi(r.URL.Query().Get("after"))
 	late := time.After(patience)
+	count := func(n int) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.waiting += n
+		p.seen = time.Now()
+	}
 	for waiting := true; ; {
 		p.mu.Lock()
 		if !p.allowed(w, r) {
@@ -399,13 +410,19 @@ func (p *Page) state(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
+		count(1)
 		select {
 		case <-changed:
 		case <-late:
 			waiting = false
 		case <-r.Context().Done():
+			// The tab was closed, or the browser with it.
+			p.mu.Lock()
+			p.waiting, p.seen = p.waiting-1, time.Time{}
+			p.mu.Unlock()
 			return
 		}
+		count(-1)
 	}
 }
 

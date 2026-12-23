@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/achuong10/mcpstet/internal/demo"
+	"github.com/achuong10/mcpstet/internal/page"
 )
 
 var update = flag.Bool("update", false, "draw the README's picture again")
@@ -52,7 +53,7 @@ func TestReadmePicture(t *testing.T) {
 	}
 	var out bytes.Buffer
 	a := app{stdout: &out, color: true, confirm: &player{width: 72, height: 24, inputs: []string{"q"}}}
-	if err := a.ask(result.Review); err == nil {
+	if err := a.ask(result.Review, page.About{}); err == nil {
 		t.Fatal("nobody approved")
 	}
 	want := draw(t, out.String())

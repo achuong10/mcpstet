@@ -20,6 +20,7 @@ import (
 	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/diff"
 	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/achuong10/mcpstet/internal/page"
 )
 
 // Exit codes. CI must treat everything except exitOK as a failure.
@@ -62,9 +63,11 @@ Options:
   --name     Server name that selects the baseline (required)
   --dir      Project folder that holds .mcpstet (default: current folder)
   --json     Print one JSON object on standard output (verify and diff)
+  --terminal Review in the terminal, not in the browser (snapshot and approve)
 
 verify and diff read standard input when the file is "-".
-snapshot and approve show one screen, with every tool in full behind its number.
+snapshot and approve open the review in your browser. Without one, over SSH or
+with --terminal, it is in the terminal.
 Colors are used in a terminal unless NO_COLOR is set.
 
 The export:
@@ -112,6 +115,9 @@ type app struct {
 	// program finds the path that the settings of an app get. It is nil outside
 	// of tests, which run from a temporary folder.
 	program func() (string, error)
+	// tab shows the reviews in the browser. It is nil if they are in the
+	// terminal.
+	tab *tab
 }
 
 func main() {
@@ -122,6 +128,7 @@ func main() {
 		confirm:  newTerminal(os.Stdin, os.Stdout),
 		color:    useColor(os.Stdout),
 		errColor: useColor(os.Stderr),
+		tab:      defaultTab(os.Getenv),
 	}
 	os.Exit(a.run(os.Args[1:]))
 }
@@ -137,6 +144,11 @@ func useColor(f *os.File) bool {
 
 func (a app) run(args []string) int {
 	code, err := a.command(args)
+	if err != nil {
+		a.tab.problem("There was a problem", err)
+	}
+	// Without a wait for the page, so that the text below comes at once.
+	defer a.tab.close()
 	if err == nil {
 		return code
 	}
@@ -186,27 +198,34 @@ func (a app) command(args []string) (int, error) {
 		return 0, failed(pathError("project folder", in.dir, err))
 	}
 	defer store.Close()
-	a.warnings(candidate)
+	warnings := a.warnings(candidate)
+	if in.terminal {
+		a.tab = nil
+	}
 
 	switch name {
 	case "snapshot":
-		return a.snapshot(store, in, candidate)
+		return a.snapshot(store, in, candidate, warnings)
 	case "approve":
-		return a.approve(store, in, candidate)
+		return a.approve(store, in, candidate, warnings)
 	}
 	return a.compare(store, in, candidate, name == "diff")
 }
 
-// warnings prints what the reviewer should know about an export.
-func (a app) warnings(candidate *catalog.Catalog) {
+// warnings prints what the reviewer should know about an export, and returns it
+// for the page.
+func (a app) warnings(candidate *catalog.Catalog) []display.Note {
+	var notes []display.Note
 	var b bytes.Buffer
 	display.ExternalRefs(&b, candidate)
 	for line := range strings.Lines(b.String()) {
+		notes = append(notes, display.Note{Label: "Warning", Text: strings.TrimPrefix(strings.TrimSpace(line), "mcpstet: warning: ")})
 		if a.errColor {
 			line = display.Warn(strings.TrimSuffix(line, "\n")) + "\n"
 		}
 		io.WriteString(a.stderr, line)
 	}
+	return notes
 }
 
 // compare implements verify and diff.
@@ -270,7 +289,7 @@ func (a app) nextSteps(in input, full bool) {
 	io.WriteString(a.stderr, text)
 }
 
-func (a app) snapshot(store *baseline.Store, in input, candidate *catalog.Catalog) (int, error) {
+func (a app) snapshot(store *baseline.Store, in input, candidate *catalog.Catalog, warnings []display.Note) (int, error) {
 	exists := fmt.Errorf("%s already exists; to change it, run %s", baseline.Path(in.server), commandLine("approve", in))
 	switch _, err := store.Read(in.server); {
 	case err == nil:
@@ -294,7 +313,10 @@ func (a app) snapshot(store *baseline.Store, in input, candidate *catalog.Catalo
 	if err != nil {
 		return 0, invalid(err)
 	}
-	if err := a.ask(review); err != nil {
+	if err := a.ask(review, page.About{Command: page.Snapshot, Notes: warnings}); err != nil {
+		if errors.Is(err, errDeclined) {
+			a.tab.say("The tools of "+in.server+" were not saved", "Nothing was written.")
+		}
 		return 0, err
 	}
 	err = store.Create(in.server, data)
@@ -304,10 +326,11 @@ func (a app) snapshot(store *baseline.Store, in input, candidate *catalog.Catalo
 	if err != nil {
 		return 0, failed(fmt.Errorf("baseline not written: %w", err))
 	}
+	a.tab.say("The tools of "+in.server+" are saved", "Commit "+display.Line(baselinePath(in))+", so that CI checks every later export against it.")
 	return a.print([]byte("Wrote "+baselinePath(in)+"\nCommit it, so that CI checks every later export against it.\n"), exitOK)
 }
 
-func (a app) approve(store *baseline.Store, in input, candidate *catalog.Catalog) (int, error) {
+func (a app) approve(store *baseline.Store, in input, candidate *catalog.Catalog, warnings []display.Note) (int, error) {
 	approved, reviewed, err := load(store, in)
 	if err != nil {
 		return 0, err
@@ -328,12 +351,16 @@ func (a app) approve(store *baseline.Store, in input, candidate *catalog.Catalog
 	if err != nil {
 		return 0, invalid(err)
 	}
-	if err := a.ask(review); err != nil {
+	if err := a.ask(review, page.About{Command: page.Approve, Notes: warnings}); err != nil {
+		if errors.Is(err, errDeclined) {
+			a.tab.say("The approved list of "+in.server+" stays as it was", "Nothing was written. CI reports these changes until somebody approves them or the server is as before.")
+		}
 		return 0, err
 	}
 	if err := store.Replace(in.server, reviewed, data); err != nil {
 		return 0, failed(fmt.Errorf("baseline not replaced: %w", err))
 	}
+	a.tab.say(in.server+" is approved", "Commit "+display.Line(baselinePath(in))+" together with the export, so that CI passes.")
 	return a.print([]byte("Updated "+baselinePath(in)+"\nCommit it together with the export, so that CI passes.\n"), exitOK)
 }
 

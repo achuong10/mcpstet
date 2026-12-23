@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/achuong10/mcpstet/internal/page"
 )
 
 var (
@@ -43,10 +44,15 @@ func (a app) prompt(question string) (string, error) {
 
 // ask shows a review, lets the reader open its items, and returns nil only if
 // they approve it. It takes the numbers and what was opened from r, which does
-// not change until the end.
-func (a app) ask(r display.Review) error {
+// not change until the end. The review is in the browser if there is one.
+func (a app) ask(r display.Review, about page.About) error {
 	// From before the first row, so that Ctrl+C always gets an answer.
 	a.confirm.begin()
+	if a.tab != nil && a.tab.start != nil {
+		if here, err := a.askOnPage(r, about); !here {
+			return err
+		}
+	}
 	r.Color = a.color
 	c := conversation{app: a, r: r, opened: make([]bool, len(r.Items))}
 	err := c.run()

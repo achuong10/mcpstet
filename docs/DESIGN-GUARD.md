@@ -283,13 +283,13 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 
 | Command | Options | Writes |
 | --- | --- | --- |
-| `guard on [server...]` (change 2) | `--app`, `--config`, `--timeout <seconds>`, `--no-notify` | Approvals, client settings |
+| `guard on [server...]` (change 2) | `--app`, `--config`, `--timeout <seconds>`, `--no-notify`, `--terminal` | Approvals, client settings |
 | `guard off [server...]` | `--app`, `--config`, `--all` | Client settings. Approvals are kept |
-| `guard review [server]` | `--seen`, with a server | Approvals |
+| `guard review [server]` | `--seen`, with a server; `--terminal` | Approvals |
 | `guard status` | `--app`, `--config`, `--json` | Never |
 | `guard run` | `--id`, `--shared <sha256>`, `--no-notify`, `--` | Held changes. Used by the client, not by people |
 
-`guard on` and `guard review` need an interactive terminal, and no option skips the question. `guard off` without a server or `--all` is an error.
+`guard on` and `guard review` need an interactive terminal, and no option skips the question. The review itself opens [in the browser](v0.2/page.md#when-the-page-opens), or in the terminal with `--terminal`. `guard off` without a server or `--all` is an error.
 
 Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard status` exits 1 when something is held or blocked. `guard run` exits 1 when the server is blocked, 3 when it cannot start, and otherwise with the server's own code.
 

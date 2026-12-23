@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/achuong10/mcpstet/internal/baseline"
@@ -19,6 +21,7 @@ import (
 	"github.com/achuong10/mcpstet/internal/display"
 	"github.com/achuong10/mcpstet/internal/gate"
 	"github.com/achuong10/mcpstet/internal/guard"
+	"github.com/achuong10/mcpstet/internal/page"
 	"github.com/achuong10/mcpstet/internal/risk"
 )
 
@@ -36,6 +39,7 @@ Usage:
   mcpstet guard off <server...>  Take the guard away (--all for every server)
 
 Options:
+  --terminal           Review in the terminal, not in the browser (on, review)
   --app <name>         Only claude-code, claude-desktop or cursor (on, off,
                        status)
   --config <file>      Use another settings file with mcpServers (on, off, status)
@@ -80,6 +84,8 @@ type guardInput struct {
 	all     bool
 	json    bool
 	seen    bool
+	// terminal keeps the reviews out of the browser.
+	terminal bool
 }
 
 func (a app) guard(args []string) (int, error) {
@@ -102,6 +108,9 @@ func (a app) guard(args []string) (int, error) {
 	}
 	if err != nil {
 		return 0, invalid(err)
+	}
+	if in.terminal {
+		a.tab = nil
 	}
 	if command == "review" {
 		return a.guardReview(in)
@@ -126,6 +135,9 @@ func parseGuard(command string, args []string) (guardInput, error) {
 	if command != "review" {
 		flags.StringVar(&in.config, "config", "", "")
 		flags.StringVar(&in.app, "app", "", "")
+	}
+	if command == "on" || command == "review" {
+		flags.BoolVar(&in.terminal, "terminal", false, "")
 	}
 	switch command {
 	case "on":
@@ -254,8 +266,24 @@ func (a app) guardOn(c computer, in guardInput) (int, error) {
 	}
 
 	var changed []clients.App
-	for _, s := range chosen {
-		err := a.protect(s, program, in)
+	var ahead *reading
+	for i, s := range chosen {
+		now := ahead
+		if ahead = nil; now == nil {
+			now = startReading(s, in.timeout)
+		}
+		if !now.ready() {
+			a.tab.wait("Starting "+display.Line(s.Name)+" to read its tools", "The first start can take a while if it has to download the server.")
+		}
+		err := now.wait(a)
+		if err == nil {
+			// The next one can start while the person reads. What is held for
+			// the same server in another app can change with this review.
+			if i+1 < len(chosen) && chosen[i+1].ID != s.ID {
+				ahead = startReading(chosen[i+1], in.timeout)
+			}
+			err = a.protect(s, now, program, in, page.About{Command: page.GuardOn, App: appName(s.from.App), Number: i + 1, Of: len(chosen)})
+		}
 		if err == nil {
 			if !slices.Contains(changed, s.from.App) {
 				changed = append(changed, s.from.App)
@@ -263,9 +291,13 @@ func (a app) guardOn(c computer, in guardInput) (int, error) {
 			continue
 		}
 		code = a.oneFailed(s.Name, err, code)
-		if errors.Is(err, errStopped) {
+		if over(err) {
+			a.tab.stopped()
 			break
 		}
+	}
+	if ahead != nil {
+		ahead.end()
 	}
 	if len(changed) > 0 {
 		a.say("\n")
@@ -280,6 +312,7 @@ func (a app) guardOn(c computer, in guardInput) (int, error) {
 // code for all of them: a failure counts more than a refusal.
 func (a app) oneFailed(name string, err error, code int) int {
 	fmt.Fprintf(a.stderr, "mcpstet: %s: %s\n", display.Line(name), display.Line(err.Error()))
+	a.tab.problem("There was a problem with "+display.Line(name), err)
 	var f failure
 	if errors.As(err, &f) && (code == exitOK || f.code == exitFailed) {
 		return f.code
@@ -287,46 +320,118 @@ func (a app) oneFailed(name string, err error, code int) int {
 	return code
 }
 
-// protect reads one server, asks for a review and puts the guard in front.
-func (a app) protect(s configured, program string, in guardInput) error {
+// reading is one server that is started to read its tools. guard on reads the
+// next server while the person reviews the one before, so what this has to say
+// waits for its turn.
+type reading struct {
+	command []string
+	// held is what was held before the server started.
+	held []byte
+
+	stop chan os.Signal
+	done chan struct{}
+	// list and err are set when done is closed.
+	list *catalog.Catalog
+	err  error
+
+	mu    sync.Mutex
+	early bytes.Buffer
+	to    io.Writer // nil before its turn
+}
+
+func (r *reading) say(format string, args ...any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.to != nil {
+		fmt.Fprintf(r.to, format, args...)
+		return
+	}
+	fmt.Fprintf(&r.early, format, args...)
+}
+
+// startReading starts a server and reads it in the background.
+func startReading(s configured, timeout int) *reading {
+	r := &reading{stop: make(chan os.Signal, 1), done: make(chan struct{})}
 	from := ""
 	if s.from.App != clients.OtherFile {
 		from = " (" + s.from.App.String() + ")"
 	}
-	a.say("\nStarting %s%s to read its tools...\n", display.Line(s.Name), from)
+	r.say("\nStarting %s%s to read its tools...\n", display.Line(s.Name), from)
 	if s.EnvFile != "" {
-		a.say("This server also loads %s, which MCPstet did not read. If it fails or lists\nfewer tools, set those variables in this terminal and run mcpstet guard on again.\n", display.Line(s.EnvFile))
+		r.say("This server also loads %s, which MCPstet did not read. If it fails or lists\nfewer tools, set those variables in this terminal and run mcpstet guard on again.\n", display.Line(s.EnvFile))
 	}
 	command, env, dir, err := s.Launch()
-	if err != nil {
-		return failed(err)
+	if err == nil {
+		r.command = command
+		r.held, err = heldBefore(s.ID)
 	}
-	rawHeld, err := heldBefore(s.ID)
 	if err != nil {
-		return failed(err)
+		r.err = err
+		close(r.done)
+		return r
 	}
-	list, err := guard.Reader{
-		Command: command, Env: env, Dir: dir, Version: version(),
-		Timeout: time.Duration(in.timeout) * time.Second,
-		Stop:    a.confirm.stopped(),
-		Slow: func() {
-			a.say("Still starting. The first start can take a while if it has to download the server.\n")
-		},
-	}.Read()
-	if errors.Is(err, guard.ErrStopped) {
+	go func() {
+		defer close(r.done)
+		r.list, r.err = guard.Reader{
+			Command: command, Env: env, Dir: dir, Version: version(),
+			Timeout: time.Duration(timeout) * time.Second,
+			Stop:    r.stop,
+			Slow: func() {
+				r.say("Still starting. The first start can take a while if it has to download the server.\n")
+			},
+		}.Read()
+		if e, ok := errors.AsType[*guard.ReadError](r.err); ok && len(e.Tail) > 0 {
+			r.say("The end of its error output:\n")
+			for _, line := range e.Tail {
+				r.say("  | %s\n", display.Line(strings.TrimRight(line, "\r")))
+			}
+		}
+	}()
+	return r
+}
+
+// end stops the server if it still runs.
+func (r *reading) end() {
+	r.stop <- os.Interrupt
+	<-r.done
+}
+
+// ready reports whether the server was read.
+func (r *reading) ready() bool {
+	select {
+	case <-r.done:
+		return true
+	default:
+		return false
+	}
+}
+
+// wait gives the reading its turn in the terminal and waits for its end.
+// Ctrl+C stops it.
+func (r *reading) wait(a app) error {
+	r.mu.Lock()
+	r.to = a.stdout
+	a.stdout.Write(r.early.Bytes())
+	r.mu.Unlock()
+	select {
+	case <-r.done:
+	case <-a.confirm.stopped():
+		r.end()
 		return declined(errStopped)
 	}
-	var readError *guard.ReadError
-	if errors.As(err, &readError) && len(readError.Tail) > 0 {
-		a.say("The end of its error output:\n")
-		for _, line := range readError.Tail {
-			a.say("  | %s\n", display.Line(strings.TrimRight(line, "\r")))
-		}
+	switch {
+	case errors.Is(r.err, guard.ErrStopped):
+		return declined(errStopped)
+	case r.err != nil:
+		return failed(r.err)
 	}
-	if err != nil {
-		return failed(err)
-	}
+	return nil
+}
 
+// protect asks for a review of a server that was read, and puts the guard in
+// front.
+func (a app) protect(s configured, read *reading, program string, in guardInput, about page.About) error {
+	list := read.list
 	approved, raw, err := approvedBefore(s.ID)
 	if err != nil {
 		return failed(err)
@@ -346,13 +451,19 @@ func (a app) protect(s configured, program string, in guardInput) error {
 	}
 	start := startOf(s.Server)
 	// The command itself, since it can hold what the settings only refer to.
-	start.Package = risk.Package(command)
+	start.Package = risk.Package(read.command)
 	review, err := display.Subject{Server: label, Approved: approved, List: list, Start: &start, Notes: notes}.Review()
 	if err != nil {
 		return invalid(err)
 	}
 	a.say("\n")
-	if err := a.ask(review); err != nil {
+	if s.EnvFile != "" {
+		about.Notes = append(about.Notes, display.Note{Text: "This server also loads " + display.Line(s.EnvFile) + ", which MCPstet did not read. If tools are missing here, set those variables in the terminal and run mcpstet guard on again."})
+	}
+	if err := a.ask(review, about); err != nil {
+		if errors.Is(err, errDeclined) {
+			a.refusedOnPage(s, label, dangerous(review))
+		}
 		return err
 	}
 	store, err := guard.Create(s.ID)
@@ -363,7 +474,7 @@ func (a app) protect(s configured, program string, in guardInput) error {
 	if err := store.Approve(raw, list); err != nil {
 		return failed(err)
 	}
-	dropped, err := store.DropHeld(rawHeld)
+	dropped, err := store.DropHeld(read.held)
 	if err != nil {
 		return failed(err)
 	}
@@ -373,20 +484,46 @@ func (a app) protect(s configured, program string, in guardInput) error {
 	if err := s.from.Protect(s.Server, program, in.quiet); err != nil {
 		return failed(fmt.Errorf("the tools are approved, but the guard is not in front yet: %w; run mcpstet guard on again", err))
 	}
+	title, lines := label+" is protected", []string{"To use it, " + restart(s.from.App)}
 	if loaders != nil {
 		a.say("Approved. %s is partly protected.\n%s", label, partlyProtected)
+		title, lines = label+" is partly protected", append(lines, oneLine(partlyProtected))
 	} else {
 		a.say("Approved. %s is protected.\n", label)
 	}
 	if !dropped {
 		a.say("An open session held more changes while you were reading. Run mcpstet guard review %s\nto see them.\n", label)
+		lines = append(lines, "An open session held more changes while you were reading. Run mcpstet guard review "+label+" to see them.")
 	}
 	if s.Scope == clients.Shared {
 		// Its advice would remove the guard or the project's own entry.
 		a.say("The project shares this server. Your approval here took the place of Claude Code's\nown question about it.\nClaude Code may now warn that %s is defined in two scopes. That is expected.\nDo not remove either one. To undo this, run mcpstet guard off %s.\n", label, label)
+		lines = append(lines, "The project shares this server. Claude Code may now warn that "+label+" is defined in two scopes. That is expected. Do not remove either one. To undo this, run mcpstet guard off "+label+".")
 	}
+	a.tab.say(title, lines...)
 	return nil
 }
+
+// refusedOnPage says what is true after a server was not approved.
+func (a app) refusedOnPage(s configured, label string, dangerous bool) {
+	app := appName(s.from.App)
+	if s.Guard != nil {
+		a.tab.say(label+" stays as it was", "Nothing was written. What you approved before is still in place.")
+		return
+	}
+	user := app
+	if app == "" {
+		app, user = "its settings", "Your app"
+	}
+	lines := []string{"Nothing was written. " + user + " still runs this server without the guard."}
+	if dangerous {
+		lines = append(lines, "If you do not trust it, remove it from "+app+". It is set up in "+display.Line(s.from.File)+".")
+	}
+	a.tab.say(label+" is not protected", lines...)
+}
+
+// oneLine is a text for the terminal without its line breaks.
+func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
 
 // typeable matches the names that a person can be asked to type.
 var typeable = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -524,12 +661,22 @@ func (a app) guardOff(c computer, in guardInput) (int, error) {
 	}
 	done := 0
 	for _, s := range chosen {
+		waiting := 0
+		if state, err := stateOf(s.ID); err == nil {
+			waiting = state.Held.Count()
+		}
 		if err := s.from.Unprotect(s.Server); err != nil {
 			code = a.oneFailed(s.Name, failed(err), code)
 			continue
 		}
 		done++
 		a.say("%s is no longer protected.\n", display.Line(s.Name))
+		switch {
+		case waiting == 1:
+			a.say("  1 change was waiting for your review. The app now gets it without one.\n")
+		case waiting > 1:
+			a.say("  %d changes were waiting for your review. The app now gets them without one.\n", waiting)
+		}
 	}
 	if done > 0 {
 		a.say("Your approvals are kept. The change takes effect when the servers reconnect.\n")
@@ -555,6 +702,12 @@ func (a app) guardReview(in guardInput) (int, error) {
 			return 0, invalid(fmt.Errorf("%d servers are named %s; use one of these instead: %s", len(chosen), name, strings.Join(chosen, ", ")))
 		}
 	}
+	var asking []string
+	for _, id := range chosen {
+		if state, err := stateOf(id); err == nil && state.Held.Count() > 0 {
+			asking = append(asking, id)
+		}
+	}
 	code, waiting := exitOK, false
 	for _, id := range chosen {
 		label := id
@@ -565,12 +718,17 @@ func (a app) guardReview(in guardInput) (int, error) {
 		if in.seen {
 			review = a.reviewSeen
 		}
-		found, err := review(id, label)
+		about := page.About{Command: page.GuardReview, App: appName(appOf(id)), Number: 1, Of: len(asking)}
+		if i := slices.Index(asking, id); i > 0 {
+			about.Number = i + 1
+		}
+		found, err := review(id, label, about)
 		waiting = waiting || found
 		if err != nil {
 			code = a.oneFailed(label, err, code)
 		}
-		if errors.Is(err, errStopped) {
+		if over(err) {
+			a.tab.stopped()
 			break
 		}
 	}
@@ -586,7 +744,7 @@ func (a app) guardReview(in guardInput) (int, error) {
 
 // reviewHeld shows the held changes of one server and approves them if the
 // person says so. It reports whether there were any.
-func (a app) reviewHeld(id, label string) (bool, error) {
+func (a app) reviewHeld(id, label string, about page.About) (bool, error) {
 	store, err := guard.Open(id)
 	if err != nil {
 		return false, failed(err)
@@ -634,7 +792,15 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 	if err != nil {
 		return true, invalid(err)
 	}
-	if err := a.ask(review); err != nil {
+	about.Blocked = state.Blocked()
+	if err := a.ask(review, about); err != nil {
+		switch {
+		case !errors.Is(err, errDeclined):
+		case about.Blocked:
+			a.tab.say(label+" stays blocked", "All its tools stay off.", "Use an earlier version of the server, remove it, or report the text to its maker. If the server is fixed, run mcpstet guard on "+label+" to read it again.")
+		default:
+			a.tab.say(label+" keeps waiting", "Your AI does not get these changes. The other tools work as before.", "To decide later, run mcpstet guard review "+label+".")
+		}
 		return true, err
 	}
 	// The approvals come last. If this is interrupted, everything is still
@@ -659,20 +825,25 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 	if err != nil {
 		return true, failed(err)
 	}
-	a.say("Approved. %s\n", useReviewed(id, label))
+	lines := []string{useReviewed(id, label)}
+	a.say("Approved. %s\n", lines[0])
 	if len(loaders) > 0 {
 		a.say("%s is now partly protected.\n%s", label, partlyProtected)
+		lines = append(lines, "It is now partly protected. "+oneLine(partlyProtected))
 	}
 	if !dropped {
-		a.say("It changed again while you were reading. Run mcpstet guard review %s for the rest.\n", label)
+		again := "It changed again while you were reading. Run mcpstet guard review " + label + " for the rest."
+		a.say("%s\n", again)
+		lines = append(lines, again)
 	}
+	a.tab.say(label+" is approved", lines...)
 	return true, nil
 }
 
 // reviewSeen shows the definitions that passed when they were first seen in
 // results, and approves them if the person says so. It reports whether there
 // were any.
-func (a app) reviewSeen(id, label string) (bool, error) {
+func (a app) reviewSeen(id, label string, about page.About) (bool, error) {
 	store, err := guard.Open(id)
 	if err != nil {
 		return false, failed(err)
@@ -692,13 +863,18 @@ func (a app) reviewSeen(id, label string) (bool, error) {
 	if err != nil {
 		return true, invalid(err)
 	}
-	if err := a.ask(review); err != nil {
+	about.Command = page.GuardSeen
+	if err := a.ask(review, about); err != nil {
+		if errors.Is(err, errDeclined) {
+			a.tab.say("The tools in the results of "+label+" are not approved", "Nothing was written. Your AI can still use them.")
+		}
 		return true, err
 	}
 	if err := store.ApproveFound(recorded, seen); err != nil {
 		return true, failed(err)
 	}
 	a.say("Approved. Marked %s as reviewed.\n", plural(len(seen), "tool"))
+	a.tab.say("The tools in the results of "+label+" are approved", "MCPstet tells you if they change.")
 	return true, nil
 }
 
