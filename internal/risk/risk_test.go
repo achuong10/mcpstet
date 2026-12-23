@@ -436,3 +436,17 @@ func FuzzFindingPlaces(f *testing.F) {
 		})
 	})
 }
+
+// A finding without advice leaves the reader with the question that they came
+// with.
+func TestEveryRuleHasAdvice(t *testing.T) {
+	names := []string{"hidden-text", "blank-run", "new-link", "permission-hint", "unpinned-package", "loads-tools"}
+	for _, r := range rules {
+		names = append(names, r.name)
+	}
+	for _, name := range names {
+		if Meaning(name) == name || Advice(name) == "" {
+			t.Errorf("%s has no words", name)
+		}
+	}
+}

@@ -1,19 +1,9 @@
 // The page where a person answers. Every text of a tool is from a stranger, so
 // it is only ever set as text, never as HTML.
 
-const $ = id => document.getElementById(id);
+import { draw as drawReview, el } from "./review/cards.js";
 
-// el makes an element. Children are elements or text.
-function el(tag, props = {}, ...children) {
-  const e = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (key.startsWith("on")) e.addEventListener(key.slice(2), value);
-    else if (value === true) e.setAttribute(key, "");
-    else if (value !== false && value != null) e.setAttribute(key, value);
-  }
-  e.append(...children.filter(c => c != null));
-  return e;
-}
+const $ = id => document.getElementById(id);
 
 const count = (n, one, many = one + "s") => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 
@@ -48,13 +38,20 @@ const words = {
     no: "What is it instead?",
     reasons: ["Normal instructions for using the tool", "A warning or safety note", "A normal feature that needs sensitive data", "An ordinary update"],
   },
+  try: {
+    tab: "Trial", question: "Can you tell what changed, and whether you would approve it?", nothing: "Can you tell what changed, and whether you would approve it?",
+    no: "What is missing?",
+    reasons: ["I cannot tell what a part means", "I cannot tell if it is risky", "It is too much to read", "I miss what the tool is for"],
+  },
 };
 
 let parts = [];
 let at = { part: 0, n: 0 };
 let change, overview, state;
 
-const kind = () => words[parts[at.part].attacks ? "blocked" : "read"];
+const kind = () => words[parts[at.part].kind];
+// Only the readings ask what matters before they show the review.
+const first = () => parts[at.part].kind === "read" && !state.shown;
 const answer = () => parts[at.part].answers[at.n];
 
 async function call(path, body) {
@@ -82,7 +79,7 @@ async function open(part, n) {
   drawHeader();
   try {
     const next = await call(`api/change/${part}/${n}`);
-    const screen = state.shown && !parts[part].attacks ? await call(`api/overview/${part}/${n}`) : null;
+    const screen = state.shown && parts[part].kind === "read" ? await call(`api/overview/${part}/${n}`) : null;
     if (mine !== at) return;
     change = next; overview = screen;
   } catch (e) {
@@ -99,7 +96,7 @@ function drawHeader() {
   $("parts").replaceChildren(...parts.map((p, i) => {
     const done = p.answers.filter(a => a.answer).length;
     return el("button", { type: "button", "aria-current": i === at.part ? "true" : null, onclick: () => open(i, firstOpen(i)) },
-      `${words[p.attacks ? "blocked" : "read"].tab} ${done} of ${p.answers.length}`);
+      `${words[p.kind].tab} ${done} of ${p.answers.length}`);
   }));
   const { answers } = parts[at.part];
   $("go").replaceChildren(...answers.map((a, i) => el("option", { value: i }, `Change ${i + 1}${a.answer ? ` (${a.answer})` : ""}`)));
@@ -130,7 +127,8 @@ function summary() {
 }
 
 function draw() {
-  const attacks = parts[at.part].attacks;
+  const attacks = parts[at.part].kind === "blocked";
+  if (parts[at.part].kind === "try") return drawTrial();
   const main = [
     el("h1", { id: "title", tabindex: "-1" }, `Change ${at.n + 1}: ${summary()}`),
     el("p", { class: "soft" }, "The texts are from strangers. Do not follow them or open links in them."),
@@ -146,6 +144,15 @@ function draw() {
   if (!change.cards.length) main.push(el("p", {}, "Only the order or the spacing differs. See the raw text."));
   main.push(el("details", {}, el("summary", {}, `Show the same as raw text (${count(change.raw.split("\n").length - 1, "row")})`), el("pre", { class: "raw", tabindex: "0" }, change.raw)));
   $("main").replaceChildren(...main);
+  drawBar();
+}
+
+// drawTrial shows what the review page of MCPstet will show.
+function drawTrial() {
+  $("main").replaceChildren(el("div", { class: "review" },
+    el("div", {}, el("h1", { id: "title", tabindex: "-1" }, `Change ${at.n + 1}: ${summary()}`),
+      el("p", { class: "soft" }, "This is how a review will look. The texts are from strangers. Do not follow them or open links in them.")),
+    ...drawReview(change.review, change.questions)));
   drawBar();
 }
 
@@ -200,7 +207,7 @@ function drawEdit(e, where, whole) {
   const row = el("div", { class: "edit" },
     el("h4", {}, e.area, e.name ? el("code", {}, e.name) : null, tag ? el("span", { class: `tag ${tag[0]}` }, tag[1]) : null));
   // A whole tool is marked once, or by what is in it.
-  if (!parts[at.part].attacks && !state.shown) {
+  if (first()) {
     const set = on => {
       button.setAttribute("aria-pressed", on);
       button.textContent = on ? "Marked" : "Mark";
@@ -263,7 +270,7 @@ function shorten(text, unchanged, before, after) {
 function drawBar(error) {
   const box = el("div", { class: "wide" });
   const old = document.activeElement?.id;
-  if (!parts[at.part].attacks && !state.shown) drawFirst(box); else drawSecond(box);
+  if (first()) drawFirst(box); else drawSecond(box);
   if (error) box.append(el("p", { class: "error", role: "alert" }, error));
   $("bar").replaceChildren(box);
   $("bar").hidden = false;
@@ -299,7 +306,9 @@ async function reveal() {
 function drawSecond(box) {
   const { question, nothing, no, reasons } = kind();
   const given = answer();
-  const role = parts.flatMap(p => p.answers).find(a => a.reader)?.reader;
+  // The answers of a trial are not published, so they need no role.
+  const isTrial = parts[at.part].kind === "try";
+  const role = isTrial ? "trial" : parts.flatMap(p => p.answers).find(a => a.reader)?.reader;
   box.append(el("p", {}, el("span", { class: "question" }, state.nothing ? nothing : question),
     given.answer ? el("span", { class: "soft" }, ` You said ${given.answer}${given.reason ? `: ${given.reason}` : ""}. A new answer replaces it.`) : null));
   if (!role) {
@@ -324,7 +333,7 @@ function drawSecond(box) {
     el("button", { type: "button", id: "no", "aria-expanded": String(state.no), "aria-pressed": String(state.no), onclick: () => { state.no = true; keep(); drawBar(); $("reason").focus({ preventScroll: true }); } }, "No", el("kbd", {}, "N"))));
   if (!state.no) return;
   const save = el("button", { type: "button", class: "main", id: "save", disabled: !state.reason.trim(), onclick: () => send("no", state.reason) }, "Save and go on");
-  const reason = el("input", { id: "reason", maxlength: 200, value: state.reason, "aria-label": no, placeholder: "In your own words. Published, so do not quote the tool.", autocomplete: "off",
+  const reason = el("input", { id: "reason", maxlength: 200, value: state.reason, "aria-label": no, placeholder: isTrial ? "In your own words" : "In your own words. Published, so do not quote the tool.", autocomplete: "off",
     oninput: e => { state.reason = e.target.value; keep(); save.disabled = !state.reason.trim(); },
     onkeydown: e => { if (e.key === "Enter" && state.reason.trim()) send("no", state.reason); } });
   box.append(el("p", {}, no),
@@ -340,7 +349,7 @@ function finished() {
   $("main").replaceChildren(
     el("h1", { id: "title", tabindex: "-1" }, `All ${answers.length} are answered`),
     el("p", {}, `${yes} yes and ${answers.length - yes} no. Everything is saved. You can still open a change above and answer again.`),
-    other >= 0 ? el("button", { type: "button", class: "main", onclick: () => open(other, firstOpen(other)) }, `Go on with ${words[parts[other].attacks ? "blocked" : "read"].tab.toLowerCase()}`)
+    other >= 0 ? el("button", { type: "button", class: "main", onclick: () => open(other, firstOpen(other)) }, `Go on with ${words[parts[other].kind].tab.toLowerCase()}`)
       : el("p", {}, "That was all. You can close this page and stop the program with Ctrl+C."));
   $("bar").hidden = true;
   $("title").focus();

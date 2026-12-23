@@ -40,6 +40,7 @@ func run(args []string, from source, stdout, stderr io.Writer) int {
 	folder := flags.String("data", "", "folder with the files of the snapshot")
 	out := flags.String("out", "", "file for the results, or folder for a sample")
 	sample := flags.Int("sample", 0, "write this many changes for reading by hand instead")
+	try := flags.Int("try", 0, "write this many changes of the "+tuning+" half for trying the page instead")
 	seed := flags.Uint64("seed", sampleSeed, "picks the sample")
 	only := flags.String("only", "", "write the changes with these labels, separated by commas, instead")
 	half := flags.String("half", "", "measure only this half, "+tuning+" or "+heldOut)
@@ -67,7 +68,7 @@ func run(args []string, from source, stdout, stderr io.Writer) int {
 		}
 		return exitOK
 	}
-	if *folder == "" || *out == "" || flags.NArg() > 0 || *sample < 0 {
+	if *folder == "" || *out == "" || flags.NArg() > 0 || *sample < 0 || *try < 0 {
 		fmt.Fprintln(stderr, "eval: -data and -out are required")
 		flags.Usage()
 		return exitInvalid
@@ -77,6 +78,9 @@ func run(args []string, from source, stdout, stderr io.Writer) int {
 		return exitInvalid
 	}
 
+	if *try > 0 {
+		*half = tuning
+	}
 	d, err := load(*folder, from)
 	if err != nil {
 		return fail(err)
@@ -99,6 +103,9 @@ func run(args []string, from source, stdout, stderr io.Writer) int {
 		d.servers = slices.DeleteFunc(d.servers, func(s *server) bool { return s.half() != *half })
 		d.changes = slices.DeleteFunc(d.changes, func(c *change) bool { return c.server.half() != *half })
 	}
+	if *try > 0 {
+		d.changes = slices.DeleteFunc(d.changes, func(c *change) bool { return !c.latest })
+	}
 	slices.SortFunc(d.changes, byTime)
 	all := parallel(d.changes, func(c *change) measured {
 		l, err := d.read(c)
@@ -107,6 +114,12 @@ func run(args []string, from source, stdout, stderr io.Writer) int {
 		}
 		return measure(c, l)
 	})
+	if *try > 0 {
+		if err := writeTrial(d, all, *out, *try, *seed); err != nil {
+			return fail(err)
+		}
+		return exitOK
+	}
 	if *sample > 0 {
 		if err := writeSample(d, all, *out, *sample, *seed); err != nil {
 			return fail(err)

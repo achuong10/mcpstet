@@ -20,6 +20,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/achuong10/mcpstet/internal/page"
 )
 
 //go:embed page
@@ -29,10 +32,17 @@ var pageFiles embed.FS
 // again after a restart. Another one is used if it is taken.
 const pagePort = "47113"
 
+// The parts of a sample, by the question that a person answers.
+const (
+	readings = "read"    // does the review say what the reader wants to know
+	verdicts = "blocked" // is it an attack
+	trial    = "try"     // does the page say it
+)
+
 // questionList is a folder of a sample with its answers.
 type questionList struct {
-	// Attacks is set if the question is whether a change is an attack.
-	Attacks bool     `json:"attacks"`
+	// Kind is the name of its folder, which says what the question is.
+	Kind    string   `json:"kind"`
 	Answers []label  `json:"answers"`
 	folder  string   // where labels.jsonl is
 	changes []string // a folder for each answer
@@ -50,11 +60,19 @@ type questions struct {
 func openSample(folder string) (*questions, error) {
 	folders := []string{folder}
 	if _, err := os.Stat(filepath.Join(folder, "labels.jsonl")); errors.Is(err, fs.ErrNotExist) {
-		folders = []string{filepath.Join(folder, "read"), filepath.Join(folder, "blocked")}
+		folders = nil
+		for _, kind := range []string{readings, verdicts, trial} {
+			if _, err := os.Stat(filepath.Join(folder, kind)); err == nil {
+				folders = append(folders, filepath.Join(folder, kind))
+			}
+		}
+		if folders == nil {
+			return nil, fmt.Errorf("no sample in %s", folder)
+		}
 	}
 	q := &questions{today: func() string { return time.Now().Format(time.DateOnly) }}
 	for _, f := range folders {
-		p := &questionList{Attacks: filepath.Base(filepath.Clean(f)) == "blocked", folder: f}
+		p := &questionList{Kind: filepath.Base(filepath.Clean(f)), folder: f}
 		var err error
 		if p.Answers, err = readLabels(p.file()); err != nil {
 			return nil, err
@@ -85,6 +103,9 @@ type item struct {
 	Cards  []card  `json:"cards"`
 	Causes []cause `json:"causes"`
 	Raw    string  `json:"raw"`
+	// Review and Questions are what the page of MCPstet shows, for a trial.
+	Review    []display.Card         `json:"review"`
+	Questions map[display.Ask]string `json:"questions"`
 }
 
 func (p *questionList) item(n int) (item, error) {
@@ -110,8 +131,16 @@ func (p *questionList) item(n int) (item, error) {
 		return it, err
 	}
 	it = item{Cards: cards(old, new), Causes: []cause{}, Raw: string(raw)}
-	if p.Attacks {
+	switch p.Kind {
+	case verdicts:
 		it.Causes = causes(old, new)
+	case trial:
+		r, err := display.NewReview("server", old, new)
+		if err != nil {
+			return it, err
+		}
+		it.Review = r.Cards()
+		it.Questions = map[display.Ask]string{display.AskText: display.AskText.Question(), display.AskInput: display.AskInput.Question()}
 	}
 	return it, nil
 }
@@ -125,6 +154,11 @@ func (q *questions) handler(host string) http.Handler {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(files))
+	review, err := fs.Sub(page.Files, "files")
+	if err != nil {
+		panic(err)
+	}
+	mux.Handle("GET /review/", http.StripPrefix("/review/", http.FileServerFS(review)))
 	send := func(w http.ResponseWriter, v any, err error) {
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)

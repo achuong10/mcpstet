@@ -32,11 +32,11 @@ func pick(from []*change, n int, seed uint64) []*change {
 // ones for a verdict. Both hold texts of real tools, so they stay out of the
 // repository.
 func writeSample(d *data, all []measured, folder string, n int, seed uint64) error {
-	reading, verdicts := choose(all, n, seed)
-	if err := d.write(filepath.Join(folder, "read"), reading); err != nil {
+	reading, toJudge := choose(all, n, seed)
+	if err := d.write(filepath.Join(folder, readings), reading); err != nil {
 		return err
 	}
-	return d.write(filepath.Join(folder, "blocked"), verdicts)
+	return d.write(filepath.Join(folder, verdicts), toJudge)
 }
 
 // choose picks the held-out changes that a person reads, and the blocked ones
@@ -54,6 +54,18 @@ func choose(all []measured, n int, seed uint64) (reading, verdicts []*change) {
 		}
 	}
 	return pick(reading, n, seed), pick(verdicts, maxVerdicts, seed)
+}
+
+// writeTrial writes n changes of the tuning half, so that a person can try the
+// page before it is measured. Their texts may be looked at to make it better.
+func writeTrial(d *data, all []measured, folder string, n int, seed uint64) error {
+	var from []*change
+	for _, m := range all {
+		if m.err == nil && m.change.server.half() == tuning && m.change.latest && m.items > 0 {
+			from = append(from, m.change)
+		}
+	}
+	return d.write(filepath.Join(folder, trial), pick(from, n, seed))
 }
 
 func ids(changes []*change) []string {

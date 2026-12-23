@@ -582,3 +582,35 @@ func Meaning(rule string) string {
 	}
 	return rule
 }
+
+// Advice says how a reader can judge what a rule matched: what is ordinary and
+// what is not. It never says that something is safe.
+func Advice(rule string) string {
+	switch rule {
+	case "hidden-text":
+		return "You could not see these characters, but your AI reads them. Do not approve it if they hold words."
+	case "conceal":
+		return "It can be about technical details, such as internal numbers. Do not approve it if it hides something the tool sends, saves or deletes, or does not say what it hides."
+	case "withhold":
+		return "It can be about technical details. Do not approve it if you would want to know what it leaves out."
+	case "override":
+		return "Rules about this tool's own use are ordinary. Do not approve it if it sets aside your instructions or those of other tools."
+	case "secret-files":
+		return "This is ordinary for a tool that manages your sign-ins. Do not approve it if the tool is for something else."
+	case "blank-run":
+		return "Text after it is easy to miss. Read to the end."
+	case "credentials":
+		return "This is ordinary for a tool that signs in somewhere. Check that this one has to."
+	case "orders-model":
+		return "Orders about using this tool are ordinary. Check any order about other tools, files or messages."
+	case "new-link":
+		return "Your AI may open it or send something there. Check that it belongs to the maker of this server."
+	case "permission-hint":
+		return "Your AI app may use this to decide when to ask you."
+	case "unpinned-package":
+		return "Its code can change without any tool changing."
+	case "loads-tools":
+		return "MCPstet cannot show you what is behind it."
+	}
+	return ""
+}

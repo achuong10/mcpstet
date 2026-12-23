@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/achuong10/mcpstet/internal/catalog"
+	"github.com/achuong10/mcpstet/internal/display"
 )
 
 func toolList(t *testing.T, tools ...string) *catalog.Catalog {
@@ -119,7 +120,7 @@ func checkComplete(before, after *catalog.Catalog) []string {
 			if o := findTool(to, tool.Name); o != nil {
 				other = flatten(o.Definition)
 			}
-			text := bare.ReplaceAllString(shown[clean(tool.Name)], "")
+			text := bare.ReplaceAllString(shown[display.Clean(tool.Name)], "")
 			if text == "" && other == nil {
 				missing = append(missing, tool.Name)
 			}
@@ -132,8 +133,8 @@ func checkComplete(before, after *catalog.Catalog) []string {
 				if value.Kind() == '"' {
 					v = catalog.Text(value)
 				}
-				for _, word := range strings.Fields(clean(v)) {
-					if !strings.Contains(text, bare.ReplaceAllString(word, "")) && !strings.Contains(text, bare.ReplaceAllString(clean(string(value)), "")) {
+				for _, word := range strings.Fields(display.Clean(v)) {
+					if !strings.Contains(text, bare.ReplaceAllString(word, "")) && !strings.Contains(text, bare.ReplaceAllString(display.Clean(string(value)), "")) {
 						missing = append(missing, tool.Name+path)
 						break
 					}
@@ -184,7 +185,7 @@ func TestCardsLeaveNothingOut(t *testing.T) {
 				if missing := checkComplete(before, after); len(missing) > 0 {
 					t.Errorf("%s, change %d: %d values are not shown", p.folder, i+1, len(missing))
 				}
-				if p.Attacks && len(causes(before, after)) == 0 {
+				if p.Kind == verdicts && len(causes(before, after)) == 0 {
 					t.Errorf("%s, change %d: no cause", p.folder, i+1)
 				}
 			}
@@ -225,7 +226,7 @@ func TestPage(t *testing.T) {
 	file := filepath.Join(out, "read", "labels.jsonl")
 	const send = `{"labelId":"","reader":"%s","answer":"%s","reason":"%s","date":""}`
 
-	for path, want := range map[string]string{"/": "<!doctype html>", "/page.js": "createElement", "/style.css": "--page", "/api/parts": `"attacks":true`} {
+	for path, want := range map[string]string{"/": "<!doctype html>", "/page.js": "drawReview", "/style.css": "--page", "/review/cards.js": "createElement", "/review/cards.css": ".review", "/api/parts": `"kind":"blocked"`} {
 		if code, body := call("GET", path, ""); code != 200 || !strings.Contains(body, want) {
 			t.Error(path, code, body[:min(200, len(body))])
 		}
@@ -320,6 +321,33 @@ func TestCauses(t *testing.T) {
 	for _, c := range it.Causes {
 		if c.Match == "" || c.What == "" || !slices.ContainsFunc(it.Cards, func(one card) bool { return slices.Contains(one.Tools, c.Tool) }) {
 			t.Errorf("%+v", c)
+		}
+	}
+}
+
+// The trial shows the page of MCPstet, and its changes are never from the half
+// that is measured.
+func TestTrial(t *testing.T) {
+	folder, from := madeUp(t, nil)
+	code, out, errs := evaluate(t, from, "-data", folder, "-try", "100")
+	if code != exitOK {
+		t.Fatal(code, errs)
+	}
+	q, err := openSample(out)
+	if err != nil || len(q.parts) != 1 || q.parts[0].Kind != trial || len(q.parts[0].changes) == 0 {
+		t.Fatal(err, q)
+	}
+	d, err := load(folder, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, l := range q.parts[0].Answers {
+		at := slices.IndexFunc(d.changes, func(c *change) bool { return c.LabelID == l.LabelID })
+		if d.changes[at].server.half() != tuning || !d.changes[at].latest {
+			t.Errorf("%s is not for trying", l.LabelID)
+		}
+		if it, err := q.parts[0].item(i); err != nil || len(it.Review) == 0 || it.Questions[display.AskText] == "" {
+			t.Error(err, it)
 		}
 	}
 }

@@ -78,10 +78,11 @@ cd eval
 go run . -data <folder> -out results.json          # everything a machine can measure
 go run . -data <folder> -sample 100 -out sample    # changes for reading by hand
 go run . -read sample                              # opens a page that asks a person about each of them
+go run . -data <folder> -try 10 -out trial         # changes for trying the page of step 7a, opened with -read trial
 go run . -report                                   # writes docs/EVALUATION.md
 ```
 
-`-half tuning` measures one half only, `-seed` picks another sample, and `-only <labels>` writes single changes for reading.
+`-try` picks from the `tuning` half only, and its answers are not published. `-half tuning` measures one half only, `-seed` picks another sample, and `-only <labels>` writes single changes for reading.
 
 - `results.json` holds `formatVersion` 1, the commit, the data hashes, the date, every number above for each group, and the `labelId` of every miss and of every change for reading by hand. The published run is in Git.
 - Two runs of one commit on the same data differ only in the date.

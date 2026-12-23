@@ -28,9 +28,14 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 4c | Reading by hand and publishing the results | 4b | | 2a, 2b, 3a, 3b, 5a, 6a | prepared, needs the readings |
 | 5a | Homebrew, winget and a path that survives updates | 2b | | 3a, 4a, 4b, 4c, 6a, 6b | Done (2cc7eb0) |
 | 5b | The new README | 2b, 3a, 4c, 5a | | 3b, 6a, 6b | Done (d01570e) |
-| 5c | Release gates and v0.2.0 | 3b, 5b | | 6a, 6b | prepared, needs a person: [release.md](release.md) |
+| 5c | Release gates and v0.2.0 | 3b, 5b, 7e | | 6a, 6b | prepared, needs a person: [release.md](release.md) |
 | 6a | Browser panel, in the site's repository | 3b | | 2a, 2b, 4a, 4b, 4c, 5a, 5b, 5c | built and tested, goes live with 6b |
 | 6b | Project page, in the site's repository | 4c, 6a | | 2a, 2b, 5a, 5b, 5c | drafted, needs approval |
+| 7a | Changes as cards, and a trial with 10 of them | 4c | | 6a, 6b | built, needs a person to read the 10 changes |
+| 7b | The page and its server | 7a, and the trial read by a person | | 6a, 6b, 7d | to do |
+| 7c | The four commands use the page | 7b | | 6a, 6b | to do |
+| 7d | Held tools stay listed, and apps hear about approvals | 1c | | 6a, 6b, 7a, 7b | to do |
+| 7e | The readings and the texts use the page | 7c | | 6a, 6b | to do |
 
 Tier is filled by a difficulty rating, or left blank. Status is `to do`, `blocked (finding N)` while a design finding it depends on is unsettled, or `Done (<commit>)`.
 
@@ -179,6 +184,47 @@ The 5 working days of real use that 5c asks for can start as soon as 2b and 5a a
 - **Done when:** every number is in `docs/EVALUATION.md` and names its version. The state matches the releases page. Nothing claims users, ratings, or faster or better decisions. The page works without scripts, apart from the live part. Each decision links to code that exists. The site's own checks pass. That the first 10 seconds and the first minute give what the table says is held by review only.
 - **Not in this slice:** the link from the README (5c).
 
+### 7a. Changes as cards
+
+- **Builds:** in `internal/display`, the items of a review as data: marked texts and inputs, the sentences, and what else is known about each tool. `internal/page` holds the script and the style that draw them. `eval -try` picks changes from the `tuning` half, and `eval -read` shows them.
+- **Read:** `page.md`: What the page shows; How it fits the code; Tests. `review.md`: Nothing is left out; Order and space.
+- **Decisions:** 5, 6, 10, 27.
+- **Needs a person:** reading the 10 changes. If most of them still do not say what they mean, the sentences change before 7b starts.
+- **Done when:** a test with random pairs of tools finds every changed value on a card. Each rule and each kind of line has its sentence. Texts with HTML, hidden characters and right-to-left letters stay text. The overview and the full items in the terminal are the same as before.
+- **Not in this slice:** approving, the server for reviews, and the commands (7b, 7c).
+
+### 7b. The page and its server
+
+- **Builds:** `internal/page`: serving, keys, `Open`, `Ask` and `Say`, and approving on the page.
+- **Read:** `page.md`: When the page opens; Approving; Security; How it fits the code; Failure handling; Tests.
+- **Decisions:** 28, 29, 30.
+- **Done when:** the rows of `page.md`: Tests that are about the page pass in Chromium, Firefox and WebKit. `TestImportRules` lets only this package use `net/http`, and fails if it is a client.
+- **Not in this slice:** the commands (7c).
+
+### 7c. The four commands use the page
+
+- **Builds:** the page in `guard on`, `guard review`, `snapshot` and `approve`, with `--terminal` and `o`. `guard on` reads the next server while one is reviewed. `guard off` says when changes still wait for a review.
+- **Read:** `page.md`: When the page opens; Approving; Failure handling; Tests.
+- **Decisions:** 27, 28, 29.
+- **Needs a person:** one review on Windows and one on macOS.
+- **Done when:** the other rows of `page.md`: Tests pass, and every review in the terminal is as before with `--terminal`.
+
+### 7d. Held tools stay listed, and apps hear about approvals
+
+- **Builds:** decisions 32 and 33 in `internal/guard` and `internal/gate`.
+- **Read:** `docs/DESIGN-GUARD.md`: the sections about holding, notifications and decision 3.
+- **Decisions:** 32, 33; guard decision 3.
+- **Needs a person:** a trial in Claude Code, Claude Desktop and Cursor. Until an app was seen to act on it, its text about reconnecting stays.
+- **Done when:** a test shows that no unapproved text reaches the app, that a call to a held tool gets the message, and that new tools stay hidden.
+
+### 7e. The readings and the texts use the page
+
+- **Builds:** `eval -read` with the page for the second question, the sample with `-seed 2`, and the texts that `page.md`: What this means for v0.2 names.
+- **Read:** `page.md`: What this means for v0.2. `evaluation.md`: Reading by hand; Publishing.
+- **Decisions:** 15, 17, 31.
+- **Needs a person:** the 100 readings.
+- **Done when:** no text says that the review is only in the terminal, and the new README picture is drawn by a test.
+
 ## Coverage
 
 | Part | Slice |
@@ -206,4 +252,8 @@ The 5 working days of real use that 5c asks for can start as soon as 2b and 5a a
 | launch: Release gates | 5c; the evaluation gate 4b and 4c |
 | launch: Failure handling | 5a |
 | launch: Tests | path 5a; `mcpstet` alone 3a; picture 5b |
-| Decisions 1 to 26 | In the entries that cite them |
+| page: What the page shows; Why it matters | 7a |
+| page: Approving; Security; Failure handling | 7b; in the commands 7c |
+| page: When the page opens | 7c |
+| page: What this means for v0.2 | 7e |
+| Decisions 1 to 33 | In the entries that cite them |

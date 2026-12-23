@@ -37,6 +37,7 @@ go run . -data <folder> -sample 100 -out sample    # changes for reading by hand
 | `-half tuning` | Measures only this half, or only `held-out`. For work on the rules, which may not look at `held-out` |
 | `-sample 100` | Writes 100 held-out changes to `sample/read` and the blocked ones, up to 200, to `sample/blocked` |
 | `-seed 1` | Picks the sample |
+| `-try <n>` | Writes n changes of the `tuning` half, for trying the page of a review with `-read`. The answers are not published |
 | `-only <labels>` | Writes the changes with these `labelId`s, separated by commas, for reading |
 
 A full run takes about 4 minutes on 16 cores and `-half tuning` about 1.5. It exits 0, or 1 if over 1% of the data was skipped, 2 for wrong arguments and 3 if something failed.

@@ -1,0 +1,66 @@
+/* How the cards of a review look. Red is for danger only, and nothing is green,
+   because green looks approved. */
+.review {
+  --r-card: light-dark(#ffffff, #1f2225);
+  --r-chip: light-dark(#f6f6f4, #16181a);
+  --r-line: light-dark(#dcdcd6, #373b40);
+  --r-text: light-dark(#1d1f21, #e8e8e4);
+  --r-soft: light-dark(#5c6066, #a5abb2);
+  --r-main: light-dark(#1f5fbf, #7fb0ff);
+  --r-new: light-dark(#dbe8fb, #1d3557);
+  --r-gone: light-dark(#e6e6e1, #34383c);
+  --r-gone-text: light-dark(#50545a, #b9bec4);
+  --r-high: light-dark(#b3261e, #ff9a92);
+  --r-high-soft: light-dark(#fdeceb, #3a1d1c);
+  --r-notice: light-dark(#7a5200, #f0c462);
+  --r-notice-soft: light-dark(#fff6dd, #352c12);
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-width: 50rem; margin: 0 auto;
+  color: var(--r-text); overflow-wrap: anywhere;
+
+  & p, & h2, & h3, & ul, & dl, & dd { margin: 0; }
+  & .soft { color: var(--r-soft); }
+  & .name { font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; font-size: .95em; font-weight: 600; unicode-bidi: isolate; }
+  & code { font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; font-size: .85em; color: var(--r-soft); }
+  & summary { cursor: pointer; min-height: 0; padding: .35rem 0; color: var(--r-soft); }
+
+  & .card { background: var(--r-card); border: 1px solid var(--r-line); border-radius: .75rem; padding: 1.1rem 1.25rem; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; overflow: visible; }
+  & .card.high { border: 2px solid var(--r-high); }
+  & .card > .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; padding: 0; border: 0; }
+  & h2 { font-size: 1.15rem; line-height: 1.35; }
+  & h3 { font-size: .9rem; font-weight: 600; color: var(--r-soft); }
+  & h3 .name { color: var(--r-text); }
+
+  & .why { padding: .7rem .9rem; border-radius: .5rem; background: var(--r-notice-soft); }
+  & .why strong { color: var(--r-notice); }
+  & .why.high { background: var(--r-high-soft); }
+  & .why.high strong { color: var(--r-high); }
+
+  & .part { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+  & .key { font-size: .9rem; }
+  & .server { border-left: 3px solid var(--r-line); padding: .1rem 0 .1rem .85rem; white-space: pre-wrap; unicode-bidi: isolate; }
+  & .list { list-style: none; display: flex; flex-wrap: wrap; gap: .25rem .75rem; max-height: 20rem; overflow-y: auto; }
+  & ins { background: var(--r-new); text-decoration: none; border-bottom: 2px solid var(--r-main); }
+  & del { background: var(--r-gone); color: var(--r-gone-text); text-decoration: line-through; }
+  & del + ins { margin-left: .2rem; }
+  & mark { font-weight: 700; padding: 0; background: var(--r-notice-soft); color: var(--r-notice); }
+  & mark.high { background: var(--r-high-soft); color: var(--r-high); }
+  & .says { font-size: .925rem; }
+  & .ask { font-weight: 600; }
+  & .fold { min-height: 0; padding: .05rem .5rem; border: 1px solid var(--r-line); border-radius: .35rem; background: var(--r-card); font-size: .85rem; color: var(--r-main); cursor: pointer; }
+
+  & .about { border-top: 1px solid var(--r-line); padding-top: .75rem; font-size: .925rem; color: var(--r-soft); display: grid; gap: .3rem; }
+  & .about .server { color: var(--r-text); }
+  & .tools ul { display: flex; flex-wrap: wrap; gap: .3rem .4rem; list-style: none; padding: 0; max-height: 14rem; overflow-y: auto; }
+  & .tools li { background: var(--r-chip); border: 1px solid var(--r-line); border-radius: .35rem; padding: .05rem .5rem; font-size: .9rem; }
+  & dl { display: grid; gap: .6rem; font-size: .925rem; }
+
+  & .group { margin: 0; background: var(--r-card); border: 1px solid var(--r-line); border-radius: .75rem; padding: .5rem 1.25rem; }
+  & .group > summary { color: var(--r-text); }
+  & .rows > details { margin: 0; border-top: 1px solid var(--r-line); }
+  & .rows > details[open] { padding-bottom: 1rem; }
+  & .rows > details > :not(summary) { margin-top: .75rem; }
+  & details { margin: 0; }
+  & .technical summary { font-size: .9rem; }
+  & .technical pre { margin: .35rem 0 0; padding: .75rem; max-height: 24rem; overflow: auto; border-radius: .5rem; background: var(--r-chip); font: .8rem/1.45 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; white-space: pre-wrap; border: 0; }
+}
+@media (max-width: 40rem) { .review .card { padding: .9rem 1rem; } }

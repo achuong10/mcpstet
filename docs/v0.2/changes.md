@@ -101,3 +101,13 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - For a verdict, the page shows the text that made MCPstet block the change first. Before, the reader had to find it.
   - A `no` can use one of four ready reasons. They are general and quote nothing.
   - The page is served to this computer only, refuses requests from other websites, and shows the texts of tools as text only.
+- Change 18, 2026-12-22: the review opens as a page in the browser, and two changes to the guard help people get to it and back to work. Approved by the user, after an adversarial review of the design. [page.md](page.md) has the design, decisions 27 to 33 are new, and steps 7a to 7e are added. v0.2.0 waits for them.
+- Change 19, 2026-12-22: small gaps in the cards, decided while building step 7a:
+  - A text counts as rewritten if it is over 160 bytes, had words removed and added, and over half of the old and new text together changed. Different spaces do not count.
+  - Changed spaces and line breaks get a sentence instead of marks. A run of over 20 is still written as a count and found by its rule.
+  - The first 100 or so characters of a folded text stay, because they say what the tool is for.
+  - Types and keywords get plain words, such as `text` for `string`, with the keyword next to them.
+  - Whether an input is required is said at the input, so a list of required inputs is on a card only if it says more. An empty list and `"type": "object"` of a new tool are only in the technical details.
+  - The rules for all inputs of a new tool come after its inputs.
+  - What a tool sends back has no question, because the user does not give anything away with it. A text in it that is new still raises the question about texts.
+  - The trial takes the last change of 10 `tuning` servers, asks whether the reader can tell what changed and whether they would approve it, and needs no role.
