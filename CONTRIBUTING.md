@@ -106,11 +106,13 @@ For maintainers, with `0.2.0` standing for the new version:
 2. Set the four version fields in `cmd/mcpstet/winres/winres.json` (`0.2.0.0` under
    `fixed`, `0.2.0` under `info`), then run `go generate ./cmd/mcpstet`.
 3. Replace `0.1.0` in the README's install and CI examples.
-4. Merge, then tag the merge commit: `git tag v0.2.0 && git push origin v0.2.0`.
+4. Merge, then run the checks on macOS, which CI leaves out: `gh workflow run mac.yml`.
+   Wait until they pass. GitHub can take a while to find a free machine.
+5. Tag the merge commit: `git tag v0.2.0 && git push origin v0.2.0`.
 
-The release workflow checks that the binary and the Windows version resource carry the
-tag's version, builds the archives into a draft release, attests them and then
-publishes the release.
+The release workflow runs the macOS checks again and stops if they fail. It then checks
+that the binary and the Windows version resource carry the tag's version, builds the
+archives into a draft release, attests them and then publishes the release.
 
 It also writes the files for Homebrew and winget, but sends them nowhere. Each time, the
 maintainer decides whether to publish them:
