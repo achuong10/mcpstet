@@ -18,7 +18,7 @@ import (
 	"text/template"
 )
 
-const releases = "https://github.com/achuong10/mcpstet/releases/download"
+const releases = "https://github.com/alx-chuong/mcpstet/releases/download"
 
 //go:embed templates
 var templates embed.FS

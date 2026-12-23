@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        If the bug lets a changed tool pass `verify`, hides text from the reviewer or makes MCPstet read or write outside `.mcpstet`, please report it privately instead: see [SECURITY.md](https://github.com/achuong10/mcpstet/blob/main/SECURITY.md).
+        If the bug lets a changed tool pass `verify`, hides text from the reviewer or makes MCPstet read or write outside `.mcpstet`, please report it privately instead: see [SECURITY.md](https://github.com/alx-chuong/mcpstet/blob/main/SECURITY.md).
   - type: input
     id: version
     attributes:

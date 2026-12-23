@@ -1,6 +1,6 @@
 name: MCPstet verify
 description: Fail when an MCP server's tool list or instructions differ from the baseline a person approved.
-author: achuong10
+author: alx-chuong
 branding:
   icon: check-square
   color: green

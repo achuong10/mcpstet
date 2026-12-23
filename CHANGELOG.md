@@ -63,5 +63,5 @@ First release.
 - Release archives for Linux, macOS and Windows on amd64 and arm64, with checksums and
   build provenance. Windows executables carry version information and a manifest.
 
-[Unreleased]: https://github.com/achuong10/mcpstet/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/achuong10/mcpstet/releases/tag/v0.1.0
+[Unreleased]: https://github.com/alx-chuong/mcpstet/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/alx-chuong/mcpstet/releases/tag/v0.1.0

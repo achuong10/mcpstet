@@ -74,5 +74,5 @@ release:
 
     ```sh
     sha256sum --check --ignore-missing checksums.txt
-    gh attestation verify <archive> --repo achuong10/mcpstet
+    gh attestation verify <archive> --repo alx-chuong/mcpstet
     ```

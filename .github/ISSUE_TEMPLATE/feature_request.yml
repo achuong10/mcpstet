@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        MCPstet's rules live in [docs/DESIGN.md](https://github.com/achuong10/mcpstet/blob/main/docs/DESIGN.md). Only `mcpstet guard` starts servers, and no flag skips the confirmation. Requests for such a flag are out of scope.
+        MCPstet's rules live in [docs/DESIGN.md](https://github.com/alx-chuong/mcpstet/blob/main/docs/DESIGN.md). Only `mcpstet guard` starts servers, and no flag skips the confirmation. Requests for such a flag are out of scope.
   - type: textarea
     id: problem
     attributes:

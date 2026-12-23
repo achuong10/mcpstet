@@ -64,7 +64,7 @@ func TestWrite(t *testing.T) {
 		t.Errorf("%d archives in\n%s", len(pairs), all)
 	}
 	for i, system := range systems {
-		url := "https://github.com/achuong10/mcpstet/releases/download/v0.2.0-rc.1/mcpstet_0.2.0-rc.1_" + system + ".tar.gz"
+		url := "https://github.com/alx-chuong/mcpstet/releases/download/v0.2.0-rc.1/mcpstet_0.2.0-rc.1_" + system + ".tar.gz"
 		if strings.HasPrefix(system, "windows") {
 			url = strings.TrimSuffix(url, ".tar.gz") + ".zip"
 		}
