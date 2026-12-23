@@ -414,7 +414,7 @@ func TestWords(t *testing.T) {
 		yes, no, show, main, step string
 		name                      bool
 	}{
-		{changedTo(t, ordinary), About{Command: GuardReview, App: "Cursor", Number: 2, Of: 3}, "1 tool changed", "Until you approve, your AI keeps the old ones.", later, "Approve 1 change", "Not now", "Show the change", "yes", "Cursor, server 2 of 3", false},
+		{changedTo(t, ordinary), About{Command: GuardReview, App: "Cursor", Number: 2, Of: 3}, "1 tool changed", "Until you approve, your AI keeps the old ones.", later, "Approve 1 change", "Not now", "Show the change", "yes", "Cursor, review 2 of 3", false},
 		{held, About{Command: GuardReview, Of: 1}, "1 tool is frozen until you decide", "%q cannot be used.", keep, "Approve…", "Keep it frozen", "Show the marked text", "no", "", true},
 		{first, About{Command: GuardOn, App: "Cursor"}, "1 tool", only, trust, "Approve and protect", "Do not protect it", "Show the tool", "yes", "Cursor", false},
 		{firstBad, About{Command: GuardOn, Number: 1, Of: 2}, "1 tool, and 1 may be dangerous", only, reject, "Approve…", "Do not approve", "Show the marked text", "no", "server 1 of 2", true},

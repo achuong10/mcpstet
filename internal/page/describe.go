@@ -104,7 +104,12 @@ func describe(r display.Review, about About) content {
 	}
 	c.Step = about.App
 	if about.Of > 1 {
-		c.Step = strings.TrimPrefix(fmt.Sprintf("%s, server %d of %d", about.App, about.Number, about.Of), ", ")
+		// One server can have several reviews: what is frozen, and the rest.
+		what := "server"
+		if about.Command == GuardReview {
+			what = "review"
+		}
+		c.Step = strings.TrimPrefix(fmt.Sprintf("%s, %s %d of %d", about.App, what, about.Number, about.Of), ", ")
 	}
 	can := answer{Question: s.Question(r.First), Lines: sentences(s.Can...)}
 	if s.More > 0 {

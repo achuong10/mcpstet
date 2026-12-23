@@ -79,7 +79,7 @@ type Page struct {
 // state is what the page shows. A new one has a higher version.
 type state struct {
 	Version int `json:"version"`
-	// Kind is "wait", "review" or "end".
+	// Kind is "wait", "review", "list" or "end".
 	Kind string `json:"kind"`
 	// Review is the id of the one to show.
 	Review string `json:"review"`
@@ -98,6 +98,9 @@ type review struct {
 	// decided is closed after approved is set.
 	decided  chan struct{}
 	approved bool
+	// list is set if this is a list to pick from, and choice is the pick.
+	list   *List
+	choice Choice
 }
 
 // Open serves the page and opens its link with start, which is Browser outside
@@ -265,6 +268,7 @@ func (p *Page) handler() http.Handler {
 	mux.HandleFunc("GET /api/state", p.state)
 	mux.HandleFunc("GET /api/review/{id}", p.show)
 	mux.HandleFunc("POST /api/decide", p.decide)
+	mux.HandleFunc("POST /api/pick", p.pick)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -458,7 +462,7 @@ func (p *Page) decide(w http.ResponseWriter, r *http.Request) {
 	}
 	now := p.review
 	switch {
-	case now == nil || !same(in.Review, now.id) || now.done() || now.ctx.Err() != nil:
+	case now == nil || now.list != nil || !same(in.Review, now.id) || now.done() || now.ctx.Err() != nil:
 		refuse(w, http.StatusConflict, "over")
 		return
 	case in.Approve && now.name != "" && in.Name != now.name:
@@ -466,6 +470,61 @@ func (p *Page) decide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now.approved = in.Approve
+	close(now.decided)
+	p.set("wait", "", Message{})
+	write(w, struct{}{})
+}
+
+// pick takes what the person picked on the list that waits, once. A row counts
+// only with the version that the page showed, and rows are approved together
+// only as the page offered it.
+func (p *Page) pick(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Review string `json:"review"`
+		// Look is the row to look at.
+		Look *Pick `json:"look"`
+		// All are the rows to approve together.
+		All []Pick `json:"all"`
+	}
+	if !read(w, r, &in) {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.allowed(w, r) {
+		return
+	}
+	now := p.review
+	if now == nil || now.list == nil || !same(in.Review, now.id) || now.done() || now.ctx.Err() != nil {
+		refuse(w, http.StatusConflict, "over")
+		return
+	}
+	var choice Choice
+	switch {
+	case in.Look != nil && in.All != nil:
+		refuse(w, http.StatusBadRequest, "unreadable")
+		return
+	case in.Look != nil:
+		if !now.list.open(*in.Look) {
+			refuse(w, http.StatusConflict, "version")
+			return
+		}
+		choice.Row = in.Look.Row
+	case in.All != nil:
+		offered := now.list.together()
+		if len(offered) == 0 || len(in.All) != len(offered) {
+			refuse(w, http.StatusConflict, "version")
+			return
+		}
+		for i, pick := range in.All {
+			if !same(pick.Row, offered[i].Row) || !same(pick.Version, offered[i].Version) {
+				refuse(w, http.StatusConflict, "version")
+				return
+			}
+			choice.All = append(choice.All, pick.Row)
+		}
+	}
+	now.choice = choice
 	close(now.decided)
 	p.set("wait", "", Message{})
 	write(w, struct{}{})

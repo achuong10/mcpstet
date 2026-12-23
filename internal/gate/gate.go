@@ -297,6 +297,80 @@ func (s State) Candidate() (*catalog.Catalog, error) {
 	return c, nil
 }
 
+// Parts splits what is held into what a person decides at once: each frozen
+// tool on its own, then frozen instructions, then everything else together. So
+// one frozen tool does not hold up the rest of its server.
+func (s State) Parts() []Held {
+	var parts []Held
+	rest := Held{Definitions: s.Waiting()}
+	for _, t := range s.Held.Tools {
+		if held, _ := s.Waits(t.Name); !held {
+			// It is approved already.
+			continue
+		}
+		if s.freezes(t) {
+			parts = append(parts, Held{Tools: []catalog.Tool{t}})
+		} else {
+			rest.Tools = append(rest.Tools, t)
+		}
+	}
+	if i := s.Held.Instructions; i != nil && !bytes.Equal(i.Text, s.Approved.Instructions) {
+		if s.frozenInstructions() {
+			parts = append(parts, Held{Instructions: i})
+		} else {
+			rest.Instructions = i
+		}
+	}
+	if rest.Count() > 0 {
+		parts = append(parts, rest)
+	}
+	return parts
+}
+
+// ErrNotAsShown means that a part is no longer what a person was shown.
+var ErrNotAsShown = errors.New("it changed since it was shown, so it was not approved and still waits")
+
+// With returns the approved list with one part of the held items put in, which
+// is what a person approves when they decide about that part. shown is the
+// state that the part was taken from for them, and frozen says whether they
+// were told that it is frozen. It returns ErrNotAsShown unless all of the part
+// is still held with the same content, would replace the same approved
+// versions, and is frozen or not as they were told.
+func (s State) With(part Held, shown State, frozen bool) (*catalog.Catalog, error) {
+	for _, t := range part.Tools {
+		held, was, is := find(s.Held.Tools, t.Name), find(shown.Approved.Tools, t.Name), find(s.Approved.Tools, t.Name)
+		switch {
+		case held == nil || !sameTool(*held, t):
+			return nil, ErrNotAsShown
+		case (was == nil) != (is == nil) || was != nil && !sameTool(*was, *is):
+			return nil, ErrNotAsShown
+		case s.freezes(t) != frozen:
+			return nil, ErrNotAsShown
+		}
+	}
+	if i := part.Instructions; i != nil {
+		switch {
+		case !sameInstructions(s.Held.Instructions, i):
+			return nil, ErrNotAsShown
+		case !bytes.Equal(s.Approved.Instructions, shown.Approved.Instructions):
+			return nil, ErrNotAsShown
+		case s.frozenInstructions() != frozen:
+			return nil, ErrNotAsShown
+		}
+	}
+	waiting := s.Waiting()
+	for _, d := range part.Definitions {
+		if now := Lookup(waiting, d); now == nil || !now.Equal(d) {
+			return nil, ErrNotAsShown
+		}
+		was, is := Lookup(shown.Found, d), Lookup(s.Found, d)
+		if (was == nil) != (is == nil) || was != nil && !was.Equal(*is) {
+			return nil, ErrNotAsShown
+		}
+	}
+	return State{Approved: s.Approved, Held: part}.Candidate()
+}
+
 // List decides about an answer to tools/list. A changed tool passes with its
 // approved definition, and a new one not at all. An error means the list
 // cannot be read, so none of it may pass.

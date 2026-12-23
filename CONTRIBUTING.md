@@ -81,7 +81,7 @@ If you change `eval` or a package that it imports, also run `go vet ./...` and
 - Add a test for every bug fix, and a fixture under `testdata` when the bug needs a
   real export.
 - Only `internal/guard` may start programs, and `internal/page/browser.go` the browser. Only
-  `cmd/mcpstet/guard.go` may import `internal/guard`. Only `internal/page/page.go` may import
+  `cmd/mcpstet/guard.go` and `review.go` may import `internal/guard`. Only `internal/page/page.go` may import
   `net` and `net/http`, to serve the review to this computer, never as a client. `internal/ability` may import only
   `internal/catalog`, `internal/diff`, `internal/risk`, `internal/words` and the standard
   library, but not `os`. `TestImportRules` and `TestPageOnlyServes` check this.

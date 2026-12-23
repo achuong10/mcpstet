@@ -1,0 +1,599 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/achuong10/mcpstet/internal/catalog"
+	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/achuong10/mcpstet/internal/gate"
+	"github.com/achuong10/mcpstet/internal/guard"
+	"github.com/achuong10/mcpstet/internal/page"
+	"github.com/achuong10/mcpstet/internal/risk"
+)
+
+// decision is what a person decides at once: one frozen item of a server, or
+// the rest of what waits for it.
+type decision struct {
+	id, label string
+	// part is what an approval approves. shown is the state it was taken from,
+	// and rawApproved the approvals file of that state.
+	part        gate.Held
+	shown       gate.State
+	rawApproved []byte
+	// frozen means that the part is one frozen item.
+	frozen bool
+	// others means that the server has more parts than this one.
+	others  bool
+	review  display.Review
+	about   page.About
+	level   display.Level
+	text    display.Sentence
+	loaders []risk.Finding
+	// since is when the oldest change of the server was first seen.
+	since time.Time
+}
+
+// key says which part of which server this is, whatever its content.
+func (d decision) key() string {
+	switch {
+	case !d.frozen:
+		return d.id + "\x00rest"
+	case d.part.Instructions != nil:
+		return d.id + "\x00instructions"
+	}
+	return d.id + "\x00tool\x00" + d.part.Tools[0].Name
+}
+
+// row is the key in a form for the page.
+func (d decision) row() string {
+	sum := sha256.Sum256([]byte(d.key()))
+	return hex.EncodeToString(sum[:16])
+}
+
+// version stands for exactly the content that the decision is about: the new
+// versions, and the approved ones that they would replace.
+func (d decision) version() string {
+	h := sha256.New()
+	put := func(parts ...[]byte) {
+		for _, p := range parts {
+			fmt.Fprintf(h, "%d:", len(p))
+			h.Write(p)
+		}
+	}
+	put([]byte(d.key()))
+	for _, t := range d.part.Tools {
+		was := ""
+		if i := slices.IndexFunc(d.shown.Approved.Tools, func(a catalog.Tool) bool { return a.Name == t.Name }); i >= 0 {
+			was = d.shown.Approved.Tools[i].Fingerprint
+		}
+		put([]byte("tool"), []byte(t.Name), []byte(t.Fingerprint), []byte(was))
+	}
+	if i := d.part.Instructions; i != nil {
+		put([]byte("instructions"), i.Text, d.shown.Approved.Instructions)
+	}
+	for _, def := range d.part.Definitions {
+		var was []byte
+		if old := gate.Lookup(d.shown.Found, def); old != nil {
+			was = old.Content
+		}
+		put([]byte("definition"), []byte(def.Via), []byte(def.Server), []byte(def.Name), def.Content, was)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// fromStart says how to get out of files that cannot be read.
+func fromStart(err error, label string) error {
+	return failed(fmt.Errorf("%w; run mcpstet guard on %s to review it from the start", err, label))
+}
+
+// waiting returns what waits for one server, the frozen parts first.
+func waiting(id, label string) ([]decision, error) {
+	store, err := guard.Open(id)
+	if err != nil {
+		return nil, failed(err)
+	}
+	defer store.Close()
+	held, rawHeld, err := store.Held()
+	if err != nil {
+		return nil, fromStart(err, label)
+	}
+	if held.Count() == 0 {
+		return nil, nil
+	}
+	approved, rawApproved, err := store.Approved()
+	if err != nil {
+		return nil, fromStart(err, label)
+	}
+	recorded, err := store.Found()
+	if err != nil {
+		return nil, fromStart(err, label)
+	}
+	state := gate.State{Approved: approved, Held: held, Found: recorded, Verdicts: gate.Verdicts{}}
+	parts := state.Parts()
+	if len(parts) == 0 {
+		// A review that was interrupted approved all of it already.
+		if _, err := store.DropHeld(rawHeld); err != nil {
+			return nil, failed(err)
+		}
+		return nil, nil
+	}
+	since, about := store.Since(), page.About{Command: page.GuardReview, App: appName(appOf(id))}
+	var out []decision
+	for _, part := range parts {
+		d := decision{id: id, label: label, part: part, shown: state, rawApproved: rawApproved, others: len(parts) > 1, about: about, since: since}
+		sub := gate.State{Approved: approved, Held: part, Found: recorded, Verdicts: state.Verdicts}
+		candidate, err := sub.Candidate()
+		if err != nil {
+			return nil, invalid(err)
+		}
+		d.frozen = sub.Dangerous().Count() > 0
+		d.loaders = newLoaders(sub)
+		notes := partlyNote(d.loaders)
+		switch {
+		case d.frozen:
+			notes = append(notes, display.FrozenNote(label))
+		case d.others:
+			notes = append(notes, display.Note{Text: "What is frozen in this server is not part of this. You decide about it on its own."})
+		}
+		d.review, err = display.Subject{
+			Server: label, Approved: approved, List: candidate,
+			Results: definitions(recorded, part.Definitions), Notes: notes, Held: true,
+		}.Review()
+		if err != nil {
+			return nil, invalid(err)
+		}
+		s := about.Summary(d.review)
+		d.level, d.text = s.Level, rowText(s)
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// rowText is the one line that stands for a decision in the list. Its words are
+// fixed, as in the summary.
+func rowText(s display.Summary) display.Sentence {
+	for _, risk := range s.Risks {
+		if risk.Level == display.LevelHigh {
+			return risk
+		}
+	}
+	if len(s.Can) == 1 && s.More == 0 && !s.Nothing {
+		return s.Can[0]
+	}
+	return display.Sentence{Text: strings.ToUpper(s.Title[:1]) + s.Title[1:]}
+}
+
+// reviewing is one run of guard review.
+type reviewing struct {
+	app
+	// ids are all protected servers, and chosen the ones to review.
+	ids, chosen []string
+	code        int
+	// failed has the servers whose problem was reported.
+	failed map[string]bool
+	// done says what happened in this run, by key and version of a decision.
+	done  map[string]happened
+	order []string
+}
+
+// happened is a decision that was made in this run, for the list.
+type happened struct {
+	decision
+	text string
+}
+
+func (r *reviewing) labelOf(id string) string {
+	if name := shortName(id); len(matching(r.ids, name)) == 1 {
+		return name
+	}
+	return id
+}
+
+// load returns everything that waits, the most urgent first. A server that
+// cannot be read is reported once.
+func (r *reviewing) load() []decision {
+	var all []decision
+	for _, id := range r.chosen {
+		label := r.labelOf(id)
+		ds, err := waiting(id, label)
+		if err != nil {
+			if !r.failed[id] {
+				r.failed[id] = true
+				r.code = r.oneFailed(label, err, r.code)
+			}
+			continue
+		}
+		all = append(all, ds...)
+	}
+	slices.SortStableFunc(all, func(a, b decision) int { return urgency(a.level) - urgency(b.level) })
+	return all
+}
+
+func urgency(l display.Level) int {
+	return slices.Index([]display.Level{display.LevelHigh, display.LevelLook, display.LevelNone}, l)
+}
+
+// again returns the decision as it is now, or false if it is gone or cannot
+// be read, which it reports.
+func (r *reviewing) again(d decision) (decision, bool) {
+	ds, err := waiting(d.id, d.label)
+	if err != nil {
+		if !r.failed[d.id] {
+			r.failed[d.id] = true
+			r.code = r.oneFailed(d.label, err, r.code)
+		}
+		return d, false
+	}
+	i := slices.IndexFunc(ds, func(now decision) bool { return now.key() == d.key() })
+	if i < 0 {
+		return d, false
+	}
+	return ds[i], true
+}
+
+func (a app) guardReview(in guardInput) (int, error) {
+	if err := a.confirm.ready(); err != nil {
+		return 0, failed(err)
+	}
+	ids, err := guard.IDs()
+	if err != nil {
+		return 0, failed(err)
+	}
+	chosen := ids
+	if len(in.servers) == 1 {
+		name := in.servers[0]
+		if chosen = matching(ids, name); len(chosen) == 0 {
+			return 0, invalid(fmt.Errorf("no server %q is protected; run mcpstet guard status", name))
+		}
+		if len(chosen) > 1 {
+			return 0, invalid(fmt.Errorf("%d servers are named %s; use one of these instead: %s", len(chosen), name, strings.Join(chosen, ", ")))
+		}
+	}
+	r := &reviewing{app: a, ids: ids, chosen: chosen, failed: map[string]bool{}, done: map[string]happened{}}
+	if in.seen {
+		id := chosen[0]
+		found, err := a.reviewSeen(id, r.labelOf(id), page.About{Command: page.GuardSeen, App: appName(appOf(id)), Number: 1, Of: 1})
+		if err != nil {
+			r.code = a.oneFailed(r.labelOf(id), err, r.code)
+		}
+		if over(err) {
+			a.tab.stopped()
+		}
+		if !found && r.code == exitOK {
+			a.say("Every tool seen in its results is reviewed.\n")
+		}
+		return r.code, nil
+	}
+
+	ds := r.load()
+	if len(ds) == 0 {
+		if r.code == exitOK {
+			a.say("Nothing is waiting for a review.\n")
+		}
+		return r.code, nil
+	}
+	// One server, or one decision, needs no list.
+	if len(in.servers) == 0 && len(ds) > 1 {
+		if a.tab != nil && a.tab.start != nil {
+			if here := r.onList(ds); !here {
+				return r.code, nil
+			}
+			ds = slices.DeleteFunc(r.load(), func(d decision) bool { return r.done[d.key()+d.version()].text != "" })
+		} else {
+			a.sayList(r.list(ds))
+		}
+	}
+	r.inTurn(ds)
+	return r.code, nil
+}
+
+// inTurn asks about the decisions one after the other.
+func (r *reviewing) inTurn(ds []decision) {
+	for i, d := range ds {
+		// What was decided before can have changed its approvals.
+		d, ok := r.again(d)
+		if !ok {
+			continue
+		}
+		d.about.Number, d.about.Of = i+1, len(ds)
+		err := r.decide(d)
+		if err != nil {
+			r.code = r.oneFailed(d.label, err, r.code)
+		}
+		if over(err) {
+			r.tab.stopped()
+			return
+		}
+	}
+}
+
+// list puts what waits into the groups of the list. What was decided in this
+// run stays there, with what happened.
+func (r *reviewing) list(ds []decision) page.List {
+	var l page.List
+	frozen, instructions, since := 0, false, time.Time{}
+	rows := map[display.Level][]page.Row{}
+	now := map[string]bool{}
+	for _, d := range ds {
+		if d.frozen {
+			frozen++
+			instructions = instructions || d.part.Instructions != nil
+		}
+		if !d.since.IsZero() && (since.IsZero() || d.since.Before(since)) {
+			since = d.since
+		}
+		at := d.key() + d.version()
+		now[at] = true
+		rows[d.level] = append(rows[d.level], page.NewRow(d.row(), d.label, d.text, d.version(), r.done[at].text))
+	}
+	for _, at := range r.order {
+		if o := r.done[at]; !now[at] {
+			rows[o.level] = append(rows[o.level], page.NewRow(o.row(), o.label, o.text0(), o.version(), o.text))
+		}
+	}
+	switch {
+	case frozen == 0:
+		l.Title = "Nothing is frozen. These changes can wait."
+	case instructions:
+		l.Title = plural(frozen, "change") + are(frozen) + "frozen."
+	default:
+		l.Title = plural(frozen, "tool") + are(frozen) + "frozen."
+	}
+	if frozen > 0 && frozen < len(ds) {
+		l.Title += " The rest can wait."
+	}
+	l.Lead = "Your AI keeps the tools that you approved."
+	if !since.IsZero() {
+		day := "2 January"
+		if since.Year() != time.Now().Year() {
+			day += " 2006"
+		}
+		l.Lead = "Since " + since.Local().Format(day) + ". " + l.Lead
+	}
+	for _, level := range []display.Level{display.LevelHigh, display.LevelLook, display.LevelNone} {
+		if len(rows[level]) > 0 {
+			// What was decided keeps its place.
+			slices.SortStableFunc(rows[level], func(a, b page.Row) int { return strings.Compare(a.Server, b.Server) })
+			l.Groups = append(l.Groups, page.Group{Level: level, Rows: rows[level]})
+		}
+	}
+	return l
+}
+
+func (o happened) text0() display.Sentence { return o.decision.text }
+
+func are(n int) string {
+	if n == 1 {
+		return " is "
+	}
+	return " are "
+}
+
+// sayList prints the groups of the list, as the page shows them.
+func (a app) sayList(l page.List) {
+	a.say("%s\n%s\n", l.Title, l.Lead)
+	for _, g := range l.Groups {
+		a.say("\n%s\n", g.Level.Title())
+		for _, row := range g.Rows {
+			names := make([]any, len(row.Text.Names))
+			for i, name := range row.Text.Names {
+				names[i] = `"` + name + `"`
+			}
+			a.say("  %-12s  %s\n", display.Line(row.Server), fmt.Sprintf(strings.ReplaceAll(row.Text.Text, "%q", "%s"), names...))
+		}
+	}
+	a.say("\n")
+}
+
+// onList shows the list on the page until everything is decided or the person
+// is done. It reports whether the rest is to be asked in the terminal.
+func (r *reviewing) onList(ds []decision) (here bool) {
+	for {
+		open := 0
+		rows := map[string]decision{}
+		for _, d := range ds {
+			rows[d.row()] = d
+			if r.done[d.key()+d.version()].text == "" {
+				open++
+			}
+		}
+		if open == 0 {
+			return false
+		}
+		choice, here, err := r.chooseOnPage(r.list(ds), open)
+		switch {
+		case here:
+			return true
+		case err != nil:
+			r.code = r.oneFailed("the list", err, r.code)
+			r.tab.stopped()
+			return false
+		case choice.Row != "":
+			d, ok := rows[choice.Row]
+			if !ok {
+				break
+			}
+			if d, ok = r.again(d); ok {
+				err := r.decide(d)
+				r.note(d, err)
+				if err != nil {
+					r.code = r.oneFailed(d.label, err, r.code)
+				}
+				if over(err) {
+					r.tab.stopped()
+					return false
+				}
+			}
+		case len(choice.All) > 0:
+			for _, row := range choice.All {
+				// As the list showed it. What came later is not part of it.
+				d, ok := rows[row]
+				if !ok || d.frozen || d.level != display.LevelNone {
+					// Only what the list offers together.
+					continue
+				}
+				err := r.approve(d)
+				r.note(d, err)
+				if err != nil {
+					r.code = r.oneFailed(d.label, err, r.code)
+				}
+			}
+		default:
+			what := plural(open, "change") + " still wait"
+			if open == 1 {
+				what += "s"
+			}
+			r.say("%s. To decide later, run mcpstet guard review.\n", what)
+			r.tab.say(what, "Your AI keeps the tools that you approved.", "To decide later, run mcpstet guard review.")
+			if r.code == exitOK {
+				r.code = exitDeclined
+			}
+			return false
+		}
+		ds = r.load()
+	}
+}
+
+// note remembers for the list what happened to a decision.
+func (r *reviewing) note(d decision, err error) {
+	o := happened{decision: d, text: "Approved"}
+	switch {
+	case err == nil:
+	case errors.Is(err, errDeclined) && d.frozen:
+		o.text = "Stays frozen"
+	case errors.Is(err, errDeclined):
+		o.text = "Keeps waiting"
+	default:
+		o.text = "Not approved: " + display.Line(err.Error())
+	}
+	at := d.key() + d.version()
+	if _, ok := r.done[at]; !ok {
+		r.order = append(r.order, at)
+	}
+	r.done[at] = o
+}
+
+// chooseOnPage shows the list in the browser. It reports whether the reader
+// wants to go on in the terminal.
+func (r *reviewing) chooseOnPage(l page.List, open int) (choice page.Choice, here bool, err error) {
+	what := plural(open, "change") + " wait for your review."
+	if open == 1 {
+		what = "1 change waits for your review."
+	}
+	here, err = r.onPage(what+"\nThe list is open in your browser.", func(ctx context.Context, p *page.Page) error {
+		var err error
+		choice, err = p.Choose(ctx, l)
+		return err
+	})
+	return choice, here, err
+}
+
+// decide shows one decision and approves it if the person says so.
+func (r *reviewing) decide(d decision) error {
+	if err := r.ask(d.review, d.about); err != nil {
+		switch {
+		case !errors.Is(err, errDeclined):
+		case d.frozen:
+			r.tab.say("A part of "+d.label+" stays frozen", "Your AI cannot use what may be dangerous. The rest keeps working as you approved it.", "Use an earlier version of the server, remove it, or report the text to its maker. If the server is fixed, run mcpstet guard on "+d.label+" to read it again.")
+		default:
+			r.tab.say(d.label+" keeps waiting", "Your AI does not get these changes. Its tools work as you approved them.", "To decide later, run mcpstet guard review "+d.label+".")
+		}
+		return err
+	}
+	return r.approve(d)
+}
+
+// approve writes one decision, if all of it is still what was shown. The
+// approvals come last. If this is interrupted, everything is still held and can
+// be reviewed again.
+func (r *reviewing) approve(d decision) error {
+	store, err := guard.Open(d.id)
+	if err != nil {
+		return failed(err)
+	}
+	defer store.Close()
+	if err := store.Unchanged(d.rawApproved); err != nil {
+		return failed(err)
+	}
+	held, _, err := store.Held()
+	if err != nil {
+		return fromStart(err, d.label)
+	}
+	recorded, err := store.Found()
+	if err != nil {
+		return fromStart(err, d.label)
+	}
+	now := gate.State{Approved: d.shown.Approved, Held: held, Found: recorded, Verdicts: d.shown.Verdicts}
+	candidate, err := now.With(d.part, d.shown, d.frozen)
+	if err != nil {
+		return failed(err)
+	}
+	if len(d.part.Definitions) > 0 {
+		if err := store.ApproveFound(d.shown.Found, d.part.Definitions); err != nil {
+			return failed(err)
+		}
+	}
+	if len(d.part.Tools) > 0 || d.part.Instructions != nil {
+		if err := store.Approve(d.rawApproved, candidate); err != nil {
+			if len(d.part.Definitions) > 0 {
+				err = fmt.Errorf("%w for its own tools; the ones from its results are approved, so run mcpstet guard review %s again for the rest", err, d.label)
+			}
+			return failed(err)
+		}
+	}
+	left, err := store.Decided()
+	if err != nil {
+		return failed(err)
+	}
+	lines := []string{useReviewed(d.id, d.label)}
+	r.say("Approved. %s\n", lines[0])
+	if len(d.loaders) > 0 {
+		r.say("%s is now partly protected.\n%s", d.label, partlyProtected)
+		lines = append(lines, "It is now partly protected. "+oneLine(partlyProtected))
+	}
+	also := func(line string) {
+		r.say("%s\n", line)
+		lines = append(lines, line)
+	}
+	if newer(left, d.shown.Held) {
+		also("It changed again while you were reading. Run mcpstet guard review " + d.label + " for the rest.")
+	} else if (gate.State{Approved: candidate, Held: left, Verdicts: gate.Verdicts{}}).Dangerous().Count() > 0 {
+		also("What is frozen in " + d.label + " stays frozen until you decide about it.")
+	}
+	title := d.label + " is approved"
+	switch {
+	case d.frozen:
+		title = "What was frozen in " + d.label + " is approved"
+	case d.others:
+		title = "The rest of " + d.label + " is approved"
+	}
+	r.tab.say(title, lines...)
+	return nil
+}
+
+// newer reports whether something is held that was not there, with this
+// content, when the review was shown.
+func newer(left, shown gate.Held) bool {
+	if i := left.Instructions; i != nil && (shown.Instructions == nil || !bytes.Equal(i.Text, shown.Instructions.Text)) {
+		return true
+	}
+	for _, t := range left.Tools {
+		if !slices.ContainsFunc(shown.Tools, func(s catalog.Tool) bool { return s.Name == t.Name && s.Fingerprint == t.Fingerprint }) {
+			return true
+		}
+	}
+	for _, d := range left.Definitions {
+		if was := gate.Lookup(shown.Definitions, d); was == nil || !was.Equal(d) {
+			return true
+		}
+	}
+	return false
+}

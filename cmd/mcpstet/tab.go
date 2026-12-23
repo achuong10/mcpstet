@@ -87,6 +87,30 @@ func over(err error) bool { return errors.Is(err, errStopped) || errors.Is(err, 
 // askOnPage shows a review in the browser. It reports whether the review has to
 // go on in the terminal, because the reader wants that or no browser opens.
 func (a app) askOnPage(r display.Review, about page.About) (here bool, err error) {
+	what := "has changes"
+	switch {
+	case about.Command == page.GuardSeen:
+		what = "has tools to review"
+	case r.First:
+		what = "is ready for its first review"
+	}
+	var approved bool
+	here, err = a.onPage(display.Line(r.Server)+" "+what+".\nThe review is open in your browser.", func(ctx context.Context, p *page.Page) error {
+		var err error
+		approved, err = p.Ask(ctx, r, about)
+		return err
+	})
+	if !here && err == nil && !approved {
+		err = declined(errDeclined)
+	}
+	return here, err
+}
+
+// onPage lets the page ask something, while the terminal still listens. ask
+// returns once the page has the answer, or with the error of its context. It
+// reports whether the reader wants to go on in the terminal, or no browser
+// opens.
+func (a app) onPage(intro string, ask func(context.Context, *page.Page) error) (here bool, err error) {
 	t := a.tab
 	if t.page == nil {
 		if t.page, err = page.Open(t.start); err != nil {
@@ -98,26 +122,18 @@ func (a app) askOnPage(r display.Review, about page.About) (here bool, err error
 			t.page.Say(m)
 		}
 	}
-	what := "has changes"
-	switch {
-	case about.Command == page.GuardSeen:
-		what = "has tools to review"
-	case r.First:
-		what = "is ready for its first review"
-	}
-	a.say("%s %s.\nThe review is open in your browser.\n\n%s", display.Line(r.Server), what, closed)
-	// What was typed before is not about this review.
+	a.say("%s\n\n%s", intro, closed)
+	// What was typed before is not about this question.
 	if err := a.confirm.discard(); err != nil {
 		return false, failed(err)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	var approved bool
 	var asked error
 	done := make(chan struct{})
 	go func() {
-		approved, asked = t.page.Ask(ctx, r, about)
+		asked = ask(ctx, t.page)
 		close(done)
 	}()
 	decided := func() error {
@@ -126,12 +142,10 @@ func (a app) askOnPage(r display.Review, about page.About) (here bool, err error
 			return declined(asked)
 		case asked != nil:
 			return failed(asked)
-		case !approved:
-			return declined(errDeclined)
 		}
 		return nil
 	}
-	// takeBack ends the review on the page, unless it was decided there.
+	// takeBack ends the question on the page, unless it was answered there.
 	takeBack := func() bool {
 		cancel()
 		<-done

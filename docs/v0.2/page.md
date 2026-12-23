@@ -115,7 +115,8 @@ Without a finding about wording the summary says `No known risky wording. MCPste
 | Review | To approve | The other button |
 | --- | --- | --- |
 | `guard review` | One click on `Approve 10 changes` | `Not now` |
-| `guard review` with something frozen | `Approve…`, then the name | `Keep it frozen`, which is the marked button |
+| `guard review` with something frozen | `Approve…`, then the name, for that one item | `Keep it frozen`, which is the marked button |
+| The list of `guard review` | `Approve all`, for rows in which nothing unusual was found | `Look at it` for one row, or `Done for now` |
 | `guard on`, first review | One click on `Approve and protect` | `Do not protect it` |
 | `guard on`, again | One click on `Approve 10 changes` | `Do not approve` |
 | `guard on`, again, with something the guard freezes | `Approve…`, then the name | `Keep it frozen`, which is the marked button |

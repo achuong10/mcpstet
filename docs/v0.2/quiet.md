@@ -1,6 +1,6 @@
 # Fewer interruptions
 
-Status: designed on 2026-12-23. The user approved the direction. Steps 8a and 8b are built: what happens to each change, when a person is interrupted, the summary and approving from it. The list is built in [step 8c](slices.md#8c-the-list-of-what-waits), and the server's version in step 9b
+Status: designed on 2026-12-23. The user approved the direction. Steps 8a to 8c are built: what happens to each change, when a person is interrupted, the summary, approving from it, and the list. The server's version is built in step 9b
 Owns: [decisions](decisions.md) 34 to 38 and 46; code: `internal/gate`, `internal/guard`, `internal/display`, `internal/page`
 Uses: [the guard](../DESIGN-GUARD.md), [review](review.md), [page](page.md)
 
@@ -57,7 +57,7 @@ People do not read long reviews, and they should not have to. A change no longer
 
 These servers changed about 0.15 times a month on average, so 5 of them would change less than once a month together. Ten days are little data, and servers that people really use probably change more often. The snapshot has no server instructions.
 
-## The list
+## The list (built)
 
 `mcpstet guard review` without a server opens one page for everything that waits, the most urgent first. With a server it opens that server.
 
@@ -80,6 +80,13 @@ Nothing unusual found (3)                                        [Approve all 3]
 - **Frozen tools are decided one at a time.** Everything else of a server is decided together, so one frozen tool does not hold up the rest. The approvals then hold the new version of the rest and the old version of the frozen tool.
 - `guard review --terminal` prints the same groups and then goes through the servers one by one. It has no `Approve all`.
 - With nothing to decide, it says so in the terminal and opens nothing.
+
+**A row is one decision,** not one server. Each frozen tool has its own row under `Needs you`, and so do frozen instructions. Everything else that waits for the server is one more row, in the group of its own level. So the rest of a server with a frozen tool can be in `Approve all`.
+
+- `Look at it` opens the summary of that row. After the decision the list comes back and says what happened: `Approved`, `Keeps waiting` or `Stays frozen`. A row that was decided has no button until the next `guard review`.
+- `Approve all` is there for two or more open rows. `Done for now` ends the list, and what is open keeps waiting. Then the command exits 4, as after `Not now`.
+- With one decision in all, `guard review` opens its summary without a list. With a server, it asks about what is frozen first and then about the rest.
+- **An approval counts only for what was shown.** The page sends the version of each row back, and the program refuses another one. Before it writes, the program checks that every item of the row is still held with the same content, would replace the same approved version, and is frozen or not as the row said. If not, the row is not approved and still waits. What arrived later for the same server is no reason to refuse: it is just not part of the approval.
 
 ## The summary (built)
 
