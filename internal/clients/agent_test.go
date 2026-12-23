@@ -9,7 +9,9 @@ import (
 	"testing"
 )
 
-const agentProgram = `C:\Tools\mcpstet.exe`
+// agentProgram has a backslash, which JSON escapes, and a name that is the same
+// on every system.
+const agentProgram = `C:\Tools/mcpstet.exe`
 
 // Every way in which an app or a person can have written the file has to come
 // back as it was, byte for byte.
