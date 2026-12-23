@@ -8,7 +8,11 @@ permissions:
   contents: read
 
 jobs:
+  mac:
+    uses: ./.github/workflows/mac.yml
+
   release:
+    needs: mac
     runs-on: ubuntu-latest
     permissions:
       contents: write # create and publish the release

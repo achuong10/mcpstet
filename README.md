@@ -369,7 +369,8 @@ jobs:
 The action builds MCPstet from the version you pin, with the Go version in its
 `go.mod`, and runs `verify`. It sets up Go for the rest of the job, so give it a job of
 its own. Pin a tag as above, or a full commit SHA as for any other action. This
-repository's CI runs it on Linux, macOS and Windows, and in a container job.
+repository's CI runs it on Linux and Windows and in a container job, and on macOS before
+each release.
 
 | Input | Meaning |
 | --- | --- |

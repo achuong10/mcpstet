@@ -1,0 +1,61 @@
+name: macOS
+
+# Not a part of CI, because a free macOS machine can take hours to get. The
+# release workflow runs this and publishes nothing if it fails.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # the release workflow uses no cache
+      - run: go vet ./...
+      - run: go test ./...
+
+  # Runs the action in action.yml the way the README shows it.
+  action:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unchanged export passes
+        id: unchanged
+        uses: ./
+        with:
+          export: testdata/before.json
+          name: tickets
+          dir: testdata/action
+      - name: Changed export fails
+        id: changed
+        continue-on-error: true
+        uses: ./
+        with:
+          export: testdata/after.json
+          name: tickets
+          dir: testdata/action
+      - name: Check the exit codes
+        shell: bash
+        env:
+          UNCHANGED: ${{ steps.unchanged.outputs.exit-code }}
+          CHANGED: ${{ steps.changed.outputs.exit-code }}
+        run: |
+          test "$UNCHANGED" = 0 || { echo "::error::the unchanged export exited '$UNCHANGED', want 0"; exit 1; }
+          test "$CHANGED" = 1 || { echo "::error::the changed export exited '$CHANGED', want 1"; exit 1; }
+      - name: Check that the action used the toolchain in go.mod
+        shell: bash
+        run: |
+          want="$(sed -n 's/^toolchain \(go[0-9.]*\).*/\1/p' go.mod)"
+          got="$(go env GOVERSION)"
+          test "$got" = "$want" || { echo "::error::the action set up $got, want $want"; exit 1; }
