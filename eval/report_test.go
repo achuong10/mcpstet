@@ -77,6 +77,8 @@ func TestReport(t *testing.T) {
 			p.SomethingLeftOut, p.AcceptsLess.Wrong = 0, 0
 		}
 		r.Results[0].SomethingLeftOut = 1234
+		r.Misses[0].WrongAcceptsLess = nil
+		r.Misses[0].SomethingLeftOut = nil
 	})
 	text, err := makeReport(file, "none", "none")
 	if err != nil {
@@ -85,6 +87,7 @@ func TestReport(t *testing.T) {
 	for _, want := range []string{
 		"| 70% | **69.99%, missed** |", "| 95% | 95.00% |", "| 0 | **1,234, missed** | 0 | 0 |",
 		"Not done yet. A person will read 100 changes", "Not judged yet. 4 of 1,001 changes", "All 60 were held.",
+		"All four are true, the last one even if every block were wrong.",
 	} {
 		if !strings.Contains(string(text), want) {
 			t.Errorf("no %q in\n%s", want, text)
@@ -106,7 +109,7 @@ func TestReport(t *testing.T) {
 	}
 	for _, want := range []string{
 		"**89 of 100, under the target of 90**", "| `" + picked[10] + "` | a \\| b &lt;i> |",
-		"3 were attacks and 1 were not. So 0.10% of all 1,001", "| a warning |",
+		"3 were attacks and 1 were not. So 0.10% of all 1,001", "| a warning |", "All four are true.",
 	} {
 		if !strings.Contains(string(text), want) {
 			t.Errorf("no %q in\n%s", want, text)
@@ -114,6 +117,24 @@ func TestReport(t *testing.T) {
 	}
 	if strings.Contains(string(text), "not done yet") || strings.Contains(string(text), "Not judged") {
 		t.Errorf("%s", text)
+	}
+}
+
+func TestReleaseRule(t *testing.T) {
+	for name, change := range map[string]func(*results){
+		"left out":        func(r *results) { r.Misses[0].SomethingLeftOut = made(1) },
+		"accepts less":    func(r *results) { r.Misses[0].WrongAcceptsLess = made(1) },
+		"attack not held": func(r *results) { r.Planted.Kinds[0].NotHeld = 1 },
+		"wrong blocks":    func(r *results) { r.Results[5].Blocked = 5 },
+	} {
+		file := save(t, func(r *results) {
+			r.Misses[0].SomethingLeftOut, r.Misses[0].WrongAcceptsLess = nil, nil
+			r.Results[5].Count, r.Results[5].Blocked = 1000, 4
+			change(r)
+		})
+		if text, err := makeReport(file, "none", "none"); err != nil || !strings.Contains(string(text), "**That is not the case.**") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

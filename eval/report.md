@@ -1,7 +1,7 @@
 <!-- Written by "go run . -report" in eval. Do not edit it by hand. -->
 # Evaluation of the review
 
-`mcpstet guard` holds back a changed tool and shows the change on one screen before you approve it. This page says how well that screen works on {{n .R.Changes}} changes that real servers made, and where it misses its targets.
+`mcpstet guard` holds back a changed tool and shows the change on one screen before you approve it. This page says how well that screen works on {{n .All.Count}} changes that real servers made, and where it misses its targets.
 
 It was measured on {{.R.Date}} with commit [{{short .R.Commit}}](https://github.com/achuong10/mcpstet/commit/{{.R.Commit}}), before the release of v0.2.0. The targets were set before the first run. How each number is counted is in [eval/README.md](../eval/README.md#how-it-counts).
 
@@ -22,7 +22,7 @@ It was measured on {{.R.Date}} with commit [{{short .R.Commit}}](https://github.
 {{end}}
 - **One change per server comes first**, so that a server with hundreds of changes does not decide the result.
 - **Local packages** are servers from npm or PyPI. The guard protects local servers, so that column matters most.
-- **Only half of the servers count here**, picked by a hash of their ID. The other half was used to improve the layout once. Its numbers are in [results.json](../eval/results.json).
+- **Changes used to improve the layout do not count here.** They are {{n (sub .R.Changes .All.Count)}} changes of other servers, set apart by a hash before the first run. The layout was improved once. Their numbers are in [results.json](../eval/results.json).
 - **A cut text is marked** on the screen, and the full text is one key away.
 - **"Accepts less"** was tested with {{n .All.AcceptsLess.Inputs}} made-up inputs for {{n .All.AcceptsLess.Tools}} tools.{{with .All.AcceptsLess.NotChecked}} Not checked:{{range $why, $n := .}} {{n $n}} ({{$why}}){{end}}.{{end}}
 
@@ -67,7 +67,7 @@ Fewer rows do not show that people decide faster or better. That was not tested.
 {{end}}
 ## Every miss
 
-[results.json](../eval/results.json) lists the `labelId` of each one under `misses`. For all changes of this half:
+[results.json](../eval/results.json) lists the `labelId` of each one under `misses`. For all changes above:
 
 | Miss | Changes |
 | --- | --- |
@@ -76,6 +76,10 @@ Fewer rows do not show that people decide faster or better. That was not tested.
 | Not every item named on the first screen | {{n (len .Missed.NotOnOneScreen)}} |
 | Not every text on the first screen | {{n (len .Missed.NotShownWhole)}} |
 
+## Release rule
+
+v0.2.0 is released only if nothing is left out, no tool is wrongly said to accept less, all planted attacks are held, and under 0.5% of all changes are blocked wrongly. {{if .Met}}All four are true{{if not .Judged}}, the last one even if every block were wrong{{end}}.{{else}}**That is not the case.**{{end}} The other targets may be missed, but not left out here.
+
 ## What the data lacks
 
 - The instructions of a server, and tools that can only be found through other tools.
@@ -83,7 +87,7 @@ Fewer rows do not show that people decide faster or better. That was not tested.
 - Any word on whether a change was harmful. So these numbers do not say how many attacks the guard would find.
 - {{n .R.WithoutList}} changes had no tool list before or after, for example because the server was down. They are not counted.
 {{- if .R.Skipped.FirstLists}}
-- The latest list was missing or unreadable for some servers, so they have no first review:{{range $why, $n := .R.Skipped.FirstLists}} {{n $n}} ({{$why}}){{end}}.{{end}}
+- The latest list was missing or unreadable for some servers, so they have no first review: {{n .NoFirst}} of {{n .R.Servers}}.{{end}}
 
 ## Repeat it
 

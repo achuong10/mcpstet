@@ -132,14 +132,21 @@ func makeReport(resultsFile, labelsFile, verdictsFile string) ([]byte, error) {
 		attacks += k.Attacks
 		notHeld += k.NotHeld
 	}
+	wrong := all[2].Blocked
+	if judged != nil {
+		wrong = judged.No
+	}
+	m := r.Misses[0]
+	met := len(m.SomethingLeftOut)+len(m.WrongAcceptsLess)+notHeld == 0 && wrong*200 < all[2].Count
 	var out bytes.Buffer
 	err = t.Execute(&out, map[string]any{
 		"R": r, "Tables": []struct {
 			Title string
 			Parts []part
 		}{{"The latest change of each server", latest}, {"All changes", all}},
-		"All": all[2], "First": r.First[:len(everyGroup)], "Missed": r.Misses[0],
-		"Read": read, "Judged": judged, "Attacks": attacks, "NotHeld": notHeld,
+		"All": all[2], "First": r.First[:len(everyGroup)], "Missed": m,
+		"Read": read, "Judged": judged, "Attacks": attacks, "NotHeld": notHeld, "Met": met,
+		"NoFirst": total(r.Skipped.FirstLists),
 	})
 	return out.Bytes(), err
 }
