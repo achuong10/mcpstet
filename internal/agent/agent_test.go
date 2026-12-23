@@ -301,6 +301,17 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
+func TestFindings(t *testing.T) {
+	got := findings([]display.Finding{{Rule: "a", What: "A"}, {Rule: "b", What: "B", High: true, Match: "evil"}, {Rule: "a", What: "A", High: true}, {Rule: "a", What: "A"}})
+	if want := []finding{{"a", "A", true, 3}, {"b", "B", true, 1}}; !slices.Equal(got, want) {
+		t.Errorf("%+v", got)
+	}
+	// An error that is not one of the fixed texts can quote a server.
+	if got := result(nil, errors.New("evil")); !got.IsError || got.Content[0].Text != string(noRead) {
+		t.Errorf("%+v", got)
+	}
+}
+
 // Nothing is left out without a word.
 func TestLargeAnswers(t *testing.T) {
 	var tools []string

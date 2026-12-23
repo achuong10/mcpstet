@@ -157,4 +157,21 @@ func TestReadAgent(t *testing.T) {
 			t.Errorf("another name is read as %+v", got)
 		}
 	}
+	for _, raw := range []string{
+		`{"command": "/opt/mcpstet"}`,
+		`{"command": "/opt/mcpstet", "args": []}`,
+		`{"command": "/opt/mcpstet", "args": ["guard", "run"]}`,
+		`{"command": "/opt/mcpstet", "args": ["mcp", "--approve"]}`,
+		`{"command": "/opt/mcpstet", "args": ["mcp", "--text", "x"]}`,
+		`{"command": "/opt/other", "args": ["mcp"]}`,
+		`{"command": "/opt/mcpstet/other", "args": ["mcp"]}`,
+		`{"command": "/opt/mcpstet", "args": ["mcp"], "type": "http"}`,
+		`{"command": "/opt/mcpstet", "args": ["mcp"], "url": "https://example.com"}`,
+		`{"command": "/opt/mcpstet", "args": "mcp"}`,
+		`[]`,
+	} {
+		if got := readAgent(AgentName, jsontext.Value(raw)); got != nil {
+			t.Errorf("%s is read as %+v", raw, got)
+		}
+	}
 }

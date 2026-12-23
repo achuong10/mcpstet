@@ -276,12 +276,9 @@ func (s Service) find(id string) (Server, []display.Item, error) {
 			continue
 		}
 		known = true
-		switch {
-		case !v.Protected:
+		if !v.Protected {
 			// The same server can be protected in another app.
 			continue
-		case v.Unreadable:
-			return v, nil, noRead
 		}
 		review, err := s.Facts.Changes(id)
 		if err != nil {
