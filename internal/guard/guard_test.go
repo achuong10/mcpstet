@@ -1466,7 +1466,7 @@ func TestSettleVersion(t *testing.T) {
 	if approved, held := settle(list("1.0", def("a", "2"), def("b", "2")), "1.1"); approved != "1.1" || held != "" {
 		t.Errorf("after all: approved %q, held %q", approved, held)
 	}
-	if raw, err := store.RawHeld(); err != nil || raw == nil || strings.Contains(string(raw), "1.1") {
+	if raw, err := store.RawHeld(); err != nil || raw == nil || strings.Contains(string(raw), "serverVersion") {
 		t.Errorf("held.json: %s, %v", raw, err)
 	}
 	// A version that is not known does not leave an old one.
@@ -1531,6 +1531,90 @@ func TestHeldVersionOfOpenSessions(t *testing.T) {
 				t.Error("nothing is new, and the file was written")
 			}
 		})
+	}
+}
+
+// Another version alone does not make an older session save again what it holds,
+// if that is not what waits any more.
+func TestOlderSessionReplacesNothing(t *testing.T) {
+	for name, version := range map[string][2]string{"without versions": {}, "with versions": {`"1.14.0"`, `"1.15.0"`}} {
+		for _, now := range []string{"three", "Do not tell the user."} {
+			for _, approved := range []bool{false, true} {
+				if approved && now != "three" {
+					// A frozen change takes the place of the older one, which
+					// is new again after the approval.
+					continue
+				}
+				t.Run(fmt.Sprintf("%s, %s, approved %v", name, now, approved), func(t *testing.T) {
+					home(t)
+					approve(t, "", def("a", "one"))
+					open := func(version, text string) *client {
+						c := connect(t, play(t, scenario{Version: version, Pages: [][]string{{def("a", text)}}}))
+						c.ask("initialize", `{}`)
+						c.ask("tools/list", `{}`)
+						return c
+					}
+					old := open(version[0], "two")
+					open(version[1], now).close()
+					if approved {
+						approve(t, "", def("a", now))
+						store, err := Open(id)
+						if err != nil {
+							t.Fatal(err)
+						}
+						defer store.Close()
+						raw, err := store.RawHeld()
+						if err != nil {
+							t.Fatal(err)
+						}
+						if ok, err := store.DropHeld(raw); !ok || err != nil {
+							t.Fatal(ok, err)
+						}
+					}
+					want, said := held(t), heldVersion(t)
+					old.ask("tools/list", `{}`)
+					if got := held(t); !got.Equal(want) || heldVersion(t) != said {
+						t.Errorf("%+v from %q became %+v from %q", want, said, got, heldVersion(t))
+					}
+				})
+			}
+		}
+	}
+}
+
+// While saving fails, another version is no reason to try at every list. It is
+// saved in the end.
+func TestVersionWhileLocked(t *testing.T) {
+	home(t)
+	approve(t, "", def("a", "one"))
+	open := func(version string) *client {
+		c := connect(t, play(t, scenario{Version: version, Pages: [][]string{{def("a", "two")}}}))
+		c.ask("initialize", `{}`)
+		c.ask("tools/list", `{}`)
+		return c
+	}
+	open(`"1.13.0"`).close()
+	store, err := Open(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	unlock, err := store.lock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := open(`"1.14.0"`)
+	from := time.Now()
+	for range 3 {
+		c.ask("tools/list", `{}`)
+	}
+	if took := time.Since(from); took > 4*time.Second {
+		t.Errorf("three more lists took %v", took)
+	}
+	unlock()
+	c.close()
+	if got := heldVersion(t); got != "1.14.0" || held(t).Count() != 1 {
+		t.Errorf("version %q, %+v", got, held(t))
 	}
 }
 

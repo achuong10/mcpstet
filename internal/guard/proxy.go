@@ -631,9 +631,13 @@ func (s *session) record(seen []gate.Definition) {
 // and says what is new. s.mu is held.
 func (s *session) hold(out gate.Outcome) {
 	before := s.state.Held
-	// The same change can wait since an older version, or another session's.
-	if out.Held.Equal(before) && (!out.Differs || s.heldVersion == s.version) {
-		return
+	if out.Held.Equal(before) {
+		// The same can wait since an older version. That is only corrected if
+		// nothing else waits, because the version of the rest is not known here.
+		newer := out.Differs && s.heldVersion != s.version && out.Held.Equal(s.was)
+		if !newer || s.lost {
+			return
+		}
 	}
 	if out.Differs {
 		s.tell = new(s.version)

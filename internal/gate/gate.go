@@ -101,8 +101,8 @@ type Outcome struct {
 	Held Held
 	// New counts the items that were not held before with this content.
 	New int
-	// Differs means that the server sent something that is not approved. What
-	// is held can also come from another session.
+	// Differs means that the server itself sent something that is held now. The
+	// rest of what is held can come from another version of it.
 	Differs bool
 	// Dropped counts items left out because too many are held already.
 	Dropped int
@@ -425,8 +425,11 @@ func (s State) List(message []byte) (Outcome, error) {
 		if before := find(s.Held.Tools, t.Name); before == nil || !sameTool(*before, t) {
 			out.New++
 		}
+		if sent := find(page.Tools, t.Name); sent != nil && sameTool(*sent, t) {
+			out.Differs = true
+		}
 	}
-	if out.Differs = len(refused) > 0; out.Differs {
+	if len(refused) > 0 {
 		var kept [][]byte
 		for _, item := range p.items {
 			name, err := toolName(item.Of(message))
@@ -493,7 +496,8 @@ func (s State) Server(message []byte) (Outcome, error) {
 			out.New = 1
 		}
 	}
-	if out.Differs = !same; same {
+	out.Differs = !same && sameInstructions(out.Held.Instructions, &Instructions{text})
+	if same {
 		return out, nil
 	}
 	if s.Approved.Instructions == nil {

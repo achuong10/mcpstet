@@ -133,7 +133,7 @@ No level is called safe, low risk or clean. New tools that do not say whether th
 
 The server writes this text. So it is shown and kept only if it has at most 32 letters, digits, `.`, `-` and `+`, and it never changes the level ([decision 46](decisions.md)). Many servers change tools without a new version, so the same version says little.
 
-- **The version belongs to what is shown.** For a change that waits, it is the version of the session that last sent something not approved. Approving records the version that was shown.
+- **The version belongs to what is shown.** For a change that waits, it is the version of the session that last sent something that waits. Approving records the version that was shown.
 - **The approved version moves only when nothing else of the server waits.** If a frozen tool stays frozen, the approvals are a mix of two versions, and the older one stays.
 - `snapshot`, `approve` and `guard review <server> --seen` have no line, because an export does not say the version, and the guard does not record it with what it first sees in results.
 

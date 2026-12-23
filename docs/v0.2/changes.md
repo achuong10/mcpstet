@@ -193,7 +193,7 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - The approved version moves only when nothing else of the server waits.
   - The version is recorded as it was shown, also if the server says another one by then.
   - A version in another form counts as none. If the server no longer gives one, approving removes the old one, because it no longer fits what is approved.
-  - A held version is saved with what waits, in `held.json`, and belongs to the session that last sent something not approved.
+  - A held version is saved with what waits, in `held.json`, and belongs to the session that last sent something that waits.
   - `approved.json` has the version as `serverVersion` and keeps its format number. A file without one is read as before, and written with the same bytes.
   - `guard status --json` has `approvedVersion` and `waitingVersion`. The text of `guard status` has no version.
   - The version numbers do not count as fixed words, like names. With them, 9 of 10 changes would have up to 82.
