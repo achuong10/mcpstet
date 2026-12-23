@@ -1,9 +1,9 @@
 # MCPstet
 
-[![CI](https://github.com/achuong10/mcpstet/actions/workflows/ci.yml/badge.svg)](https://github.com/achuong10/mcpstet/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/achuong10/mcpstet)](https://github.com/achuong10/mcpstet/releases/latest)
+[![CI](https://github.com/alx-chuong/mcpstet/actions/workflows/ci.yml/badge.svg)](https://github.com/alx-chuong/mcpstet/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/alx-chuong/mcpstet)](https://github.com/alx-chuong/mcpstet/releases/latest)
 [![Go Reference](https://pkg.go.dev/badge/github.com/achuong10/mcpstet.svg)](https://pkg.go.dev/github.com/achuong10/mcpstet)
-[![License](https://img.shields.io/github/license/achuong10/mcpstet)](LICENSE)
+[![License](https://img.shields.io/github/license/alx-chuong/mcpstet)](LICENSE)
 
 MCP servers can change what they tell your AI after you approved them. MCPstet stops the
 change, shows you what is new on one screen, and asks.
@@ -17,11 +17,13 @@ The server in the picture is made up, and the picture is what `mcpstet demo` pri
 ## Install
 
 **The guard is not in a release yet.** v0.1.0 has only the [checks for CI](#checks-for-ci).
-Until v0.2.0, build it with [Go 1.27](https://go.dev/dl/) or later. The three commands are
+Until v0.2.0, build it with [Go 1.27](https://go.dev/dl/) or later. The commands are
 the same on Windows, macOS and Linux:
 
 ```sh
-go install github.com/achuong10/mcpstet/cmd/mcpstet@main
+git clone https://github.com/alx-chuong/mcpstet.git
+cd mcpstet
+go install ./cmd/mcpstet
 mcpstet demo         # see it work; changes nothing
 mcpstet guard on     # protect the servers on this computer
 ```
@@ -132,16 +134,18 @@ and nobody approved it. These commands are in v0.1.0, and they never start or co
 ### Install a release
 
 Download the archive for your system from the
-[latest release](https://github.com/achuong10/mcpstet/releases/latest), with
+[latest release](https://github.com/alx-chuong/mcpstet/releases/latest), with
 `checksums.txt`, and check it:
 
 ```sh
 sha256sum --check --ignore-missing checksums.txt
-gh attestation verify mcpstet_0.1.0_linux_amd64.tar.gz --repo achuong10/mcpstet
+gh attestation download mcpstet_0.1.0_linux_amd64.tar.gz --repo alx-chuong/mcpstet
+gh attestation verify mcpstet_0.1.0_linux_amd64.tar.gz --repo achuong10/mcpstet --bundle <bundle-file> --format json --jq '.[].verificationResult.signature.certificate.sourceRepositoryIdentifier'
 ```
 
-The second command uses the [GitHub CLI](https://cli.github.com/) to prove that this
-repository's release workflow built the archive.
+Substitute the bundle filename printed by the [GitHub CLI](https://cli.github.com/).
+The v0.1.0 signature records the original repository name. Verification must succeed
+and report repository ID `1500571951`.
 
 On macOS, use `shasum -a 256` in place of `sha256sum`. The binary is not notarized, so
 if macOS refuses to open it after a browser download, run
@@ -156,7 +160,9 @@ $f = 'mcpstet_0.1.0_windows_amd64.zip'
 Or build it with [Go 1.27](https://go.dev/dl/) or later:
 
 ```sh
-go install github.com/achuong10/mcpstet/cmd/mcpstet@latest
+git clone --branch v0.1.0 https://github.com/alx-chuong/mcpstet.git
+cd mcpstet
+go install ./cmd/mcpstet
 ```
 
 ### Save and compare a list
@@ -354,7 +360,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: achuong10/mcpstet@v0.1.0
+      - uses: alx-chuong/mcpstet@v0.1.0
         with:
           export: mcp/tickets.json
           name: tickets
@@ -382,7 +388,10 @@ Without the action, install and run it yourself:
         with:
           go-version: "1.27"
           check-latest: true # newest patch release
-      - run: go install github.com/achuong10/mcpstet/cmd/mcpstet@v0.1.0
+      - run: |
+          git clone --branch v0.1.0 https://github.com/alx-chuong/mcpstet.git mcpstet-source
+          cd mcpstet-source
+          go install ./cmd/mcpstet
       - run: mcpstet verify mcp/tickets.json --name tickets
 ```
 
@@ -416,7 +425,7 @@ jobs:
       - run: sh tools/export.sh -o "$RUNNER_TEMP/tickets.json" -H "Authorization: Bearer $TOKEN" https://mcp.example.com/mcp
         env:
           TOKEN: ${{ secrets.TICKETS_MCP_TOKEN }}
-      - uses: achuong10/mcpstet@v0.1.0
+      - uses: alx-chuong/mcpstet@v0.1.0
         with:
           export: ${{ runner.temp }}/tickets.json
           name: tickets

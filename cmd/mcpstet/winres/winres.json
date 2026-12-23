@@ -19,7 +19,7 @@
         },
         "info": {
           "0409": {
-            "Comments": "Shows what changed in an MCP server's tool list and instructions since you last approved them. https://github.com/achuong10/mcpstet",
+            "Comments": "Shows what changed in an MCP server's tool list and instructions since you last approved them. https://github.com/alx-chuong/mcpstet",
             "CompanyName": "achuong10",
             "FileDescription": "MCPstet",
             "FileVersion": "0.1.0",

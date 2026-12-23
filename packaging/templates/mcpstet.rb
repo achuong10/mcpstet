@@ -1,7 +1,7 @@
 # Written by packaging in github.com/achuong10/mcpstet. Do not edit it by hand.
 class Mcpstet < Formula
   desc "Holds back changes to the tools of MCP servers until you approve them"
-  homepage "https://github.com/achuong10/mcpstet"
+  homepage "https://github.com/alx-chuong/mcpstet"
   version "{{.Version}}"
   license "Apache-2.0"
 
