@@ -135,27 +135,28 @@ func TestReadmeExamples(t *testing.T) {
 			t.Errorf("the README does not show what %s prints:\n%s", name, output)
 		}
 	}
-	p := newProject(t)
-	p.expect(0, p.run(yes, "", "snapshot", "before.json"))
-	result := p.expect(1, p.run(reviewer{absent: true}, "", "diff", "after.json"))
-	got := result.stdout + result.stderr
-	// The path of the temporary project is not in the example.
-	got = regexp.MustCompile(` --dir .*`).ReplaceAllString(got, "")
-	got = strings.ReplaceAll(got, p.path("after.json"), "after.json")
-	shown("diff", "$ mcpstet diff after.json --name tickets\n"+got)
-
-	dir := t.TempDir()
-	run := func(command, version, says string) string {
-		var out, errs bytes.Buffer
-		a := app{stdin: strings.NewReader(""), stdout: &out, stderr: &errs, confirm: reviewer{says: says}}
-		a.run([]string{command, filepath.FromSlash("../../testdata/chrome-devtools-mcp/" + version + ".json"), "--name", "chrome-devtools", "--dir", dir})
+	upgrade, err := filepath.Abs("../../testdata/chrome-devtools-mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// In the folder of the project, as in the README, so no path is printed.
+	t.Chdir(newProject(t).dir)
+	run := func(server, says, command, file string) string {
+		var out bytes.Buffer
+		a := app{stdin: strings.NewReader(""), stdout: &out, stderr: &out, confirm: reviewer{says: says}}
+		a.run([]string{command, file, "--name", server})
 		return out.String()
 	}
-	run("snapshot", "1.13.0", "chrome-devtools")
-	diff, _, _ := strings.Cut(run("diff", "1.14.0", ""), "\nNext:")
+	run("tickets", "tickets", "snapshot", "before.json")
+	shown("diff", "$ mcpstet diff after.json --name tickets\n"+run("tickets", "", "diff", "after.json"))
+
+	const server = "chrome-devtools"
+	run(server, server, "snapshot", filepath.Join(upgrade, "1.13.0.json"))
+	diff, _, _ := strings.Cut(run(server, "", "diff", filepath.Join(upgrade, "1.14.0.json")), "\nNext:")
 	shown("the diff of the upgrade", diff)
-	overview, _, _ := strings.Cut(run("approve", "1.14.0", "q"), "Type chrome-devtools to approve")
-	shown("the review of the upgrade", overview+"Type chrome-devtools to approve this list:\n")
+	question := "Type " + server + " to approve this list:"
+	overview, _, _ := strings.Cut(run(server, "q", "approve", filepath.Join(upgrade, "1.14.0.json")), question)
+	shown("the review of the upgrade", overview+question+"\n")
 }
 
 // The first minute of a reader is in the first 60 lines, and every number
