@@ -1,5 +1,6 @@
 // Command eval measures the review of MCPstet on changes that real servers
-// made. It reads files that a person downloaded and never uses the network.
+// made. It reads files that a person downloaded. It never uses the
+// network: -read serves a page to this computer only.
 package main
 
 import (
@@ -30,10 +31,10 @@ func main() {
 	if err := json.Unmarshal(snapshot, &from); err != nil {
 		panic(err)
 	}
-	os.Exit(run(os.Args[1:], from, os.Stdin, os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], from, os.Stdout, os.Stderr))
 }
 
-func run(args []string, from source, stdin io.Reader, stdout, stderr io.Writer) int {
+func run(args []string, from source, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("eval", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	folder := flags.String("data", "", "folder with the files of the snapshot")
@@ -42,7 +43,7 @@ func run(args []string, from source, stdin io.Reader, stdout, stderr io.Writer) 
 	seed := flags.Uint64("seed", sampleSeed, "picks the sample")
 	only := flags.String("only", "", "write the changes with these labels, separated by commas, instead")
 	half := flags.String("half", "", "measure only this half, "+tuning+" or "+heldOut)
-	answer := flags.String("read", "", "ask about each change in this folder of a sample instead")
+	answer := flags.String("read", "", "open a page to answer the questions about this sample instead")
 	report := flags.Bool("report", false, "write "+reportFile+" from "+resultsFile+" and the answers instead")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -59,11 +60,7 @@ func run(args []string, from source, stdin io.Reader, stdout, stderr io.Writer) 
 		if *report {
 			err = writeReport()
 		} else {
-			err = ask(*answer, stdin, stdout, time.Now().Format(time.DateOnly))
-		}
-		if errors.Is(err, errStop) {
-			fmt.Fprintln(stdout, "\nStopped. Every finished change is saved.")
-			return exitOK
+			err = ask(*answer, stdout)
 		}
 		if err != nil {
 			return fail(err)

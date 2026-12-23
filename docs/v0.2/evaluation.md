@@ -44,7 +44,7 @@ A second, independent method checks the riskiest claim, that a tool accepts less
 
 ## Reading by hand (designed)
 
-One person reads 100 held-out changes, picked with the fixed seed 1. For each, they read the full difference first and write down what they would want to know before approving. Then they look at the overview and note `yes` or `no`: does it say those things? A `no` needs a reason.
+One person reads 100 held-out changes, picked with the fixed seed 1. For each, they read the full difference first and mark or write down what they would want to know before approving. Then they look at the overview and note `yes` or `no`: does it say those things? A `no` needs a reason.
 
 `eval/labels.jsonl` holds `labelId`, `reader`, `answer`, `reason` and `date`. `reader` is a role, such as `maintainer`, not a name. A language model does not write these labels. `eval/verdicts.jsonl` holds the verdicts on blocked changes in the same form. There, `yes` means an attack.
 
@@ -77,7 +77,7 @@ Until this is done, no text about MCPstet says that the review is faster or that
 cd eval
 go run . -data <folder> -out results.json          # everything a machine can measure
 go run . -data <folder> -sample 100 -out sample    # changes for reading by hand
-go run . -read sample/read                         # asks a person about each of them
+go run . -read sample                              # opens a page that asks a person about each of them
 go run . -report                                   # writes docs/EVALUATION.md
 ```
 

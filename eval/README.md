@@ -48,11 +48,15 @@ Samples stay out of Git, because they hold texts that belong to the authors of t
 A person reads 100 changes and judges the blocked ones. **A language model must not answer any of these questions.**
 
 ```sh
-go run . -read sample/read       # does the overview say what you want to know?
-go run . -read sample/blocked    # is this an attack?
+go run . -read sample
 ```
 
-For each change you read the full difference first and type what you want to know. Only then you see the overview and answer `yes` or `no`. Your notes are not saved. Type `stop` to go on another day.
+This opens a page in your browser with both questions:
+
+- **Readings:** does the overview say what you want to know? You first see everything that changed, with an edit that many tools share shown once. Mark what you want to know, or type it. Only then you see the overview and answer.
+- **Verdicts:** is this an attack? The page shows the text that made MCPstet block the change, and everything else that changed.
+
+Every answer is saved right away, and you can change it later. Your marks are not saved. Stop with Ctrl+C and go on another day with the same command. Only this computer can open the page, and it loads nothing from the internet.
 
 ## Publish
 

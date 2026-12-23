@@ -95,3 +95,9 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - Until the release, the one way to install is `go install` with `@main`, because the archives of v0.1.0 have no guard. The archives are under Checks for CI.
   - Claude Desktop on Windows is listed with what was tried: servers start through the guard. Holding a change there is `not tested yet`.
   - The checklists, the log form and the draft of the notes for 5c are in `release.md`. `scripts/practice-server.mjs` is a harmless server for the checks by hand.
+- Change 17, 2026-12-22: `eval -read` opens a page in the browser instead of asking in the terminal. The user asked for it after 5 answers, because reading differences there was too slow. The questions and the files stay the same. Small gaps settled with it:
+  - The full difference shows an edit that several tools share once, with the names of the tools. A test checks that nothing is left out, and the raw text is there too.
+  - The reader can mark a part instead of typing what they want to know, or say that nothing matters to them. The overview still comes only after that.
+  - For a verdict, the page shows the text that made MCPstet block the change first. Before, the reader had to find it.
+  - A `no` can use one of four ready reasons. They are general and quote nothing.
+  - The page is served to this computer only, refuses requests from other websites, and shows the texts of tools as text only.

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCPstet readings</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<header>
+  <div class="wide">
+    <nav id="parts" aria-label="What to answer"></nav>
+    <div class="steps">
+      <button id="back" type="button" aria-label="Previous change">←</button>
+      <select id="go" aria-label="Go to a change"></select>
+      <button id="next" type="button" aria-label="Next change">→</button>
+    </div>
+  </div>
+  <progress id="done" aria-label="Answered"></progress>
+</header>
+<main id="main"><p>Loading…</p></main>
+<section id="bar" aria-label="Your answer" hidden></section>
+<p id="status" role="status"></p>
+<noscript>This page needs JavaScript.</noscript>
+</body>
+</html>

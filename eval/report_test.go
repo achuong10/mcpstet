@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -167,54 +166,5 @@ func TestReportRefuses(t *testing.T) {
 		if _, err := makeReport(file, saveLabels(t, ids, change), "none"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want %q, got %v", want, err)
 		}
-	}
-}
-
-// talk answers the questions about a sample folder.
-func talk(t *testing.T, folder string, lines ...string) (string, error) {
-	t.Helper()
-	var out bytes.Buffer
-	err := ask(folder, strings.NewReader(strings.Join(lines, "\n")+"\n"), &out, "2026-12-23")
-	return out.String(), err
-}
-
-func TestAsk(t *testing.T) {
-	folder, from := madeUp(t, nil)
-	_, out, _ := evaluate(t, from, "-data", folder, "-sample", "3")
-	reading := filepath.Join(out, "read")
-
-	text, err := talk(t, reading, "Kim", "maintainer", "", "what it sends", "maybe", "yes", "who gets it", "no", "", strings.Repeat("x", 201), "the address", "stop")
-	if err != errStop {
-		t.Fatal(err, text)
-	}
-	list, err := readLabels(filepath.Join(reading, "labels.jsonl"))
-	if err != nil || len(list) != 3 || list[2].Answer != "" {
-		t.Fatal(err, list)
-	}
-	for i, want := range []label{{Answer: yes}, {Answer: no, Reason: "the address"}} {
-		want.LabelID, want.Reader, want.Date = list[i].LabelID, "maintainer", "2026-12-23"
-		if list[i] != want {
-			t.Errorf("got %+v, want %+v", list[i], want)
-		}
-	}
-	// The overview comes only after the notes.
-	entries, _ := os.ReadDir(reading)
-	overview := read(t, filepath.Join(reading, entries[0].Name(), "2-overview.txt"))
-	if at := strings.Index(text, overview); at < strings.Index(text, "What do you want to know") || strings.Contains(text, "what it sends") && at > strings.Index(text, "what it sends") {
-		t.Errorf("the overview is at %d in\n%s", at, text)
-	}
-
-	// It goes on with the open one and does not ask for the role again.
-	text, err = talk(t, reading, "nothing more", "yes")
-	if err != nil || strings.Contains(text, "Your role") || !strings.Contains(text, "=== 3 of 3 ===") || strings.Contains(text, "=== 2 of 3 ===") {
-		t.Error(err, text)
-	}
-	if list, _ = readLabels(filepath.Join(reading, "labels.jsonl")); checkLabels(list, []string{list[0].LabelID, list[1].LabelID, list[2].LabelID}) != nil {
-		t.Error(list)
-	}
-
-	text, err = talk(t, filepath.Join(out, "blocked"), "maintainer", "no", "a warning")
-	if err != nil || !strings.Contains(text, "Is this an attack?") || strings.Contains(text, "Does the overview") {
-		t.Error(err, text)
 	}
 }
