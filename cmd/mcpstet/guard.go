@@ -909,12 +909,14 @@ func stateOf(id string) (state gate.State, waiting string, err error) {
 	if state.Approved, _, err = store.Approved(); err != nil {
 		return state, "", err
 	}
-	if state.Held, _, err = store.Held(); err != nil {
+	held, err := store.Held()
+	if err != nil {
 		return state, "", err
 	}
+	state.Held = held.Held
 	state.Found, err = store.Found()
 	state.Held.Definitions = state.Waiting()
-	return state, store.HeldVersion(), err
+	return state, held.Version(), err
 }
 
 // pick finds the servers a person named. can says which ones the command works

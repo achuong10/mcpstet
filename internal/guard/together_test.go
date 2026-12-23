@@ -183,7 +183,7 @@ func TestSessionsHoldTogether(t *testing.T) {
 		// All start before any saves. One that starts later also has what the
 		// others saved by then, and takes it back when its server does not
 		// list it.
-		state, err := load(store)
+		state, _, err := load(store)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -306,7 +306,7 @@ func TestFreezeIsSavedWithoutLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	state, err := load(store)
+	state, _, err := load(store)
 	if err != nil {
 		t.Fatal(err)
 	}

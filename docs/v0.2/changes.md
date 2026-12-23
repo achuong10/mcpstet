@@ -189,7 +189,7 @@ Each line records one approved change. Lines are never rewritten; a correction i
 - Change 29, 2026-12-23: the server's version, decided while building step 9b. The user chose the first two:
   - With the designed line, 9 of 10 changes had up to 87 words, over the limit of 80. So the line is shorter: `The server says version 1.14.0. You approved 1.13.0.`
   - Three other sentences are shorter for the same reason: `Your AI still has the old ones.`, `Approve it when you like.` and `Look at the marked parts first.` The terminal says `Look at the changes first.`
-  - The design named one place of the version, `serverInfo.version` in the first answer. MCP 2026-07-28 has it in `_meta` of any answer, as `io.modelcontextprotocol/serverInfo`, and a client may leave out the first request. Both places are read, in the first answer and in answers with the tool list.
+  - The design named one place of the version, `serverInfo.version` in the first answer. MCP 2026-07-28 has it in `_meta` of any answer, as `io.modelcontextprotocol/serverInfo`, and a client may leave out the first request. Both places are read, in the first answer, in answers with the tool list, and in results that hold something back.
   - The approved version moves only when nothing else of the server waits.
   - The version is recorded as it was shown, also if the server says another one by then.
   - A version in another form counts as none. If the server no longer gives one, approving removes the old one, because it no longer fits what is approved.

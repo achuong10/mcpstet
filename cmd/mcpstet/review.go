@@ -103,7 +103,7 @@ func waiting(id, label string) ([]decision, error) {
 		return nil, failed(err)
 	}
 	defer store.Close()
-	held, rawHeld, err := store.Held()
+	held, err := store.Held()
 	if err != nil {
 		return nil, fromStart(err, label)
 	}
@@ -118,16 +118,16 @@ func waiting(id, label string) ([]decision, error) {
 	if err != nil {
 		return nil, fromStart(err, label)
 	}
-	state := gate.State{Approved: approved, Held: held, Found: recorded, Verdicts: gate.Verdicts{}}
+	state := gate.State{Approved: approved, Held: held.Held, Found: recorded, Verdicts: gate.Verdicts{}}
 	parts := state.Parts()
 	if len(parts) == 0 {
 		// A review that was interrupted approved all of it already.
-		if _, err := store.DropHeld(rawHeld); err != nil {
+		if _, err := store.DropHeld(held.Raw); err != nil {
 			return nil, failed(err)
 		}
 		return nil, nil
 	}
-	since, says := store.Since(), store.HeldVersion()
+	since, says := held.Since(), held.Version()
 	about := page.About{Command: page.GuardReview, App: appName(appOf(id))}
 	var out []decision
 	for _, part := range parts {
@@ -527,7 +527,7 @@ func (r *reviewing) approve(d decision) error {
 	if err := store.Unchanged(d.rawApproved); err != nil {
 		return failed(err)
 	}
-	held, _, err := store.Held()
+	held, err := store.Held()
 	if err != nil {
 		return fromStart(err, d.label)
 	}
@@ -543,7 +543,7 @@ func (r *reviewing) approve(d decision) error {
 	if !bytes.Equal(raw, d.rawApproved) {
 		return failed(guard.ErrChanged)
 	}
-	now := gate.State{Approved: approved, Held: held, Found: recorded, Verdicts: gate.Verdicts{}}
+	now := gate.State{Approved: approved, Held: held.Held, Found: recorded, Verdicts: gate.Verdicts{}}
 	candidate, err := now.With(d.part, d.shown, d.frozen)
 	if err != nil {
 		return failed(err)

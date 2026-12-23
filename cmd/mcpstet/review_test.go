@@ -428,6 +428,17 @@ func TestServerVersion(t *testing.T) {
 	// Another content under the same version.
 	d.upgrade(`"1.14.0"`, tool("search", danger), tool("close", "Close any ticket"))
 	d.expect(4, d.guard([]string{""}, "review", "tickets", "--terminal"), "\n  The server still says version 1.14.0.\n  Your AI still has the old ones.\n")
+
+	// The same content comes with a newer version while the review is open. The
+	// one that was shown is approved.
+	b = &browser{yes: []bool{true}, before: func(string, string) {
+		d.upgrade(`"1.15.0"`, tool("search", danger), tool("close", "Close any ticket"))
+		d.expect(1, d.guard(nil, "status", "--json"), `"waitingVersion": "1.15.0"`)
+	}}
+	d.upgrade(`"1.14.1"`, tool("search", danger), tool("close", "Close any ticket"))
+	d.expect(0, d.guardOnPage(b, newKeys(), "review", "tickets"))
+	b.open.Wait()
+	d.expect(0, d.guard(nil, "status", "--json"), `"approvedVersion": "1.14.1"`)
 }
 
 // Nothing of a version in another form gets anywhere.

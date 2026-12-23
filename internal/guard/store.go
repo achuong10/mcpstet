@@ -230,39 +230,44 @@ func definitionKey(d gate.Definition) string {
 	return "definition " + strings.Join([]string{d.Via, d.Server, d.Name, string(d.Content)}, "\x00")
 }
 
-// Held returns what waits for a review and its raw file. A missing file means
-// that nothing does.
-func (s *Store) Held() (gate.Held, []byte, error) {
-	h, _, raw, err := s.saved()
-	return h, raw, err
+// Held is what waits for a review, as its file said at one moment.
+type Held struct {
+	gate.Held
+	// Raw is the whole file, or nil without one.
+	Raw []byte
+	times
 }
 
-// saved is Held with the times. After an error there are none.
-func (s *Store) saved() (gate.Held, times, []byte, error) {
+// Version is what the server said its version is when it last sent something
+// that is held, or "" if that is not known or nothing is held.
+func (h Held) Version() string { return h.version }
+
+// Held returns what waits for a review. A missing file means that nothing does.
+func (s *Store) Held() (Held, error) {
 	raw, err := s.read(heldFile)
 	if errors.Is(err, fs.ErrNotExist) {
-		return gate.Held{}, times{}, nil, nil
+		return Held{}, nil
 	}
 	if err != nil {
-		return gate.Held{}, times{}, nil, err
+		return Held{}, err
 	}
 	h, t, err := decodeHeld(s.id, raw)
 	if err != nil {
-		return gate.Held{}, times{}, nil, fmt.Errorf("%s is damaged: %w", heldFile, err)
+		return Held{}, fmt.Errorf("%s is damaged: %w", heldFile, err)
 	}
 	if t.notified.After(time.Now()) {
 		t.notified = time.Time{}
 	}
-	return h, t, raw, nil
+	return Held{h, raw, t}, nil
 }
 
 // Unannounced counts the frozen items that the user has not been notified about,
 // and says how long to wait before one may be sent.
 func (s *Store) Unannounced(frozen gate.Held, now time.Time) (count int, wait time.Duration) {
 	// If the file cannot be read, nobody knows, so the user hears about it.
-	_, t, _, _ := s.saved()
+	saved, _ := s.Held()
 	unknown := func(key string) {
-		if t.first(key, now).After(t.notified) {
+		if saved.first(key, now).After(saved.notified) {
 			count++
 		}
 	}
@@ -272,7 +277,7 @@ func (s *Store) Unannounced(frozen gate.Held, now time.Time) (count int, wait ti
 	if frozen.Instructions != nil {
 		unknown(instructionsKey(frozen.Instructions))
 	}
-	return count, max(0, t.notified.Add(notifyEvery).Sub(now))
+	return count, max(0, saved.notified.Add(notifyEvery).Sub(now))
 }
 
 // MarkNotified records that the user got a notification about all that was
@@ -283,20 +288,20 @@ func (s *Store) MarkNotified(at time.Time) error {
 		return err
 	}
 	defer unlock()
-	h, t, _, err := s.saved()
+	h, err := s.Held()
 	if err != nil {
 		return err
 	}
-	t.notified = at
-	return s.setHeld(h, t, at)
+	h.notified = at
+	return s.setHeld(h.Held, h.times, at)
 }
 
 // MergeHeld saves what a session holds. before is what it held until now, and
 // now is its state. What other sessions saved stays, see [gate.State.Merge].
 // version is what its server says its version is, or nil if that server sent
-// nothing that is held, and then the version that is saved stays. After an error
-// it has to be called again, although some of it may be saved. It returns what
-// was saved, or nil if nothing was.
+// nothing since that is held, and then the version that is saved stays. After an
+// error it has to be called again, although some of it may be saved. It returns
+// what was saved, or nil if nothing was.
 func (s *Store) MergeHeld(before gate.Held, now gate.State, version *string) (*gate.Held, error) {
 	unlock, unlocked := s.lock()
 	if unlocked == nil {
@@ -321,14 +326,15 @@ func (s *Store) MergeHeld(before gate.Held, now gate.State, version *string) (*g
 	if unlocked != nil {
 		unchanged = s.onlyIf(read)
 	}
-	saved, t, _, damaged := s.saved()
+	saved, damaged := s.Held()
 	if damaged != nil && !froze {
 		return nil, damaged
 	}
+	t := saved.times
 	if version != nil {
 		t.version = *version
 	}
-	now.Held = saved
+	now.Held = saved.Held
 	now.Held = now.Merge(before, after)
 	at := time.Now()
 	err := s.replaceHeld(now.Held, t, at, unchanged)
@@ -472,16 +478,16 @@ func (s *Store) Settle(reviewed []byte, c *catalog.Catalog, version string) (lef
 // undecided returns what of the held changes still waits once a list is
 // approved. The caller has the lock.
 func (s *Store) undecided(approved *catalog.Catalog) (gate.Held, times, error) {
-	held, t, _, err := s.saved()
+	held, err := s.Held()
 	if err != nil {
-		return gate.Held{}, t, err
+		return gate.Held{}, times{}, err
 	}
 	found, err := s.Found()
 	if err != nil {
-		return gate.Held{}, t, err
+		return gate.Held{}, times{}, err
 	}
 	var left gate.Held
-	for _, part := range (gate.State{Approved: approved, Held: held, Found: found}).Parts() {
+	for _, part := range (gate.State{Approved: approved, Held: held.Held, Found: found}).Parts() {
 		left.Tools = append(left.Tools, part.Tools...)
 		left.Definitions = append(left.Definitions, part.Definitions...)
 		if part.Instructions != nil {
@@ -489,37 +495,26 @@ func (s *Store) undecided(approved *catalog.Catalog) (gate.Held, times, error) {
 		}
 	}
 	slices.SortFunc(left.Tools, func(a, b catalog.Tool) int { return strings.Compare(a.Name, b.Name) })
-	return left, t, nil
-}
-
-// HeldVersion is what the server said its version is when it last sent
-// something that is held, or "" if that is not known or nothing is held.
-func (s *Store) HeldVersion() string {
-	_, t, _, _ := s.saved()
-	return t.version
+	return left, held.times, nil
 }
 
 // Since is when the oldest of the held changes was first seen, or zero if
 // nothing is held.
-func (s *Store) Since() time.Time {
-	held, t, _, err := s.saved()
-	if err != nil {
-		return time.Time{}
-	}
+func (h Held) Since() time.Time {
 	now := time.Now()
 	var keys []string
-	for _, tool := range held.Tools {
+	for _, tool := range h.Tools {
 		keys = append(keys, toolKey(tool))
 	}
-	if held.Instructions != nil {
-		keys = append(keys, instructionsKey(held.Instructions))
+	if h.Instructions != nil {
+		keys = append(keys, instructionsKey(h.Instructions))
 	}
-	for _, d := range held.Definitions {
+	for _, d := range h.Definitions {
 		keys = append(keys, definitionKey(d))
 	}
 	var oldest time.Time
 	for _, key := range keys {
-		if at := t.first(key, now); oldest.IsZero() || at.Before(oldest) {
+		if at := h.first(key, now); oldest.IsZero() || at.Before(oldest) {
 			oldest = at
 		}
 	}

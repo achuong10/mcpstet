@@ -135,7 +135,7 @@ The server writes this text. So it is shown and kept only if it has at most 32 l
 
 - **The version belongs to what is shown.** For a change that waits, it is the version of the session that last sent something not approved. Approving records the version that was shown.
 - **The approved version moves only when nothing else of the server waits.** If a frozen tool stays frozen, the approvals are a mix of two versions, and the older one stays.
-- `snapshot`, `approve` and `guard review <server> --seen` have no line, because an export and a tool result do not say the version.
+- `snapshot`, `approve` and `guard review <server> --seen` have no line, because an export does not say the version, and the guard does not record it with what it first sees in results.
 
 **The details** are the cards of [the page](page.md#what-the-page-shows), one click away. The button names what opens, such as `Show the marked text` or `Show the 2 changes`, and goes to the first card, which is what matters most. The rest of the page is closed until then.
 

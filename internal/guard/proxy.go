@@ -72,11 +72,11 @@ type session struct {
 	// approvals and heldInfo are the files that the state was read from, or
 	// older ones. They are nil without a file.
 	approvals, heldInfo fs.FileInfo
-	// version is what the server last said its version is, or "". sent is that
-	// version once the server has sent something that is not approved, and nil
-	// before.
-	version string
-	sent    *string
+	// version is what the server last said its version is, or "", and
+	// heldVersion is the one in held.json. tell is the version to save there. It
+	// is nil if the server has sent nothing unapproved since the last save.
+	version, heldVersion string
+	tell                 *string
 	// wrote means that this session replaced held.json since.
 	wrote bool
 	// was is what held.json is known to have held. unsure means that this
@@ -117,7 +117,7 @@ func (p Proxy) Run() (int, error) {
 	// Before reading them, so that a change in between is not missed.
 	s.approvals, _ = store.root.Stat(approvedFile)
 	s.heldInfo, _ = store.root.Stat(heldFile)
-	if s.state, err = load(store); err != nil {
+	if s.state, s.heldVersion, err = load(store); err != nil {
 		return 0, fmt.Errorf("cannot read what is approved for %s (%w); run mcpstet guard on %s", p.ID, err, p.ID)
 	}
 	s.known, s.loads, s.was = s.state.Approved, s.state.LoadsTools(), s.state.Held
@@ -147,17 +147,17 @@ func (p Proxy) Run() (int, error) {
 	return code, s.ended
 }
 
-func load(store *Store) (gate.State, error) {
+func load(store *Store) (state gate.State, heldVersion string, err error) {
 	approved, _, err := store.Approved()
 	if err != nil {
-		return gate.State{}, err
+		return state, "", err
 	}
-	held, _, err := store.Held()
+	held, err := store.Held()
 	if err != nil {
-		return gate.State{}, err
+		return state, "", err
 	}
 	found, err := store.Found()
-	return gate.State{Approved: approved, Held: held, Found: found, Verdicts: gate.Verdicts{}}, err
+	return gate.State{Approved: approved, Held: held.Held, Found: found, Verdicts: gate.Verdicts{}}, held.Version(), err
 }
 
 // note writes a line to the client's log. The text can quote the server.
@@ -286,15 +286,15 @@ func (s *session) refreshHeld() {
 	if err != nil || !s.wrote && sameVersion(now, s.heldInfo) {
 		return
 	}
-	saved, _, err := s.store.Held()
+	saved, err := s.store.Held()
 	if err != nil {
 		return
 	}
-	s.heldInfo, s.wrote = now, false
+	s.heldInfo, s.wrote, s.heldVersion = now, false, saved.Version()
 	before := s.state.Held
-	s.state.Held = s.state.Follow(s.was, saved)
+	s.state.Held = s.state.Follow(s.was, saved.Held)
 	if !s.unsure {
-		s.was = saved
+		s.was = saved.Held
 	}
 	if s.remind != nil && s.state.Froze(before) {
 		// The other session says it, unless it ends before it may.
@@ -585,6 +585,12 @@ func (s *session) checkResult(m *message, asked message) {
 	if out.Dropped > 0 {
 		s.note("%s: cannot remember %d more held tool definitions; too many are waiting for a review", s.ID, out.Dropped)
 	}
+	if out.Differs {
+		// A newer server can say it only here.
+		if version, said := gate.ReadVersion(m.raw); said {
+			s.version = version
+		}
+	}
 	s.hold(out)
 	if m.raw = out.Message; m.raw == nil {
 		m.raw = errorAnswer(asked.id, refused, "MCPstet: this answer describes a tool that changed or looks dangerous, so it was not passed on. Only the user can approve that tool, by running this in a terminal: mcpstet guard review "+s.ID)
@@ -625,14 +631,12 @@ func (s *session) record(seen []gate.Definition) {
 // and says what is new. s.mu is held.
 func (s *session) hold(out gate.Outcome) {
 	before := s.state.Held
-	other := false
-	if out.Differs && (s.sent == nil || *s.sent != s.version) {
-		// What waits already can be from an older version.
-		other = s.sent != nil || s.store.HeldVersion() != s.version
-		s.sent = new(s.version)
-	}
-	if out.Held.Equal(before) && !other {
+	// The same change can wait since an older version, or another session's.
+	if out.Held.Equal(before) && (!out.Differs || s.heldVersion == s.version) {
 		return
+	}
+	if out.Differs {
+		s.tell = new(s.version)
 	}
 	if !s.lost {
 		s.saved = before
@@ -652,12 +656,15 @@ func (s *session) hold(out gate.Outcome) {
 func (s *session) save() {
 	// What a person decided a moment ago must not come back.
 	s.refreshHeld()
-	saved, err := s.store.MergeHeld(s.saved, s.state, s.sent)
+	saved, err := s.store.MergeHeld(s.saved, s.state, s.tell)
 	if s.unsure = errors.Is(err, errUnlocked); saved != nil && !s.unsure {
 		s.was = *saved
 	}
 	if err != nil && !s.lost {
 		s.note("%s: cannot save the held changes, trying again: %v", s.ID, err)
+	}
+	if err == nil {
+		s.tell = nil
 	}
 	s.lost, s.wrote = err != nil, true
 	s.wait = min(max(2*s.wait, fileCheck), maxRetry)

@@ -474,7 +474,7 @@ func TestFloodKeepsHeldTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &session{Proxy: Proxy{ID: id, Stderr: c.logs}, store: store}
-	if s.state, err = load(store); err != nil {
+	if s.state, s.heldVersion, err = load(store); err != nil {
 		t.Fatal(err)
 	}
 	// In the file, each of these characters takes six bytes.
