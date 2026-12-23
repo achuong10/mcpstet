@@ -229,7 +229,7 @@ The longer explanations of today for `Partly protected` and shared servers are p
 - **Full views** in a review count the same way. MCPstet breaks every row itself, at the width of the terminal or 80 columns, whichever is less, and indents every row that holds server text by at least two columns. So no row of a full view can look like a heading, a note or the question, which start in the first column.
 - **Right-to-left letters** can make a terminal move what follows them. If a quoted text holds any, nothing else follows in its row, and the rest goes on in the next one.
 
-**Small or unknown screens.** Under 60 columns or 20 rows, the overview shows all its lines and is paged like any long text. If the size is unknown, or under 3 rows, every item is printed in full, then the overview at 80 columns with all its lines, then the question. Nothing counts as opened by that.
+**Small or unknown screens.** Under 60 columns or 20 rows, the overview shows all its lines and is paged like any long text. Rows of the screen that are still free go to texts that are cut. If the size is unknown, or under 3 rows, every item is printed in full, then the overview at 80 columns with all its lines, then the question. Nothing counts as opened by that.
 
 ## Commands at the prompt (built)
 

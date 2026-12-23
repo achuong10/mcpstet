@@ -370,8 +370,14 @@ func (o overview) findings() []line {
 		if unread := o.Unread(o.opened); len(unread) > 0 {
 			f.row.WriteString(".")
 			f.used++
-			f.words("Open", 1)
-			f.numbers(unread, " before you approve.")
+			const open, after = "Open", " before you approve."
+			// Only a title may start with a number, so both words move to the
+			// next row if there is no room for one number between them.
+			if f.room(1) < len(open)+1+columns(number(unread[0]))+columns(missing(len(unread)-1))+len(after) {
+				f.next()
+			}
+			f.words(open, 1)
+			f.numbers(unread, after)
 		} else {
 			f.row.WriteString(",")
 			f.used++
@@ -507,9 +513,11 @@ func (o *overview) items(start, end, space int, everything bool) (out []line, al
 		}
 		if everything {
 			d.shown = len(d.list)
-		} else {
-			space -= len(o.title(start+k, len(d.list)))
+			for _, rows := range d.rows {
+				space -= len(rows)
+			}
 		}
+		space -= len(o.title(start+k, len(d.list)-d.shown))
 	}
 	// add shows one more line of a block if it fits.
 	add := func(k, most int) bool {
@@ -544,7 +552,11 @@ func (o *overview) items(start, end, space int, everything bool) (out []line, al
 			}
 		}
 	}
-	if !everything {
+	if everything {
+		longer(true, false)
+		longer(false, true)
+		longer(false, false)
+	} else {
 		for k := range blocks {
 			for blocks[k].high && add(k, maxItemLines) {
 			}

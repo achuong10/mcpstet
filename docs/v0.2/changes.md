@@ -88,3 +88,4 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - `-read` asks the questions one by one. It shows the overview only after the reader typed what they want to know, and does not save those notes.
   - The page exists before the readings are done and says that they are missing. 4c stays open until then.
   - Shares of blocked and skipped changes are rounded up, not down.
+- Change 15, 2026-12-22: under 60 columns, `Open [1] before you approve.` moves to a row of its own if it does not fit, instead of losing the number. If rows are still free there, cut texts get them, as on wider screens. Found while building the browser panel. Reviews from 60 columns up stay the same.
