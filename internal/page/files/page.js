@@ -64,7 +64,8 @@ async function follow() {
       $("step").textContent = "";
       say(now.title, now.lines, el("progress", { "aria-label": "Working" }));
     } else if (review) {
-      // The next one often comes right away.
+      // The next one often comes right away. This one is over.
+      review.sent = true;
       stop();
       timer = setTimeout(() => say("One moment", [], el("progress", { "aria-label": "Working" })), 400);
     }

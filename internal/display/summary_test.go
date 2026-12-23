@@ -81,6 +81,8 @@ func TestSummary(t *testing.T) {
 			"Needs you\nNo longer says it only reads: `a`\nNo longer says that it deletes nothing: `a`\nNo longer says that repeating it is harmless: `a`\nand 1\n! No longer promises to be harmless: `a`\n" + noneFound},
 		{"newly deletes", toolsOf(tool("a", "One.", "", "")), toolsOf(tool("a", "One.", "", deletes)), true,
 			"Worth a look\nNow says it can delete or overwrite: `a`\n" + noneFound},
+		{"newly deletes, no annotations before", toolsOf(tool("a", "One.", "", `,"annotations":null`)), toolsOf(tool("a", "One.", "", deletes)), true,
+			"Worth a look\nNow says it can delete or overwrite: `a`\n" + noneFound},
 		{"newly deletes and still reads", toolsOf(tool("a", "One.", "", reads)), toolsOf(tool("a", "One.", "", `,"annotations":{"readOnlyHint":true,"destructiveHint":true}`)), true,
 			"Worth a look\nNow says it can delete or overwrite: `a`\n" + noneFound},
 		{"a danger does not push out a deleting tool", toolsOf(tool("a", "One.", "", "")),
@@ -136,6 +138,30 @@ func TestSummaryKnowsWhatALongItemLeavesOut(t *testing.T) {
 	}
 	if n := len(r.facts()); n != more+1 {
 		t.Errorf("%d changes", n)
+	}
+}
+
+// What freezes a tool is a danger wherever it is shown, and tools with the same
+// weaker hint still share a card.
+func TestFrozenHintIsDangerEverywhere(t *testing.T) {
+	list := func(more string) string {
+		return toolsOf(`{"name":"a","inputSchema":{}`+more+`}`, `{"name":"b","inputSchema":{}`+more+`}`)
+	}
+	for _, held := range []bool{true, false} {
+		r, err := Subject{Server: "tickets", Approved: parse(t, list(`,"annotations":{"readOnlyHint":true}`)), List: parse(t, list("")), Held: held}.Review()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cards := r.Cards()
+		if len(cards) != 1 || len(cards[0].Tools) != 2 || cards[0].High != held || cards[0].Warnings[0].High != held {
+			t.Errorf("held %v: %+v", held, cards)
+		}
+		if got := string(r.Read(0, 80)); strings.Contains(got, "DANGER") != held {
+			t.Errorf("held %v: %s", held, got)
+		}
+		if got := len(r.Unread(make([]bool, 2))); got != map[bool]int{true: 2, false: 0}[held] {
+			t.Errorf("held %v: %d to open", held, got)
+		}
 	}
 }
 

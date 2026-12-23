@@ -188,7 +188,7 @@ Take every leaf of the two versions of a changed tool: each string, number, bool
 
 Within one rank the instructions come first, then tools by name. Items get their numbers in this order. In a first review the items above the groups come first, then the groups, both by rank. A number means the same item until the review ends. Lines inside an item follow the same order.
 
-**The same change.** Changed tools share one title, `The same change in <n> tools:`, if a review shows exactly the same for each of them, on the screen and in full, apart from their names. They stand where the first of them would, each with its number and name, and each is still opened, listed and counted on its own. A tool with a high finding always stands alone, and so do new tools and definitions from results.
+**The same change.** Changed tools share one title, `The same change in <n> tools:`, if a review shows exactly the same for each of them, on the screen and in full, apart from their names. They stand where the first of them would, each with its number and name, and each is still opened, listed and counted on its own. A tool with a high finding about its text always stands alone, and so do new tools and definitions from results.
 
 **Fitting one screen.** The overview uses at most the height of the terminal, including the question. The width is the terminal's, up to 100 columns. A fixed text that is too long for its row goes on in the next one, and both count.
 

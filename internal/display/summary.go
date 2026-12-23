@@ -2,6 +2,7 @@ package display
 
 import (
 	"cmp"
+	"encoding/json/jsontext"
 	"fmt"
 	"slices"
 	"strings"
@@ -292,7 +293,7 @@ func (r Review) facts() []fact {
 			case ability.AcceptsLess:
 				add(aboutLess, input, "")
 			default:
-				if deleting && slices.Contains(l.Paths, "/annotations/destructiveHint") {
+				if deleting && slices.ContainsFunc(l.Paths, func(p jsontext.Pointer) bool { return p == "/annotations" || p == "/annotations/destructiveHint" }) {
 					add(aboutNowDeleting, "", "")
 				} else {
 					add(aboutOther, "", "")
@@ -544,7 +545,7 @@ func (r Review) risks() (lines []Sentence, more int) {
 		}
 		for _, f := range it.Findings {
 			level := LevelLook
-			if it.dangerous(f) {
+			if f.High {
 				level = LevelHigh
 			}
 			add(sentence(f.What), level, f.rank())

@@ -361,7 +361,7 @@ func (o overview) findings() []line {
 	high, others := 0, 0
 	for _, it := range o.Items {
 		for _, f := range it.Findings {
-			if it.dangerous(f) {
+			if f.High {
 				high++
 			} else {
 				others++

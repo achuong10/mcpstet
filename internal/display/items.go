@@ -78,7 +78,7 @@ func (f Finding) rank() int {
 
 // High reports whether the reader has to open the item before approving.
 func (it Item) High() bool {
-	return it.frozen || slices.ContainsFunc(it.Findings, func(f Finding) bool { return f.High })
+	return slices.ContainsFunc(it.Findings, func(f Finding) bool { return f.High })
 }
 
 // every returns all lines, also those that one line only counts.
@@ -105,11 +105,6 @@ func (it Item) saysDeleting() bool {
 	before, _ := ability.Says(it.source.before)
 	after, _ := ability.Says(it.source.after)
 	return after == ability.MayDelete && before != after
-}
-
-// dangerous reports whether one of its findings freezes it, or would.
-func (it Item) dangerous(f Finding) bool {
-	return f.High || it.frozen && f.Rule == rulePermissionHint
 }
 
 // Frozen reports whether the item cannot be used until a person decides.
@@ -202,14 +197,15 @@ func (s Subject) Review() (Review, error) {
 
 // findTwins marks the changed tools that have exactly the same change, and
 // returns the place of every item: its own, or that of its first twin. A tool
-// with a high finding always stands alone, and so does one from a result.
+// with a high finding about its text always stands alone, and so does one from a result.
 func findTwins(items []Item) []int {
 	places := make([]int, len(items))
 	first := map[[sha256.Size]byte]int{}
 	for i := range items {
 		places[i] = i
 		it := &items[i]
-		if it.Title != "" || it.State != "changed" || it.Via != "" || it.High() {
+		alone := func(f Finding) bool { return f.High && f.Rule != rulePermissionHint }
+		if it.Title != "" || it.State != "changed" || it.Via != "" || slices.ContainsFunc(it.Findings, alone) {
 			continue
 		}
 		key := it.sameness()
@@ -415,6 +411,10 @@ func (b *builder) tool(c toolChange) {
 		found = append(found, risk.Finding{Rule: ruleLoadsTools, Tool: t.Name})
 	}
 	it.Findings = FromRisk(found)
+	for i, f := range it.Findings {
+		// It is as dangerous as a high one where it freezes the tool.
+		it.Findings[i].High = f.High || it.frozen && f.Rule == rulePermissionHint
+	}
 	if !b.first || len(found) > 0 {
 		it.group = ""
 	}
