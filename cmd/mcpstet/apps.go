@@ -197,19 +197,22 @@ func restart(app clients.App) string {
 	return "restart the program that reads this settings file."
 }
 
-// useReviewed says how to get the tools that were just approved.
-func useReviewed(id, label string) string {
-	app := clients.OtherFile
+// appOf finds the app that uses a protected server.
+func appOf(id string) clients.App {
 	if cwd, err := os.Getwd(); err == nil {
 		settings, _ := clients.Find(cwd)
 		for _, s := range (computer{settings: settings}).servers() {
 			if s.Guard != nil && s.ID == id {
-				app = s.from.App
-				break
+				return s.from.App
 			}
 		}
 	}
-	switch app {
+	return clients.OtherFile
+}
+
+// useReviewed says how to get the tools that were just approved.
+func useReviewed(id, label string) string {
+	switch appOf(id) {
 	case clients.ClaudeCode:
 		return "Reconnect " + label + " with /mcp in Claude Code to use it."
 	case clients.ClaudeDesktop:

@@ -16,6 +16,10 @@ These are security bugs:
 - `verify` exits 0 although a tool in the export changed.
 - The review shows something other than what `approve` writes.
 - Text in an export is hidden from the reviewer, or imitates MCPstet's own output.
+- A website reads or answers a review that is open in your browser.
+- Text of a server runs as code in the review page, or makes it load something.
+- The page approves although a change was never on screen, or a dangerous one without the
+  server's name.
 - An export or baseline makes MCPstet read or write outside `.mcpstet`.
 - With `mcpstet guard`, a tool or instructions that nobody approved reach the client, or a
   call to such a tool reaches the server. For tools that a server shows only in results,
@@ -30,6 +34,9 @@ These are security bugs:
 - A server that behaves differently while its tool list stays the same.
 - Someone who can already change both the baseline and the code-owner rules.
 - A program that runs as you and changes the guard's approvals or the client's settings.
-- A program that answers the prompt in a terminal it controls. The prompt prevents
-  accidents. Code-owner review is the control.
+- A program or an AI agent that answers the prompt in a terminal it controls, or presses the
+  button in a browser it controls. Both questions prevent accidents. Code-owner review is the
+  control.
+- Another person who is logged in to the same Linux computer, and takes the link to a review
+  from the list of running programs before your browser uses it. `--terminal` avoids it.
 - Tools that the exporter left out. See [docs/EXPORT.md](docs/EXPORT.md).

@@ -54,14 +54,14 @@ func (c *comparison) isText(change diff.Change) bool {
 		if v.Kind() != '"' {
 			return false
 		}
-		counts = counts || countsAsText(key, catalog.Text(v))
+		counts = counts || CountsAsText(key, catalog.Text(v))
 	}
 	return counts
 }
 
-// countsAsText reports whether a model may read a string as text. key is the
+// CountsAsText reports whether a model may read a string as text. key is the
 // name of the field that holds it.
-func countsAsText(key, s string) bool {
+func CountsAsText(key, s string) bool {
 	return key == "description" || key == "title" || key == "$comment" || looksLikeText(s)
 }
 
@@ -86,7 +86,7 @@ func (c *comparison) addTexts(path jsontext.Pointer, before, after jsontext.Valu
 	key := path.LastToken()
 	if before != nil && after != nil && before.Kind() == '"' && after.Kind() == '"' {
 		p := place{path: path, listed: true, own: path == "/description", before: catalog.Text(before), after: catalog.Text(after)}
-		if countsAsText(key, p.before) || countsAsText(key, p.after) {
+		if CountsAsText(key, p.before) || CountsAsText(key, p.after) {
 			c.texts = append(c.texts, p)
 		}
 		return
@@ -156,7 +156,7 @@ func textsIn(path jsontext.Pointer, key string, v jsontext.Value) []place {
 			if len(below) > 0 {
 				name = below[len(below)-1]
 			}
-			if s := catalog.Text(v); countsAsText(name, s) {
+			if s := catalog.Text(v); CountsAsText(name, s) {
 				p := at()
 				p.after = s
 				p.own = path == "" && len(below) == 1 && name == "description" || path == "/description" && len(below) == 0

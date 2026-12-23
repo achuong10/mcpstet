@@ -22,7 +22,7 @@ The guard decides what is held and what is blocked. Nothing here changes that.
 - **Remote servers.** They need sign-in, token storage and network code. They get their own design.
 - **A Code Mode layer, App screens, Codex and prompts or resources.** [DESIGN-GUARD.md](../DESIGN-GUARD.md#layers-on-top) says when they follow.
 - **A review by a language model.** Guard decision 10 stands.
-- **A web page or an app for approving.** Decision 3.
+- **An app for approving, or a page that keeps running.** Decision 27 adds a page that is open only during a review.
 
 ## Assumptions
 
@@ -40,6 +40,7 @@ The guard decides what is held and what is blocked. Nothing here changes that.
 | Module | What it holds | Status |
 | --- | --- | --- |
 | [review.md](review.md) | What a change makes possible, the one-screen review, and approving | built |
+| [page.md](page.md) | The review as a page in the browser | designed |
 | [apps.md](apps.md) | Finding and protecting servers in Claude Code, Claude Desktop and Cursor | built, not tried by hand yet |
 | [evaluation.md](evaluation.md) | Measuring the review on real changes, and publishing the result | built and [published](../EVALUATION.md), the readings by a person are missing |
 | [demo.md](demo.md) | `mcpstet demo` and the browser demo | built, except the page of the browser demo |

@@ -19,6 +19,8 @@ type scenario struct {
 	// Pages are the tool definitions of each page.
 	Pages        [][]string
 	Instructions string
+	// Capabilities are {} if not set.
+	Capabilities string
 	// Modern servers answer server/discover.
 	Modern bool
 	// EndAtUnknown ends the server at a method it does not know.
@@ -48,7 +50,7 @@ func TestMain(m *testing.M) {
 	case path != "" && len(os.Args) > 1 && os.Args[1] == "serve":
 		serve(path)
 	default:
-		discoverWait, stopGrace = 700*time.Millisecond, 2*time.Second
+		discoverWait, stopGrace, approvalCheck = 700*time.Millisecond, 2*time.Second, 20*time.Millisecond
 		// With -race, a program sleeps for a second before it exits. The
 		// servers that the tests start could then be killed as too slow.
 		os.Setenv("GORACE", strings.TrimSpace(os.Getenv("GORACE")+" atexit_sleep_ms=0"))
@@ -117,6 +119,9 @@ func serve(path string) {
 	if s.Instructions != "" {
 		instructions = `,"instructions":` + s.Instructions
 	}
+	if s.Capabilities == "" {
+		s.Capabilities = "{}"
+	}
 	if s.Deaf {
 		time.Sleep(time.Minute)
 	}
@@ -130,8 +135,9 @@ func serve(path string) {
 			ID     jsontext.Value `json:"id"`
 			Method string         `json:"method"`
 			Params struct {
-				Name   string `json:"name"`
-				Cursor string `json:"cursor"`
+				Name          string         `json:"name"`
+				Cursor        string         `json:"cursor"`
+				Notifications jsontext.Value `json:"notifications"`
 			} `json:"params"`
 		}
 		if err := jsonv2.Unmarshal(line, &m); err != nil || m.ID == nil {
@@ -140,9 +146,11 @@ func serve(path string) {
 		reply := func(result string) { fmt.Printf(`{"jsonrpc":"2.0","id":%s,"result":%s}`+"\n", m.ID, result) }
 		switch {
 		case m.Method == "initialize":
-			reply(`{"protocolVersion":"2025-11-25","capabilities":{}` + instructions + `}`)
+			reply(`{"protocolVersion":"2025-11-25","capabilities":` + s.Capabilities + instructions + `}`)
 		case m.Method == "server/discover" && s.Modern:
 			reply(`{"supportedVersions":["2026-07-28"],"resultType":"complete"` + instructions + `}`)
+		case m.Method == "subscriptions/listen" && s.Modern:
+			fmt.Printf(`{"jsonrpc":"2.0","method":"notifications/subscriptions/acknowledged","params":{"_meta":{"io.modelcontextprotocol/subscriptionId":%s},"notifications":%s}}`+"\n", m.ID, m.Params.Notifications)
 		case m.Method == "tools/list":
 			for _, l := range s.Before {
 				fmt.Println(l)

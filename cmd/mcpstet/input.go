@@ -16,6 +16,8 @@ type input struct {
 	server string
 	dir    string
 	json   bool
+	// terminal keeps the review out of the browser.
+	terminal bool
 }
 
 // reads reports whether a command only reads, so it can take --json and
@@ -32,11 +34,15 @@ func parse(command string, args []string) (input, error) {
 	flags.StringVar(&in.dir, "dir", ".", "")
 	if reads(command) {
 		flags.BoolVar(&in.json, "json", false, "")
+	} else {
+		flags.BoolVar(&in.terminal, "terminal", false, "")
 	}
 
 	known := []string{"name", "dir"}
 	if reads(command) {
 		known = append(known, "json")
+	} else {
+		known = append(known, "terminal")
 	}
 	var files []string
 	for {
@@ -86,6 +92,8 @@ func flagError(command string, known []string, err error) error {
 
 func unknownFlag(command string, known []string, name string) error {
 	switch {
+	case name == "terminal":
+		return errors.New("--terminal works only with snapshot, approve, guard on and guard review")
 	case name == "json":
 		return errors.New("--json works only with verify, diff and guard status")
 	case !reads(command) && (name == "yes" || name == "y" || name == "force" || name == "f"):

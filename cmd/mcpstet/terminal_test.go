@@ -73,7 +73,76 @@ func (t slowTerminal) begin() {
 
 func runInConsole() {
 	a := app{stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, confirm: slowTerminal{newTerminal(os.Stdin, os.Stdout)}}
-	os.Exit(a.run(os.Args[1:]))
+	args := os.Args[1:]
+	if args[0] == withPage {
+		// The test plays the browser, so it needs the link.
+		args = args[1:]
+		a.tab = &tab{start: func(link string) error {
+			_, err := os.Stdout.WriteString("LINK " + link + " \n")
+			return err
+		}}
+	}
+	os.Exit(a.run(args))
+}
+
+// withPage as the first argument gives the program in the console a page.
+const withPage = "with-page"
+
+// While the page is open, a line is being read in the terminal all the time.
+func TestRealTerminalWithPage(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		play func(c *console, link func(n int) string)
+		code int
+	}{
+		"approved on the page": {func(c *console, link func(int) string) {
+			c.typed("half a line")
+			b := &browser{t: c.t, yes: []bool{true}}
+			b.start(link(1))
+			b.shows("are saved")
+		}, exitOK},
+		"Enter, then the name": {func(c *console, _ func(int) string) {
+			c.typed("\r")
+			c.until("Type tickets to approve this list:", 1)
+			time.Sleep(500 * time.Millisecond)
+			c.typed("tickets\r")
+		}, exitOK},
+		"o, then approved on the new page": {func(c *console, link func(int) string) {
+			c.typed("o\r")
+			b := &browser{t: c.t, yes: []bool{true}}
+			b.start(link(2))
+			b.shows("are saved")
+		}, exitOK},
+		"Ctrl+C": {func(c *console, _ func(int) string) { c.typed("\x03") }, exitDeclined},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProject(t)
+			c, err := openConsole(t, exe, withPage, "snapshot", p.path("before.json"), "--name", "tickets", "--dir", p.dir)
+			if errors.Is(err, errors.ErrUnsupported) {
+				t.Skip(err)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.until("Ctrl+C stops.", 1)
+			time.Sleep(500 * time.Millisecond)
+			tc.play(c, func(n int) string {
+				c.until("LINK ", n)
+				time.Sleep(200 * time.Millisecond)
+				link, _, _ := strings.Cut(strings.Split(c.shown(), "LINK ")[n], " ")
+				return strings.TrimSpace(link)
+			})
+			code := c.wait()
+			_, err = os.Stat(p.path(".mcpstet/tickets.json"))
+			if code != tc.code || (err == nil) != (tc.code == exitOK) {
+				t.Errorf("exit %d, saved %v\n%q", code, err == nil, c.shown())
+			}
+		})
+	}
 }
 
 // What a real terminal does with input that is typed too early, and with

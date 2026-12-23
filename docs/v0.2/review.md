@@ -4,6 +4,8 @@ Status: built
 Owns: decisions 1, 3 and 5 to 10; code: `internal/ability`, `internal/words`, `internal/display/overview.go`, `cmd/mcpstet/ask.go`, `cmd/mcpstet/confirm.go`
 Uses: [the risk rules](../DESIGN-GUARD.md#risk-rules-built), [the comparison rules](../DESIGN.md#input-and-comparison-rules), [the display rules](../DESIGN.md#display-rules)
 
+This is the review in the terminal. Normally a review opens [in the browser](page.md), and this one is for `--terminal`, SSH and computers without a browser.
+
 A review starts with one screen that says what each new or changed tool can newly do, riskiest first. The reader opens any tool to see its full text, then types the server's name to approve. `snapshot`, `approve`, `guard on` and `guard review`, with or without `--seen`, all use it. `diff` and `verify` do not change.
 
 The overview never replaces the full text. It says what was not shown and how to see it. All text from a server is hostile until a person has read it.

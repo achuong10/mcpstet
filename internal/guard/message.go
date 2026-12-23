@@ -48,6 +48,9 @@ type message struct {
 	kind   kind
 	// call is set for an open tools/call request.
 	call gate.Call
+	// subscribed is set for an open subscriptions/listen request that covers
+	// changes of the tool list.
+	subscribed bool
 }
 
 type kind int

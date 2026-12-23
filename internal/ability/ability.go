@@ -143,7 +143,7 @@ func (c *comparison) add(kind Kind, paths []jsontext.Pointer, what string, names
 func Tool(t catalog.Tool, approved *catalog.Tool, found []risk.Finding, b *words.Budget) []Line {
 	c := newComparison(t.Name, found, b)
 	if approved == nil {
-		kind, what := says(t.Definition)
+		kind, what := Says(t.Definition)
 		c.add(kind, []jsontext.Pointer{""}, what)
 		c.addTexts("", nil, t.Definition)
 		return c.finish()
@@ -232,9 +232,9 @@ func (c *comparison) changed(kind Kind, what string, path jsontext.Pointer, afte
 	c.add(kind, []jsontext.Pointer{path}, what, names...)
 }
 
-// says returns what a tool claims about itself. A hint that is not true or
+// Says returns what a tool claims about itself. A hint that is not true or
 // false counts as missing.
-func says(definition jsontext.Value) (Kind, string) {
+func Says(definition jsontext.Value) (Kind, string) {
 	hint := func(name string) jsontext.Kind {
 		annotations := field(definition, "annotations")
 		if annotations == nil || annotations.Kind() != '{' {

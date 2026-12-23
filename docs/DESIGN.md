@@ -1,6 +1,6 @@
 # MCPstet | Design for v0.1
 
-**Released as v0.1.0 · Go 1.27+ CLI · Offline · Apache-2.0**
+**Released as v0.1.0 · Go 1.27+ CLI · Contacts no other computer · Apache-2.0**
 
 A developer who approved five MCP tools on Monday should be able to tell exactly what changed on Friday. MCPstet compares an exported tool list with a reviewed baseline. The first release succeeds when a reviewer can spot a one-line description change, block it in CI and deliberately accept it.
 
@@ -176,7 +176,7 @@ Golden vectors for the fixture, which `internal/catalog` tests check:
 
 ## Display rules
 
-These rules apply to the review screen. They are the main reason to use this tool. Every command that asks does it on [one screen](v0.2/review.md). Its full view of an item follows these rules too, but breaks its own rows at the width of the terminal.
+These rules apply to the review screen. They are the main reason to use this tool. Every command that asks does it on [a page in the browser](v0.2/page.md), or on [one screen](v0.2/review.md) in the terminal. Its full view of an item follows these rules too, but breaks its own rows at the width of the terminal.
 
 **Hidden characters.** Escape a character when this is true:
 
@@ -237,9 +237,9 @@ Recompute fingerprints when loading. They catch corruption and bad merges, not t
 
 Never reread the candidate to construct the approved data. A failed write must preserve the prior baseline. There is no lock. The gap between steps 4 and 5 is very small, and Git holds the history.
 
-**Confirmation.** Both writes require an interactive terminal for input and output, detected with `golang.org/x/term`. The reviewer types the server name. Pass confirmation in through an internal interface so tests can supply it. Do not add a public flag that skips it. An approval with no changes exits 0 without prompting or writing.
+**Confirmation.** Both writes require an interactive terminal for input and output, detected with `golang.org/x/term`. The review opens [in the browser](v0.2/page.md#when-the-page-opens), and a button approves once every change was on screen. A dangerous finding also needs the server name. In the terminal, the reviewer always types the server name. Pass confirmation in through an internal interface so tests can supply it. Do not add a public flag that skips it. An approval with no changes exits 0 without prompting or writing.
 
-- **The review.** `snapshot` and `approve` show [one screen](v0.2/review.md#commands-at-the-prompt-built) and open an item when its number is typed. An item with a dangerous finding has to be opened first. The output cannot go to a pager, because stdout must be the terminal, and starting one would be a subprocess.
+- **The review in the terminal.** `snapshot` and `approve` show [one screen](v0.2/review.md#commands-at-the-prompt-built) and open an item when its number is typed. An item with a dangerous finding has to be opened first. The output cannot go to a pager, because stdout must be the terminal, and starting one would be a subprocess.
 - **Refusal.** `q`, a third wrong input in a row, Ctrl+C or the end of input, also right after the name without Enter, writes nothing and exits 4.
 - **Early input.** What was typed or pasted before a question is there is thrown away, so it cannot answer it. One goroutine reads a line for each question and never ahead. If the waiting input cannot be thrown away, the command stops with exit 3.
 
@@ -266,7 +266,7 @@ The export is untrusted input. Trust the reviewer, executable, local OS and prot
 
 - Anyone who can rewrite both the baseline and its hashes can defeat this check.
 - A dishonest exporter can omit tools or present stale data.
-- The terminal prompt prevents accidents. It does not stop an AI agent that has a terminal. Code-owner review is the control.
+- The question prevents accidents. It does not stop an AI agent that has a terminal, or one that controls the browser while a review is open. Code-owner review is the control.
 - A match is not a security verdict. Unchanged metadata says nothing about server implementation or actual behavior.
 
 **Not checked:**
@@ -341,6 +341,7 @@ Still not checked: prompts, resources, `serverInfo` and capabilities.
 | `internal/baseline` | Baseline format and safe storage |
 | `internal/diff` | Pure comparison, no I/O |
 | `internal/display` | Escaping, the review screen and the JSON report |
+| `internal/page` | The review in the browser, served to this computer only. The only package that uses the network |
 | `internal/demo` | The made-up server and its changes, for `mcpstet demo` and the project page. No I/O |
 | `cmd/demo-wasm` | The same demo as a program for a web page |
 
