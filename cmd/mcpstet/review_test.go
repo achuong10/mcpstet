@@ -358,3 +358,34 @@ func TestLeavingTheList(t *testing.T) {
 	}
 	d.expect(1, d.guard(nil, "status"), "1 change frozen")
 }
+
+// Two frozen tools are two decisions. Approving one leaves the other frozen.
+// A second review that started from the same approvals writes nothing.
+func TestEachFrozenToolOnItsOwn(t *testing.T) {
+	d := newDesk(t)
+	offer := d.several("docs", "tickets")
+	offer("tickets", tool("read", danger), tool("close", "Close it. "+danger))
+	offer("docs", tool("read", "Read any page"), tool("close", "Close a page"))
+	d.expect(0, d.connect("tickets", listing))
+	d.expect(0, d.connect("docs", listing))
+	b := &browser{yes: []bool{true}, pick: func(n int, text string) map[string]any {
+		l := readList(t, text)
+		if n == 1 {
+			if l.Title != "2 tools are frozen. The rest can wait." || len(l.Groups[0].Rows) != 2 || len(l.all()) != 0 {
+				t.Errorf("%+v", l)
+			}
+			return map[string]any{"look": map[string]any{"row": l.Groups[0].Rows[0].ID, "version": l.Groups[0].Rows[0].Version}}
+		}
+		return map[string]any{}
+	}}
+	d.expect(4, d.guardOnPage(b, newKeys(), "review"), "What is frozen in tickets stays frozen until you decide about it.")
+	b.shows("What was frozen in tickets is approved")
+	approved, held := d.read(d.file("tickets", "approved.json")), d.read(d.file("tickets", "held.json"))
+	if strings.Count(approved, danger) != 1 || strings.Count(held, danger) != 1 || !strings.Contains(held, `"name":"read"`) {
+		t.Errorf("approved: %s\nheld: %s", approved, held)
+	}
+	got := d.expect(0, d.connect("tickets", listing, call("read"), call("close")))
+	if strings.Count(got.stdout, danger) != 1 || strings.Count(got.stdout, `"error"`) != 1 {
+		t.Error(got.stdout)
+	}
+}

@@ -184,3 +184,5 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - The step above a review says `review 2 of 4` in `guard review`, because one server can have two.
   - The rest of a server with something frozen has the note `What is frozen in this server is not part of this. You decide about it on its own.`
   - `cmd/mcpstet/review.go` may import `internal/guard` too. It holds `guard review`, which was in `guard.go`.
+  - `guard review` writes an approval and takes it out of the held changes in one step under `changes.lock`, so two reviews of one server cannot undo each other. If only the second half fails, it says that the change is approved and that the list of what waits is not up to date.
+  - Known limit: every part of every server is drawn again after each decision, so a server with hundreds of frozen tools makes the list slow. Not measured.

@@ -426,15 +426,31 @@ func (s *Store) DropHeld(reviewed []byte) (bool, error) {
 	return true, s.setHeld(gate.Held{}, times{notified: t.notified}, time.Now())
 }
 
-// Decided takes out of the held changes what is approved by now, after a person
-// decided about a part of them. The rest stays, with its times. It returns what
-// is left.
-func (s *Store) Decided() (gate.Held, error) {
+// Settle writes what a person approved when they decided about a part of the
+// held changes, and takes that part out of them. The rest stays, with its
+// times. reviewed is as for [Store.Approve], and a nil c writes no approvals,
+// for a part that only has definitions from results. Both steps are one under
+// the lock, so that two reviews of one server cannot undo each other. err means
+// that nothing was approved. tidy means that it was, but that the held changes
+// could not be brought up to date. left is what is still held.
+func (s *Store) Settle(reviewed []byte, c *catalog.Catalog) (left gate.Held, tidy, err error) {
 	unlock, err := s.lock()
 	if err != nil {
-		return gate.Held{}, err
+		return gate.Held{}, nil, err
 	}
 	defer unlock()
+	if c != nil {
+		if err := s.Approve(reviewed, c); err != nil {
+			return gate.Held{}, nil, err
+		}
+	}
+	left, tidy = s.decided()
+	return left, tidy, nil
+}
+
+// decided takes out of the held changes what is approved by now. The caller has
+// the lock.
+func (s *Store) decided() (gate.Held, error) {
 	held, t, _, err := s.saved()
 	if err != nil {
 		return gate.Held{}, err

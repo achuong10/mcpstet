@@ -53,7 +53,7 @@ mcpstet guard off --all # take the guard away again
 
 - **No option approves for you.** You start a review in a terminal, and it opens in your
   browser. A short summary comes first, and one click approves or shows every change. If one
-  looks dangerous, it is decided on its own, and you also type the server's name. With `--terminal`, or over SSH, the review
+  looks dangerous, you also type the server's name, and `guard review` asks about it on its own. With `--terminal`, or over SSH, the review
   stays in the terminal.
 - **It says what a tool can newly do,** then shows the new words. Zero-width characters,
   text-direction tricks and long padding are always made visible.

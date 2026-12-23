@@ -531,7 +531,15 @@ func (r *reviewing) approve(d decision) error {
 	if err != nil {
 		return fromStart(err, d.label)
 	}
-	now := gate.State{Approved: d.shown.Approved, Held: held, Found: recorded, Verdicts: d.shown.Verdicts}
+	// Read again, so that every check of With is about what is there now.
+	approved, raw, err := store.Approved()
+	if err != nil {
+		return fromStart(err, d.label)
+	}
+	if !bytes.Equal(raw, d.rawApproved) {
+		return failed(guard.ErrChanged)
+	}
+	now := gate.State{Approved: approved, Held: held, Found: recorded, Verdicts: gate.Verdicts{}}
 	candidate, err := now.With(d.part, d.shown, d.frozen)
 	if err != nil {
 		return failed(err)
@@ -541,16 +549,15 @@ func (r *reviewing) approve(d decision) error {
 			return failed(err)
 		}
 	}
-	if len(d.part.Tools) > 0 || d.part.Instructions != nil {
-		if err := store.Approve(d.rawApproved, candidate); err != nil {
-			if len(d.part.Definitions) > 0 {
-				err = fmt.Errorf("%w for its own tools; the ones from its results are approved, so run mcpstet guard review %s again for the rest", err, d.label)
-			}
-			return failed(err)
-		}
+	write := candidate
+	if len(d.part.Tools) == 0 && d.part.Instructions == nil {
+		write = nil
 	}
-	left, err := store.Decided()
+	left, tidy, err := store.Settle(d.rawApproved, write)
 	if err != nil {
+		if write != nil && len(d.part.Definitions) > 0 {
+			err = fmt.Errorf("%w for its own tools; the ones from its results are approved, so run mcpstet guard review %s again for the rest", err, d.label)
+		}
 		return failed(err)
 	}
 	lines := []string{useReviewed(d.id, d.label)}
@@ -563,7 +570,10 @@ func (r *reviewing) approve(d decision) error {
 		r.say("%s\n", line)
 		lines = append(lines, line)
 	}
-	if newer(left, d.shown.Held) {
+	if tidy != nil {
+		// It is approved all the same. The next review or session tidies up.
+		also("The list of what waits could not be brought up to date: " + display.Line(tidy.Error()) + ". Run mcpstet guard status to see it.")
+	} else if newer(left, d.shown.Held) {
 		also("It changed again while you were reading. Run mcpstet guard review " + d.label + " for the rest.")
 	} else if (gate.State{Approved: candidate, Held: left, Verdicts: gate.Verdicts{}}).Dangerous().Count() > 0 {
 		also("What is frozen in " + d.label + " stays frozen until you decide about it.")

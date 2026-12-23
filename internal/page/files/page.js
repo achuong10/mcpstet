@@ -140,14 +140,14 @@ async function list(id) {
   head.append(title, el("p", { class: "lead" }, l.lead));
   const pick = body => () => { if (review && !review.sent) choose(body); };
   $("view").append(...l.groups.filter(g => g.rows.length).map(g => {
-    const all = g.all.length ? el("button", { type: "button", id: "yes", class: "pick", onclick: pick({ all: g.all }) }, `Approve all ${g.all.length}`) : null;
+    const all = g.all.length ? el("button", { type: "button", id: "yes", class: "pick", "aria-describedby": "together", onclick: pick({ all: g.all }) }, `Approve all ${g.all.length}`) : null;
     const together = g.rows.filter(r => g.all.some(a => a.row === r.id)).map(r => r.server);
     return el("section", { class: "bucket" },
       el("div", {}, el("h2", { class: `level ${g.level}` }, `${g.label} (${g.rows.filter(r => !r.decided).length})`), all),
-      all ? el("p", { class: "soft" }, "Approves the changes of ", ...names(together), ". What arrives from now on still waits.") : null,
+      all ? el("p", { class: "soft", id: "together" }, "Approves the changes of ", ...names(together), ". What arrives from now on still waits.") : null,
       el("ul", { class: `waits ${g.level}` }, ...g.rows.map(r => el("li", {}, name(r.server),
-        r.decided ? el("span", { class: "soft" }, r.decided) : el("span", {}, ...words(r.text)),
-        r.decided ? null : el("button", { type: "button", class: g.level === "high" ? "main pick" : "pick", "aria-label": `Look at it: ${r.server}, ${g.label}`, onclick: pick({ look: { row: r.id, version: r.version } }) }, "Look at it")))));
+        r.decided ? el("span", { class: "soft" }, r.decided) : el("span", { id: `row-${r.id}` }, ...words(r.text)),
+        r.decided ? null : el("button", { type: "button", class: g.level === "high" ? "main pick" : "pick", "aria-label": `Look at it: ${r.server}, ${g.label}`, "aria-describedby": `row-${r.id}`, onclick: pick({ look: { row: r.id, version: r.version } }) }, "Look at it")))));
   }), el("div", { class: "acts" }, el("button", { type: "button", class: "pick", onclick: pick({}) }, "Done for now")));
   title.focus();
   hold();
@@ -164,7 +164,10 @@ async function choose(body) {
     if (over) return;
     if (!(e instanceof Refused)) return end("The review ended", "The program did not confirm your choice. The terminal says what happened.");
     // The list is not the one that the program has. Nothing was approved.
-    if (e.message === "version") broken();
+    if (e.message === "version") {
+      review.sent = false;
+      broken();
+    }
   }
 }
 
