@@ -26,7 +26,7 @@ type Start struct {
 
 // start adds the item for how the server starts.
 func (b *builder) start(s Start) {
-	it := Item{Title: "how it starts", Names: s.Command, rank: rankStart, source: source{start: &s}}
+	it := Item{Title: TitleStart, Names: s.Command, rank: rankStart, source: source{start: &s}}
 	if s.Package != "" {
 		const rule = "unpinned-package"
 		it.Findings = []Finding{{Rule: rule, What: risk.Meaning(rule), Match: s.Package}}

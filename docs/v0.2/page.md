@@ -1,12 +1,12 @@
 # Review page
 
-Status: proposed on 2026-12-22, revised the same day after an [adversarial review](#what-the-adversarial-review-changed), approved by the user on 2026-12-22. Built in [steps 7a to 7e](slices.md#7a-changes-as-cards). Not tried on macOS yet. [Quiet](quiet.md) puts a summary and a list in front of it, and with step 8b `Everything has to be on screen once` ends
+Status: proposed on 2026-12-22, revised the same day after an [adversarial review](#what-the-adversarial-review-changed), approved by the user on 2026-12-22. Built in [steps 7a to 7e](slices.md#7a-changes-as-cards). Not tried on macOS yet. Since step 8b it starts with [the summary](quiet.md#the-summary-built), and one click approves from there. [Quiet](quiet.md#the-list) also puts a list in front of it, which is not built yet
 Owns: [decisions](decisions.md) 27 to 33; code: `internal/page`
 Uses: [review](review.md), [the display rules](../DESIGN.md#display-rules), [the threat model](../DESIGN-GUARD.md#threat-model-built)
 
-A review opens as a page in the browser. It shows each change inside its sentence, asks the question that decides whether it is fine, and has a button to approve. The terminal review stays for SSH, for computers without a browser, and for people who prefer it.
+A review opens as a page in the browser. It starts with a short summary and the buttons. One click further, it shows each change inside its sentence and asks the question that decides whether it is fine. The terminal review stays for SSH, for computers without a browser, and for people who prefer it.
 
-[page-mockup.html](page-mockup.html) shows it with made-up servers. It is a picture of the design and approves nothing.
+[page-mockup.html](page-mockup.html) shows the page of step 7b with made-up servers, and [quiet-mockup.html](quiet-mockup.html) the one of step 8b. They are pictures of the design and approve nothing.
 
 ## Why change decision 3
 
@@ -52,12 +52,14 @@ Closed it? Type o to open it again, or press Enter to read it here. Ctrl+C stops
 
 From top to bottom:
 
-1. **What happened,** in one heading and one sentence: what was changed, and what your AI can use until you decide.
-2. **The notes** of the [terminal review](review.md#order-and-space-built) that apply, such as damaged approvals, partly protected, or the same list in another app. A test checks that each note there is also here.
-3. **One card for each item** of the [terminal review](review.md#the-overview-built), in the same order. Tools with the same change share a card with all their names.
-4. **For a first review,** the items with a finding, then the groups by what tools say about themselves. The groups are open, with one row for each tool: its name and the start of its description. A row opens to the whole definition. `Do not rule out deleting` is called `Do not say whether they can delete` here.
-5. **Technical details,** closed: every definition before and after, in full, and for `snapshot` and `approve` the digest to compare with CI.
-6. **A bar that stays in view,** with what was found and the two buttons. It names the items with a notice, such as `Notices: 1, in delete_note.`
+1. **What happened:** the level, one heading and one sentence that say what was changed, and what your AI can use until you decide.
+2. **The notes** of the [terminal review](review.md#order-and-space-built) that apply, such as damaged approvals, partly protected, or the same list in another app. A test checks that each note there is also here. How to read a fixed server again and the digest are with the details.
+3. **[The summary](quiet.md#the-summary-built):** what it can newly do, whether it is risky, and what to do.
+4. **The buttons,** which stay in view. The marked one is the suggested step: keep what is frozen, show what is worth a look, or approve.
+5. **The details,** closed until a click. Everything below is in them. They open at the first card.
+6. **One card for each item** of the [terminal review](review.md#the-overview-built), in the same order, but in the review of a change the dangerous ones come first and then those that are worth a look. Both have a colored border and say it in words. Tools with the same change share a card with all their names.
+7. **For a first review,** the items with a finding, then the groups by what tools say about themselves. The groups are closed, and open to one row for each tool: its name and the start of its description. A row opens to the whole definition. `Do not rule out deleting` is called `Do not say whether they can delete` here.
+8. **Technical details,** closed: every definition before and after, in full, and for `snapshot` and `approve` the digest to compare with CI.
 
 **A card** has up to four parts:
 
@@ -72,7 +74,7 @@ Added text is underlined and blue, removed text is struck through and gray, and 
 
 **Nothing is left out.** The rule of [the terminal review](review.md#nothing-is-left-out-built) holds here too: every value that differs is on a card or named by one, and the same test checks it.
 
-**No row limit.** The page scrolls, so nothing is cut to `+<n>`. Over 200 items, the rest load as the reader scrolls. The bar always counts all of them.
+**No row limit.** The page scrolls, so nothing is cut to `+<n>`. Over 200 items, the rest load as the reader scrolls. The summary always counts all of them.
 
 ### Why it matters
 
@@ -104,27 +106,27 @@ MCPstet cannot say that a change is harmless. It can ask the question that a per
 | `unpinned-package` | Its code can change without any tool changing |
 | `loads-tools` | MCPstet cannot show you what is behind it |
 
-Without a finding the bar says `No known risky wording. Only you can tell if the changes fit.` In the measurement, 37 of 60 made-up attacks had no finding, so this case must not look like an all-clear.
+Without a finding about wording the summary says `No known risky wording. MCPstet checks what tools say, not what they do.` In the measurement, 37 of 60 made-up attacks had no finding, so this case must not look like an all-clear.
 
 ## Approving
 
-**Everything has to be on screen once.** Until then the approve button reads `Next: 3 more changes` and scrolls on. Scrolling by hand counts too. In the measurement only 13 of 60 made-up attacks were blocked, so a warning cannot be the only thing that slows a reader down. This proves that a change was shown, not that it was read.
+**The summary is enough to approve** ([decision 38](decisions.md)). The details do not have to be opened. Until step 8b, every change had to be on screen first. That made people scroll, not read. [Quiet](quiet.md#approving-built) says what gets worse.
 
-| Review | To approve, once all was shown | The other button |
+| Review | To approve | The other button |
 | --- | --- | --- |
 | `guard review` | One click on `Approve 10 changes` | `Not now` |
 | `guard review` with something frozen | `Approve…`, then the name | `Keep it frozen`, which is the marked button |
 | `guard on` | One click on `Approve and protect` | `Do not protect it` |
 | `guard on` with a high finding | `Approve…`, then the name | `Do not approve`, which is the marked button |
-| `snapshot`, `approve` | One click, or the name with a high finding | `Do not approve` |
+| `snapshot`, `approve` | One click on `Approve` or `Approve 10 changes`, or `Approve…` and the name with a high finding | `Do not approve` |
 
 - **`Approve…`** opens a question that shows the whole change of every dangerous item again, names everything else that is approved with it, and needs the server's name typed.
 - **After a refusal** the page says what is true now and what can be done:
   - Frozen: that part stays off, and the rest keeps working. Use an earlier version, remove the server, or report the text to its maker.
   - `guard on`: nothing was written, and the app still runs this server without the guard. With a high finding, also how to remove it from that app.
 - **All or nothing,** as today. Approving part of a list needs a list that no server ever sent, which [step 8c](slices.md#8c-the-list-of-what-waits) changes for frozen tools.
-- **The button waits one second** when a review appears and when `Next` turns into `Approve`, so neither a click meant for something else nor a second click on `Next` approves. This takes the place of throwing away typed input.
-- **Enter never approves** unless the reader moved to that button or typed the right name. When `Next` turns into `Approve`, the focus leaves the button.
+- **The button waits one second** when a review appears and when the tab comes back into view, so a click meant for something else does not approve. This takes the place of throwing away typed input.
+- **Enter never approves** unless the reader moved to that button or typed the right name. A new review puts the focus on its heading.
 - **The program checks again.** With a high finding, it refuses an approval that does not carry the right name.
 - **What is written, and when, does not change.** The page only takes the place of the question. All checks after it stay, such as the one for approvals that changed in another terminal, and their messages also appear on the page.
 
@@ -216,8 +218,9 @@ func (p *Page) Close(m Message)
 | Requests without the second value, with another host or origin, with an old review id, or with a key that was used | Refused, nothing written |
 | Approval of a dangerous change without the name, sent past the page | Refused |
 | Tool names and texts with HTML, scripts, links, right-to-left letters and hidden characters | Shown as text, nothing runs, nothing outside its box |
-| Approve before everything was on screen, a double click on `Next`, and Enter on it | Not approved |
-| A dangerous sentence in item 34 of 40 | It has to be on screen before the button approves |
+| Approve in the first second of a review | Not approved |
+| A dangerous sentence in item 34 of 40 | The summary names it, its card is the first one, and approving needs the name |
+| A click on `Show…` | The first card is in view, below the buttons, and has the focus |
 | `o`, then a click on the old page | Refused |
 | Refusing in each of the four commands | The page says what is true, also that an unguarded server still runs |
 | Every note of the terminal review | Is on the page |

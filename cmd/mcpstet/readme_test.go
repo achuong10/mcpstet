@@ -59,8 +59,8 @@ func TestReadmeExamples(t *testing.T) {
 	diff, _, _ := strings.Cut(run(server, "", "diff", filepath.Join(upgrade, "1.14.0.json")), "\nNext:")
 	shown("the diff of the upgrade", diff)
 	question := "Type " + server + " to approve this list:"
-	overview, _, _ := strings.Cut(run(server, "q", "approve", filepath.Join(upgrade, "1.14.0.json")), question)
-	shown("the review of the upgrade", overview+question+"\n")
+	summary, _, _ := strings.Cut(run(server, "q", "approve", filepath.Join(upgrade, "1.14.0.json")), question)
+	shown("the review of the upgrade", summary+question+"\n")
 }
 
 // The first minute of a reader is in the first 60 lines, and every number

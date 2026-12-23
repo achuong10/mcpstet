@@ -158,3 +158,14 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - A call that names a frozen tool, to an approved tool that runs others, is refused too. A tool that only waits does not count there.
   - If held changes cannot be saved, the session tries again until they are.
   - Two rare gaps stay, because closing them needs another file format: dangerous versions of more than 64 MiB together, and a save without the lock that an older one replaces. The guard's threat model names both.
+- Change 26, 2026-12-23: small gaps in the summary, decided while building step 8b. The user approved the first four with the mockup:
+  - A high finding where nothing can be frozen, in a first review, `snapshot` or `approve`, is `Needs you` too. The sentence is `If you did not expect this, do not approve it.`, and the name still has to be typed.
+  - The marked button is the suggested step: keep what is frozen, show what is worth a look, or approve.
+  - The button for the details says `Show the marked text`, `Show the marked parts`, `Show the 2 changes` or `Show the 33 tools`.
+  - In the terminal the summary is a screen of its own before the overview.
+  - A changed start command, hidden characters, and input rules at another address count as `Worth a look`.
+  - A first review says `After you approve, your AI gets only these.` and not that the AI has nothing until then, because an app that uses the server already has its tools.
+  - If four names fit where three and `and 1 more` would be, all four are shown.
+  - A new tool without a hint is `unclear if it can delete` in the summary, which is shorter than `does not say whether it can delete`.
+  - Fixed sentences say `the AI` and not `the model`.
+  - On the page the dangerous cards come first and then those that are worth a look. The terminal keeps its order, because its numbers belong to it.

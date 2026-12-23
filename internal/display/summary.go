@@ -1,0 +1,648 @@
+package display
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/achuong10/mcpstet/internal/ability"
+)
+
+// Level says how much a review needs a person. No level says that a change is
+// harmless, because no rule can know that.
+type Level string
+
+const (
+	// LevelHigh is for something frozen, or with a finding that would freeze it.
+	LevelHigh Level = "high"
+	// LevelLook is for something to look at before approving.
+	LevelLook Level = "look"
+	LevelNone Level = ""
+)
+
+// Title is how a reader sees the level.
+func (l Level) Title() string {
+	switch l {
+	case LevelHigh:
+		return "Needs you"
+	case LevelLook:
+		return "Worth a look"
+	}
+	return "Nothing unusual found"
+}
+
+// above is higher for a level that matters more.
+func (l Level) above() int {
+	return slices.Index([]Level{LevelNone, LevelLook, LevelHigh}, l)
+}
+
+// Sentence is fixed text with a %q for each of Names, and no other %.
+type Sentence struct {
+	Text string
+	// Names are of tools and inputs. They are untrusted and not escaped.
+	Names []string
+	Level Level
+	// Count is how many changes it stands for, or 0 if it counts nothing.
+	Count int
+}
+
+// Summary is what a review says before its details. The commands add what
+// [Review.Summary] leaves empty, because it depends on them.
+type Summary struct {
+	Level Level
+	// Title comes after the name of the server.
+	Title string
+	Lead  Sentence
+	// Can is what the server can newly do, and More counts the changes that it
+	// leaves out.
+	Can  []Sentence
+	More int
+	// Risks are what the rules found, or that they found nothing, and MoreRisks
+	// counts what it leaves out. A high finding is never left out.
+	Risks     []Sentence
+	MoreRisks int
+	ToDo      string
+}
+
+const (
+	// maxCan and maxRisks are how many lines answer one question.
+	maxCan   = 3
+	maxRisks = 3
+	// maxListed is how many names a line has.
+	maxListed = 3
+)
+
+// Summary answers in a few lines what is new and what the rules found in it.
+// Every change is in one of its lines or counted in More.
+func (r Review) Summary() Summary {
+	var s Summary
+	for _, it := range r.Items {
+		if l := it.level(); l.above() > s.Level.above() {
+			s.Level = l
+		}
+	}
+	if r.First {
+		s.Can = r.offers()
+	} else {
+		s.Can = joined(r.facts())
+		if len(s.Can) > maxCan {
+			for _, left := range s.Can[maxCan:] {
+				s.More += left.Count
+			}
+			s.Can = s.Can[:maxCan]
+		}
+		if len(s.Can) == 0 {
+			s.Can = []Sentence{{Text: "Nothing new"}}
+		}
+	}
+	s.Risks, s.MoreRisks = r.risks()
+	return s
+}
+
+// level is how much one item needs a person.
+func (it Item) level() Level {
+	loose := func(l ability.Line) bool { return l.Kind == ability.AcceptsMore || l.Kind == ability.Unclear }
+	switch {
+	case it.High() || it.frozen:
+		return LevelHigh
+	case len(it.Findings) > 0, it.claims == ability.MayDelete, slices.ContainsFunc(it.Lines, loose),
+		it.Title == TitleInstructions && it.State == "new", it.Title == TitleStart && it.State != "",
+		it.hidden > 0, it.refs > 0:
+		return LevelLook
+	}
+	return LevelNone
+}
+
+// subject is what a fact is about. A lower one matters more.
+type subject int
+
+const (
+	aboutStart subject = iota
+	aboutDeleting
+	aboutReading
+	aboutKeeping
+	aboutRepeating
+	aboutOutside
+	aboutNewInstructions
+	aboutInstructions
+	aboutNoInstructions
+	aboutMissingInstructions
+	aboutRequiredInput
+	aboutOptionalInput
+	aboutMustSend
+	aboutNoHint
+	aboutMore
+	aboutUnclear
+	aboutWording
+	aboutAdding
+	aboutOnlyReading
+	aboutLess
+	aboutGone
+	aboutOther
+)
+
+// words of a subject. They start a line. If they end in "in", they go on with
+// the tools and then with the inputs. If they end in a colon, with the tools.
+// Else they are all of it.
+var subjects = map[subject]struct{ one, many string }{
+	aboutStart:               {"It starts in another way", ""},
+	aboutDeleting:            {"New tool that says it can delete or overwrite:", "%d new tools that say they can delete or overwrite:"},
+	aboutReading:             {"No longer says it only reads:", "%d tools no longer say they only read:"},
+	aboutKeeping:             {"No longer says that it deletes nothing:", "%d tools no longer say that they delete nothing:"},
+	aboutRepeating:           {"No longer says that repeating it is harmless:", "%d tools no longer say that repeating them is harmless:"},
+	aboutOutside:             {"No longer says that it stays away from outside systems:", "%d tools no longer say that they stay away from outside systems:"},
+	aboutNewInstructions:     {"New instructions for your AI", ""},
+	aboutInstructions:        {"Other instructions for your AI", ""},
+	aboutNoInstructions:      {"No more instructions for your AI", ""},
+	aboutMissingInstructions: {"The export does not have the instructions for your AI", ""},
+	aboutRequiredInput:       {"New required input in", "New required inputs in"},
+	aboutOptionalInput:       {"New optional input in", "New optional inputs in"},
+	aboutMustSend:            {"Newly required input in", "Newly required inputs in"},
+	aboutNoHint:              {"New tool, unclear if it can delete:", "%d new tools, unclear if they can delete:"},
+	aboutMore:                {"Accepts more in", "Accepts more in"},
+	aboutUnclear:             {"Other input rules in", "Other input rules in"},
+	aboutWording:             {"New wording in", "New wording in"},
+	aboutAdding:              {"New tool that says it only adds:", "%d new tools that say they only add:"},
+	aboutOnlyReading:         {"New tool that says it only reads:", "%d new tools that say they only read:"},
+	aboutLess:                {"Accepts less in", "Accepts less in"},
+	aboutGone:                {"Removed tool:", "%d removed tools:"},
+	aboutOther:               {"Other changes in", "Other changes in"},
+}
+
+// fact is one change of one item.
+type fact struct {
+	subject
+	item int
+	// first means that its item is what makes the review need a person.
+	first bool
+	// tool and input are untrusted, or "".
+	tool, input string
+	// note is fixed text after the input.
+	note string
+}
+
+var weakerHints = map[string]subject{
+	"no longer says it only reads":                           aboutReading,
+	"no longer says that it deletes nothing":                 aboutKeeping,
+	"no longer says that repeating it is harmless":           aboutRepeating,
+	"no longer says that it stays away from outside systems": aboutOutside,
+}
+
+// facts lists every change, and the same one of an item once. Only how a server
+// starts has none, if it starts as before.
+func (r Review) facts() []fact {
+	var out []fact
+	seen := map[fact]bool{}
+	for i, it := range r.Items {
+		f := fact{item: i, first: it.level() == LevelHigh}
+		add := func(about subject, input, note string) {
+			f.subject, f.input, f.note = about, input, note
+			// A new wording can have one line for what came and one for what
+			// went. It is still one change.
+			if !seen[f] {
+				seen[f] = true
+				out = append(out, f)
+			}
+		}
+		switch {
+		case it.Title == TitleStart:
+			if it.State != "" {
+				add(aboutStart, "", "")
+			}
+			continue
+		case it.Title == TitleInstructions:
+			switch it.State {
+			case "new":
+				add(aboutNewInstructions, "", "")
+			case "changed":
+				add(aboutInstructions, "", "")
+			case "removed":
+				add(aboutNoInstructions, "", "")
+			default:
+				add(aboutMissingInstructions, "", "")
+			}
+			continue
+		case it.Title == TitleGone:
+			for _, name := range it.Names {
+				f.tool = name
+				add(aboutGone, "", "")
+			}
+			continue
+		}
+		f.tool = it.Names[0]
+		switch it.claims {
+		case ability.MayDelete:
+			add(aboutDeleting, "", "")
+			continue
+		case ability.NotRuledOut:
+			add(aboutNoHint, "", "")
+			continue
+		case ability.OnlyAdds:
+			add(aboutAdding, "", "")
+			continue
+		case ability.OnlyReads:
+			add(aboutOnlyReading, "", "")
+			continue
+		}
+		for _, l := range it.Lines {
+			input := ""
+			if len(l.Names) > 0 {
+				input = l.Names[0]
+			}
+			switch l.Kind {
+			case ability.WeakerHint:
+				add(weakerHints[l.What], "", "")
+			case ability.Text:
+				add(aboutWording, "", "")
+			case ability.NewInput:
+				note, required := inputNote(l.What)
+				if required {
+					add(aboutRequiredInput, input, note)
+				} else {
+					add(aboutOptionalInput, input, note)
+				}
+			case ability.MustSend:
+				add(aboutMustSend, input, "")
+			case ability.AcceptsMore:
+				add(aboutMore, input, "")
+			case ability.Unclear:
+				add(aboutUnclear, inputAt(l), "")
+			case ability.AcceptsLess:
+				add(aboutLess, input, "")
+			default:
+				add(aboutOther, "", "")
+			}
+		}
+		if len(it.Lines) == 0 {
+			// Something differs, or it would not be an item.
+			add(aboutOther, "", "")
+		}
+	}
+	return out
+}
+
+// inputNote reads what a line says about a new input, such as "string or null,
+// optional".
+func inputNote(what string) (note string, required bool) {
+	kind, ok := strings.CutPrefix(what, "new input %q, ")
+	if !ok {
+		return "", false
+	}
+	kind, required = strings.CutSuffix(kind, ", required")
+	kind = strings.TrimSuffix(kind, ", optional")
+	var types []string
+	for t := range strings.SplitSeq(kind, " or ") {
+		if t == "null" {
+			continue
+		}
+		plain := plainWord(t)
+		if plain == "" {
+			return "", required
+		}
+		types = append(types, plain)
+	}
+	if types == nil {
+		return "", required
+	}
+	return " (" + strings.Join(types, " or ") + ")", required
+}
+
+// inputAt is the input whose rules a line is about, or "".
+func inputAt(l ability.Line) string {
+	if len(l.Paths) == 0 {
+		return ""
+	}
+	name, next := "", false
+	for token := range l.Paths[0].Tokens() {
+		switch {
+		case next:
+			name, next = token, false
+		case token == "properties":
+			next = true
+		}
+	}
+	return name
+}
+
+// joined puts the same facts into one line each. Facts about an input are
+// joined over all tools with the same one, or else within their tool.
+func joined(facts []fact) []Sentence {
+	slices.SortStableFunc(facts, func(a, b fact) int {
+		return cmp.Or(boolRank(b.first)-boolRank(a.first), cmp.Compare(a.subject, b.subject))
+	})
+	type key struct {
+		subject
+		first       bool
+		item        int
+		input, note string
+	}
+	same := func(f fact) key { return key{f.subject, f.first, -1, f.input, f.note} }
+	items := map[key]map[int]bool{}
+	for _, f := range facts {
+		k := same(f)
+		if items[k] == nil {
+			items[k] = map[int]bool{}
+		}
+		items[k][f.item] = true
+	}
+	var order []key
+	lines := map[key][]fact{}
+	for _, f := range facts {
+		k := same(f)
+		if f.input != "" && len(items[k]) == 1 {
+			k = key{f.subject, f.first, f.item, "", ""}
+		}
+		if lines[k] == nil {
+			order = append(order, k)
+		}
+		lines[k] = append(lines[k], f)
+	}
+	var out []Sentence
+	for _, k := range order {
+		out = append(out, k.subject.line(lines[k]))
+	}
+	return out
+}
+
+// line writes facts that have the same tool or the same input.
+func (s subject) line(facts []fact) Sentence {
+	words := subjects[s]
+	out := Sentence{Count: len(facts)}
+	var tools, inputs []string
+	seen := map[int]bool{}
+	for _, f := range facts {
+		if s == aboutGone || !seen[f.item] {
+			tools = append(tools, f.tool)
+			seen[f.item] = true
+		}
+		if f.input != "" && !slices.Contains(inputs, f.input) {
+			inputs = append(inputs, f.input)
+		}
+	}
+	switch {
+	case strings.HasSuffix(words.one, ":"):
+		out.Text = words.one + " "
+		if len(tools) > 1 {
+			out.Text = fmt.Sprintf(words.many, len(tools)) + " "
+		}
+		out.list(tools)
+	case !strings.HasSuffix(words.one, " in"):
+		out.Text = words.one
+	case len(tools) == 1:
+		out.Text = words.one + " %q"
+		if len(inputs) > 1 {
+			out.Text = words.many + " %q"
+		}
+		out.Names = tools
+		if len(inputs) > 0 {
+			out.Text += ": "
+			out.list(inputs)
+		}
+		if len(inputs) == 1 {
+			out.Text += facts[0].note
+		}
+	default:
+		out.Text = fmt.Sprintf("%s %d tools: ", words.one, len(tools))
+		if len(inputs) > 0 {
+			out.list(inputs) // the same one in all
+			out.Text += facts[0].note
+		} else {
+			out.list(tools)
+		}
+	}
+	return out
+}
+
+// list adds the first names and counts the others. One more name is not longer
+// than counting it.
+func (s *Sentence) list(names []string) {
+	shown := names
+	if len(names) > maxListed+1 {
+		shown = names[:maxListed]
+	}
+	s.Text += strings.TrimPrefix(strings.Repeat(", %q", len(shown)), ", ")
+	s.Names = append(slices.Clone(s.Names), shown...)
+	if left := len(names) - len(shown); left > 0 {
+		s.Text += fmt.Sprintf(" and %d more", left)
+	}
+}
+
+// offers says what the tools of a first review say about themselves. All of
+// them are counted, so nothing is left out.
+func (r Review) offers() []Sentence {
+	var out []Sentence
+	for _, group := range []struct {
+		kind      ability.Kind
+		one, many string
+	}{
+		{ability.MayDelete, "1 says it can delete or overwrite", "%d say they can delete or overwrite"},
+		{ability.OnlyAdds, "1 says it only adds", "%d say they only add"},
+		{ability.OnlyReads, "1 says it only reads", "%d say they only read"},
+		{ability.NotRuledOut, "1 does not say", "%d do not say"},
+	} {
+		var high, others []string
+		for _, it := range r.Items {
+			switch {
+			case it.claims != group.kind:
+			case it.High():
+				high = append(high, it.Names[0])
+			default:
+				others = append(others, it.Names[0])
+			}
+		}
+		n := len(high) + len(others)
+		if n == 0 {
+			continue
+		}
+		s := Sentence{Text: group.one, Count: n}
+		if n > 1 {
+			s.Text = fmt.Sprintf(group.many, n)
+		}
+		if group.kind == ability.NotRuledOut && len(out) == 0 {
+			// Nothing before it says what they do not say.
+			s.Text += map[bool]string{true: " whether it can delete", false: " whether they can delete"}[n == 1]
+		}
+		if group.kind == ability.MayDelete || len(high) > 0 {
+			s.Text += ": "
+			s.list(append(high, others...))
+		}
+		out = append(out, s)
+	}
+	if out == nil {
+		out = append(out, Sentence{Text: "It offers no tools"})
+	}
+	if slices.ContainsFunc(r.Items, func(it Item) bool { return it.Title == TitleInstructions }) {
+		out = append(out, Sentence{Text: "It gives your AI instructions", Count: 1})
+	}
+	return out
+}
+
+// noneFound does not say that nothing is wrong, since the rules only know some
+// wordings.
+const noneFound = "No known risky wording. MCPstet checks what tools say, not what they do."
+
+// risks joins what the rules found, each meaning once, the high ones first.
+func (r Review) risks() (lines []Sentence, more int) {
+	type risk struct {
+		what         string
+		level        Level
+		rank         int
+		tools        []string
+		instructions bool
+	}
+	var all []*risk
+	wording := false
+	for _, it := range r.Items {
+		seen := map[string]bool{}
+		add := func(what string, level Level, rank int) {
+			if seen[what] {
+				return
+			}
+			seen[what] = true
+			k := slices.IndexFunc(all, func(x *risk) bool { return x.what == what && x.level == level })
+			if k < 0 {
+				k = len(all)
+				all = append(all, &risk{what: what, level: level, rank: rank})
+			}
+			switch it.Title {
+			case "":
+				all[k].tools = append(all[k].tools, it.Names[0])
+			case TitleInstructions:
+				all[k].instructions = true
+			}
+		}
+		for _, f := range it.Findings {
+			level := LevelLook
+			if f.High || it.frozen && f.Rule == rulePermissionHint {
+				level = LevelHigh
+			}
+			add(sentence(f.What), level, f.rank())
+			wording = wording || f.Rule != rulePermissionHint && f.Rule != ruleLoadsTools && it.Title != TitleStart
+		}
+		if it.hidden > 0 && !slices.ContainsFunc(it.Findings, func(f Finding) bool { return f.Rule == ruleHiddenText }) {
+			add(noteHidden, LevelLook, rankLast)
+		}
+		if it.refs > 0 {
+			add("Some input rules are at another address", LevelLook, rankLast)
+		}
+	}
+	slices.SortStableFunc(all, func(a, b *risk) int {
+		return cmp.Or(b.level.above()-a.level.above(), a.rank-b.rank)
+	})
+	for _, x := range all {
+		if len(lines) >= maxRisks && x.level != LevelHigh {
+			more++
+			continue
+		}
+		s := Sentence{Text: x.what, Level: x.level}
+		if x.instructions {
+			s.Text += ": its instructions"
+		}
+		if len(x.tools) > 0 {
+			s.Text += map[bool]string{true: " and ", false: ": "}[x.instructions]
+			s.list(x.tools)
+		}
+		lines = append(lines, s)
+	}
+	if !wording {
+		lines = append(lines, Sentence{Text: noneFound})
+	}
+	return lines, more
+}
+
+// Shown returns the names as a page shows them, not longer than in an
+// overview.
+func (s Sentence) Shown() []string {
+	out := make([]string, len(s.Names))
+	for i, name := range s.Names {
+		if short := []rune(name); len(short) > maxNameRunes {
+			name = string(short[:maxNameRunes]) + "…"
+		}
+		out[i] = Clean(name)
+	}
+	return out
+}
+
+// labelWidth is where the answers of a summary start.
+const labelWidth = 23
+
+// Opening is the first screen of a review: its summary. All rows fit the width.
+func (r Review) Opening(s Summary, width int) []byte {
+	width = clampWidth(width, maxWidth)
+	blank := []line{{}}
+	title := newFlow(width, 0)
+	title.put(r.Server+":", 0)
+	title.words(s.Title, 1)
+	blocks := [][]line{styled(styleBold, title.done())}
+	if s.Lead.Text != "" {
+		lead := newFlow(width, 0)
+		// Never a name at the start of a row.
+		lead.indent = 2
+		lead.start()
+		lead.fill(s.Lead.Text, s.Lead.Names, 0)
+		blocks = append(blocks, styled("", lead.done()))
+	}
+	blocks = append(blocks, blank)
+	answer := func(label string, lines []Sentence) {
+		indent := labelWidth
+		if width < minWidth {
+			blocks = append(blocks, []line{{text: label}})
+			indent, label = itemIndent, ""
+		}
+		for i, s := range lines {
+			f := newFlow(width, indent)
+			start := ""
+			if i == 0 {
+				start = label
+			}
+			f.row.WriteString(fmt.Sprintf("%-*s", indent, start))
+			f.used, f.blank = indent, indent
+			style := map[Level]string{LevelHigh: styleRed, LevelLook: styleYellow}[s.Level]
+			if s.Level == LevelHigh {
+				f.words(startDanger, 0)
+			}
+			f.fill(s.Text, s.Names, 1)
+			blocks = append(blocks, styled(style, f.done()))
+		}
+	}
+	can := slices.Clone(s.Can)
+	if s.More > 0 {
+		can = append(can, Sentence{Text: "and " + plural(s.More, "smaller change")})
+	}
+	answer(s.Question(r.First), can)
+	risks := slices.Clone(s.Risks)
+	if s.MoreRisks > 0 {
+		risks = append(risks, Sentence{Text: "and " + plural(s.MoreRisks, "more notice")})
+	}
+	answer(QuestionRisk, risks)
+	answer(QuestionToDo, []Sentence{{Text: s.ToDo}})
+	for i, n := range slices.DeleteFunc(slices.Clone(r.Notes), func(n Note) bool { return n.Detail }) {
+		if i == 0 {
+			blocks = append(blocks, blank)
+		}
+		blocks = append(blocks, n.rows(width))
+	}
+	help := newFlow(width, 0)
+	what := "the changes"
+	if r.First {
+		what = "the tools"
+	}
+	help.words("Press Enter to see "+what+", q to stop.", 0)
+	blocks = append(blocks, blank, styled(styleDim, help.done()))
+	return r.join(blocks...)
+}
+
+// The questions that a summary answers.
+const (
+	QuestionRisk = "Is it risky"
+	QuestionToDo = "What to do"
+)
+
+// Question is what Can answers.
+func (s Summary) Question(first bool) string {
+	if first {
+		return "What it can do"
+	}
+	return "What it can newly do"
+}

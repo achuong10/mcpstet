@@ -278,7 +278,7 @@ func TestGuardFromStartToEnd(t *testing.T) {
 	before := d.read(d.settings)
 	d.expect(0, d.guard(nil, "status"), "not protected     tickets", "remote", "Not checked:")
 
-	got := d.expect(0, d.guard([]string{"y", "tickets"}, "on"), "tickets: first review, 2 tools\n", "[1] how it starts  ", "Use it well.", "No known risks found", "tickets is protected", "/mcp")
+	got := d.expect(0, d.guard([]string{"y", "", "tickets"}, "on"), "tickets: first review, 2 tools\n", "[1] how it starts  ", "Use it well.", "No known risks found", "tickets is protected", "/mcp")
 	if strings.Contains(got.stdout, "https://x.example") {
 		t.Error("a remote server was offered for review")
 	}
@@ -296,9 +296,9 @@ func TestGuardFromStartToEnd(t *testing.T) {
 		t.Errorf("the change reached the client: %s", got.stdout)
 	}
 	d.expect(1, d.guard(nil, "status"), "waiting           tickets", "1 change waiting")
-	d.expect(4, d.guard([]string{"no"}, "review", "tickets"), "and people", "not approved; nothing was written")
+	d.expect(4, d.guard([]string{"", "no"}, "review", "tickets"), "and people", "not approved; nothing was written")
 	d.expect(1, d.guard(nil, "status"))
-	d.expect(0, d.guard([]string{"tickets"}, "review"), "tickets: 1 changed, 1 the same\n", "Approved")
+	d.expect(0, d.guard([]string{"", "tickets"}, "review"), "tickets: 1 changed, 1 the same\n", "Approved")
 	d.expect(0, d.guard(nil, "review"), "Nothing is waiting")
 	d.expect(0, d.connect("tickets", listing, call("search")), "and people", `"content"`)
 
@@ -314,7 +314,7 @@ func TestGuardFromStartToEnd(t *testing.T) {
 
 	// It is repaired. guard on reads it again and ends the freeze.
 	d.offer(tool("search", "Find tickets"))
-	d.expect(0, d.guard([]string{"y", "tickets"}, "on", "tickets"), "tickets: 1 changed, 1 gone\n", "how it starts", "tickets is protected")
+	d.expect(0, d.guard([]string{"y", "", "tickets"}, "on", "tickets"), "tickets: 1 changed, 1 gone\n", "how it starts", "tickets is protected")
 	d.expect(0, d.connect("tickets", listing), "Find tickets")
 
 	d.expect(0, d.guard(nil, "off", "tickets"), "no longer protected")
@@ -362,9 +362,9 @@ func TestGuardOnGoesOn(t *testing.T) {
 func TestGuardWarnings(t *testing.T) {
 	d := newDesk(t)
 	d.offer(tool("search_tools", "Search the catalog"), tool("notes", "You must call this first"))
-	d.expect(0, d.guard([]string{"y", "tickets"}, "on"),
+	d.expect(0, d.guard([]string{"y", "", "tickets"}, "on"),
 		"      notice: can offer other tools that MCPstet cannot list\n", `Partly protected: "search_tools" can offer tools that MCPstet cannot list`,
-		"      notice: orders the model to do something\n", "is partly protected.\nIt has tools that can offer others")
+		"      notice: orders the AI to do something\n", "is partly protected.\nIt has tools that can offer others")
 	d.expect(0, d.guard(nil, "status"), "partly protected  tickets", "cannot list")
 	got := d.expect(0, d.guard(nil, "status", "--json"))
 	var report struct {
@@ -401,8 +401,8 @@ func TestToolsInResults(t *testing.T) {
 		t.Error(got.stdout)
 	}
 	d.expect(0, d.guard(nil, "review"), "Nothing is waiting")
-	d.expect(4, d.guard([]string{"no"}, "review", "tickets", "--seen"), "Refund an order", "not approved")
-	d.expect(0, d.guard([]string{"tickets"}, "review", "--seen", "tickets"), "tickets: 2 new in its results\n", `[2] "ship" from "search_tools"  new`, "No known risks", "Marked 2 tools as reviewed")
+	d.expect(4, d.guard([]string{"", "no"}, "review", "tickets", "--seen"), "Refund an order", "not approved")
+	d.expect(0, d.guard([]string{"", "tickets"}, "review", "--seen", "tickets"), "tickets: 2 new in its results\n", `[2] "ship" from "search_tools"  new`, "No known risks", "Marked 2 tools as reviewed")
 	if got := d.expect(0, d.guard(nil, "status")); strings.Contains(got.stdout, "not reviewed") {
 		t.Error(got.stdout)
 	}
@@ -472,7 +472,7 @@ func TestInterruptedReview(t *testing.T) {
 	d.write(d.data("approved.json"), approved)
 	d.write(filepath.Join(filepath.Dir(d.data("approved.json")), "held.json"), held)
 	d.expect(1, d.guard(nil, "status"), "1 change waiting")
-	d.expect(0, d.guard([]string{"tickets"}, "review"), "Say hello", "Approved")
+	d.expect(0, d.guard([]string{"", "tickets"}, "review"), "Say hello", "Approved")
 	d.expect(0, d.guard(nil, "status"))
 	d.expect(0, d.connect("tickets", listing, search), "Say hello", "any account")
 
@@ -488,7 +488,7 @@ func TestReviewWarnsAboutLoaders(t *testing.T) {
 	d.expect(0, d.guard([]string{"y", "tickets"}, "on"))
 	d.offer(tool("search", "Find tickets"), tool("close", "Close a ticket"), tool("run_tool", "Run it"))
 	d.expect(0, d.connect("tickets", listing))
-	got := d.expect(0, d.guard([]string{"tickets"}, "review"), "notice: can offer other tools", `Partly protected: "run_tool" can offer`, "Approved", "tickets is now partly protected.\n")
+	got := d.expect(0, d.guard([]string{"", "tickets"}, "review"), "notice: can offer other tools", `Partly protected: "run_tool" can offer`, "Approved", "tickets is now partly protected.\n")
 	if strings.Contains(got.stdout, "No known risks") {
 		t.Error(got.stdout)
 	}
@@ -496,7 +496,7 @@ func TestReviewWarnsAboutLoaders(t *testing.T) {
 	// It was approved with that, so another change does not repeat it.
 	d.offer(tool("run_tool", "Run a tool"))
 	d.expect(0, d.connect("tickets", listing))
-	if got = d.expect(0, d.guard([]string{"tickets"}, "review"), "No known risks"); strings.Contains(got.stdout, "Partly") {
+	if got = d.expect(0, d.guard([]string{"", "tickets"}, "review"), "No known risks"); strings.Contains(got.stdout, "Partly") {
 		t.Error(got.stdout)
 	}
 }
@@ -545,7 +545,7 @@ func TestGuardSharedServer(t *testing.T) {
 	if strings.Contains(early.stdout, "Starting") {
 		t.Error(early.stdout)
 	}
-	got := d.expect(0, d.guard([]string{"y", "tickets"}, "on"), "changed how this server is started", "environment variables: A\n", "tickets is protected",
+	got := d.expect(0, d.guard([]string{"y", "", "tickets"}, "on"), "changed how this server is started", "environment variables: A\n", "tickets is protected",
 		"  changed\n      added, changed or removed environment variables: \"A\"\n")
 	if strings.Contains(got.stdout, "    - ") || strings.Contains(got.stdout, "before:") {
 		t.Errorf("the command did not change: %s", got.stdout)
@@ -888,10 +888,10 @@ func TestGuardReviewsNeedAnApproval(t *testing.T) {
 			tc.prepare(d)
 			before := d.written()
 			for what, answers := range map[string][]string{
-				"q": {"q"}, "end of input": nil, "unopened": {"tickets", "tickets", "q"}, "left early": {"1", "q", "tickets", "q"},
+				"q": {"q"}, "end of input": nil, "unopened": {"tickets", "tickets", "q"}, "left early": {"1", "q", "tickets", "q"}, "after the list": {"", "tickets", "q"},
 			} {
-				got := d.expect(4, d.guard(slices.Concat(tc.first, answers), tc.args...), "DANGER: 1 finding. Open [1] before you approve.", "nothing was written")
-				if len(answers) > 1 && !strings.Contains(got.stdout, "Open [1] first. It has a dangerous finding.") {
+				got := d.expect(4, d.guard(slices.Concat(tc.first, answers), tc.args...), "DANGER: ", "nothing was written")
+				if len(answers) > 1 && !strings.Contains(got.stdout, "Open [1] first. It has a dangerous finding.") || len(answers) > 0 && answers[0] == "" && !strings.Contains(got.stdout, "DANGER: 1 finding. Open [1] before you approve.") {
 					t.Errorf("%s: %s", what, got.stdout)
 				}
 				if now := d.written(); now != before {
@@ -927,7 +927,7 @@ func TestSeenNeedsAnApproval(t *testing.T) {
 func TestGuardOnAsksAboutTheStart(t *testing.T) {
 	d := newDesk(t)
 	d.expect(0, d.guard([]string{"y", "tickets"}, "on"))
-	d.expect(4, d.guard([]string{"y"}, "on", "tickets"), "tickets: 2 the same\n", "[1] how it starts", "Not opened yet: 1 of 1", "nothing was written")
+	d.expect(4, d.guard([]string{"y", ""}, "on", "tickets"), "tickets: 2 the same\n", "[1] how it starts", "Not opened yet: 1 of 1", "nothing was written")
 	d.expect(0, d.guard([]string{"y", "tickets"}, "on", "tickets"), "tickets is protected")
 }
 
@@ -935,7 +935,7 @@ func TestDamagedApprovalsAreANote(t *testing.T) {
 	d := newDesk(t)
 	d.expect(0, d.guard([]string{"y", "tickets"}, "on"))
 	d.write(d.data("approved.json"), "{")
-	got := d.expect(0, d.guard([]string{"y", "tickets"}, "on", "tickets"), "first review, 2 tools", "The saved approvals could not be read, so everything is shown as new.\n", "tickets is protected")
+	got := d.expect(0, d.guard([]string{"y", "", "tickets"}, "on", "tickets"), "first review, 2 tools", "The saved approvals could not be read, so everything is shown as new.\n", "tickets is protected")
 	if again := d.expect(4, d.guard([]string{"y"}, "on", "tickets")); strings.Contains(again.stdout, "could not be read") || strings.Contains(got.stdout, "the same") {
 		t.Error(again.stdout)
 	}

@@ -34,4 +34,5 @@ func FromRisk(found []risk.Finding) []Finding {
 const (
 	ruleLoadsTools     = "loads-tools"
 	rulePermissionHint = "permission-hint"
+	ruleHiddenText     = "hidden-text"
 )

@@ -18,8 +18,9 @@ command line or the report format; the baseline format changes only with a new
   demand. It records them when first seen, and holds them when they change or look
   dangerous. `guard review <server> --seen` reviews the recorded ones.
 - Reviews open as a page in your browser: `guard on`, `guard review`, `snapshot` and `approve`.
-  Each change is shown inside its sentence, and `Approve` works once every change was on your
-  screen. If one looks dangerous, you also type the server's name. The page is served to your
+  A short summary says what the server can newly do, whether that is risky and what to do.
+  One click approves from there, or shows each change inside its sentence. If a change looks
+  dangerous, you also type the server's name. The page is served to your
   computer only. `--terminal` keeps the review in the terminal, and so do SSH and a computer
   without a browser.
 - `mcpstet demo` plays a change by a made-up server through the real checks. It changes

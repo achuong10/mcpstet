@@ -183,7 +183,7 @@ func TestGuardOnThePage(t *testing.T) {
 	yes := &browser{yes: []bool{true}}
 	d.expect(0, d.guardOnPage(yes, newKeys("y"), "on"), "The review is open in your browser.", "Approved. tickets is protected.", "To use it, reconnect")
 	yes.shows("tickets is protected", "reconnect with /mcp in Claude Code")
-	if len(yes.reviews) != 1 || !strings.Contains(yes.reviews[0], "Review tickets to protect it") {
+	if len(yes.reviews) != 1 || !strings.Contains(yes.reviews[0], `"title":"tickets: 2 tools"`) {
 		t.Error(yes.reviews)
 	}
 
@@ -205,7 +205,7 @@ func TestGuardOnThePage(t *testing.T) {
 	keep := &browser{yes: []bool{false}}
 	d.expect(4, d.guardOnPage(keep, newKeys(), "review"))
 	keep.shows("A part of tickets stays frozen", "The rest keeps working as you approved it.", "report the text to its maker")
-	if !strings.Contains(keep.reviews[0], "MCPstet froze a part of it") || !strings.Contains(keep.reviews[0], `"needsName":true`) {
+	if !strings.Contains(keep.reviews[0], `"title":"tickets: 1 tool is frozen until you decide"`) || !strings.Contains(keep.reviews[0], `"needsName":true`) {
 		t.Error(keep.reviews[0])
 	}
 	d.expect(1, d.guard(nil, "status"), "frozen")

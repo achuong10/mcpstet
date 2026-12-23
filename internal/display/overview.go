@@ -34,11 +34,13 @@ type Note struct {
 	Label string
 	Tools []string
 	Text  string
+	// Detail leaves it out of the summary, because it only helps later.
+	Detail bool
 }
 
 // FrozenNote is for a server with a change that can be dangerous.
 func FrozenNote(server string) Note {
-	return Note{Text: "Frozen until you approve. To read a fixed server again: mcpstet guard on " + server}
+	return Note{Detail: true, Text: "Frozen until you approve. To read a fixed server again: mcpstet guard on " + server}
 }
 
 // NoteCandidate is the label of the digest of the list under review.
@@ -415,17 +417,7 @@ func (o overview) notes() []line {
 	count(noteHidden, func(it Item) int { return it.hidden })
 	count(noteRefs, func(it Item) int { return it.refs })
 	for _, n := range o.Notes {
-		f := newFlow(o.width, itemIndent)
-		if n.Label != "" {
-			f.words(n.Label+":", 0)
-		}
-		if n.Label == NoteCandidate {
-			// On its own, so it can be compared with the one in CI.
-			f.next()
-		}
-		f.names(n.Tools, 1, nil)
-		f.words(n.Text, 1)
-		out = append(out, styled("", f.done())...)
+		out = append(out, n.rows(o.width)...)
 	}
 	unopened := 0
 	for _, was := range o.opened {
@@ -434,6 +426,20 @@ func (o overview) notes() []line {
 		}
 	}
 	return append(out, line{text: fmt.Sprintf("%s: %d of %d", noteOpened, unopened, len(o.Items))})
+}
+
+func (n Note) rows(width int) []line {
+	f := newFlow(width, itemIndent)
+	if n.Label != "" {
+		f.words(n.Label+":", 0)
+	}
+	if n.Label == NoteCandidate {
+		// On its own, so it can be compared with the one in CI.
+		f.next()
+	}
+	f.names(n.Tools, 1, nil)
+	f.words(n.Text, 1)
+	return styled("", f.done())
 }
 
 func (o overview) help(paged, groups bool) []line {

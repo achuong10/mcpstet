@@ -1,6 +1,6 @@
 # Fewer interruptions
 
-Status: designed on 2026-12-23. The user approved the direction. Step 8a is built: what happens to each change, and when a person is interrupted. The rest is built in [steps 8b and 8c](slices.md#8b-the-summary)
+Status: designed on 2026-12-23. The user approved the direction. Steps 8a and 8b are built: what happens to each change, when a person is interrupted, the summary and approving from it. The list is built in [step 8c](slices.md#8c-the-list-of-what-waits)
 Owns: [decisions](decisions.md) 34 to 38; code: `internal/gate`, `internal/guard`, `internal/display`, `internal/page`
 Uses: [the guard](../DESIGN-GUARD.md), [review](review.md), [page](page.md)
 
@@ -81,63 +81,78 @@ Nothing unusual found (3)                                        [Approve all 3]
 - `guard review --terminal` prints the same groups and then goes through the servers one by one. It has no `Approve all`.
 - With nothing to decide, it says so in the terminal and opens nothing.
 
-## The summary
+## The summary (built)
+
+[The mockup](quiet-mockup.html) was approved by the user on 2026-12-23. It has the exact words and the list of 8c.
 
 The top of every review, for `guard review`, `guard on`, `snapshot` and `approve`. It answers three questions and then has the buttons. Everything on it comes from fixed rules, apart from the lines marked `AI opinion`.
 
 ```text
 tickets: 1 tool is frozen until you decide
-"read_ticket" cannot be used. The other 6 tools work.
+"read_ticket" cannot be used.
 
-What it can newly do   Take a new optional input: "copy_to" (text)
-Is it risky            Its new text tells your AI to keep something from you
-                       AI opinion: it also sends data out
-What to do             If you did not expect this, keep it frozen
+What it can newly do   New optional input in "read_ticket": "copy_to" (text)
+                       New wording in "read_ticket"
+Is it risky            Tells the AI to keep something from you: "read_ticket"
+                       AI opinion: it also sends data out        (step 8d)
+What to do             If you did not expect this, keep it frozen.
+                       The other tools keep working.
 
-[Keep frozen]   [Show the 2 changed sentences]   [Approve…]
+[Keep it frozen]   [Show the marked text]   [Approve…]
 ```
 
 | Question | Where the words come from |
 | --- | --- |
 | What it can newly do | The [lines](review.md#what-a-tool-can-newly-do-built) of all items, the same ones joined and counted, by rank. At most 3, then `and 4 smaller changes`, which opens the details |
-| Is it risky | The findings, in the words of [Why it matters](page.md#why-it-matters). At most 3. Then the AI opinion, if there is one. Without a finding: `No known risky wording. MCPstet checks what tools say, not what they do.` |
+| Is it risky | The findings, with the names of their tools. All that are high, and others up to 3 lines. Then the AI opinion, if there is one. Without a finding about wording: `No known risky wording. MCPstet checks what tools say, not what they do.` |
 | What to do | One fixed sentence for each level |
 
 **Three levels.** Code picks them, and an AI opinion can only raise one.
 
 | Level | When | What to do |
 | --- | --- | --- |
-| `Needs you` | Something is frozen | If you did not expect this, keep it frozen. The other tools keep working |
-| `Worth a look` | A notice, a new tool that says it can delete, an input rule that is looser or unclear, new instructions, or an AI opinion other than `own use` | Look at the marked part before you approve |
-| `Nothing unusual found` | Everything else | Approve it when you like. Nothing is waiting for it |
+| `Needs you` | Something is frozen, or a high finding where nothing can be frozen: in a first review, `snapshot` and `approve` | If you did not expect this, keep it frozen. The other tools keep working. Or: do not approve it |
+| `Worth a look` | A notice, a new tool that says it can delete, an input rule that is looser or unclear, new instructions, or an AI opinion other than `own use` | Look at the marked parts before you approve |
+| `Nothing unusual found` | Everything else | Approve it when you like. Nothing is waiting for it. Where something does wait, such as CI: Approve it if you expected these changes |
 
-No level is called safe, low risk or clean. New tools that do not say whether they can delete are counted in the summary, but do not raise the level, because most tools say nothing.
+No level is called safe, low risk or clean. New tools that do not say whether they can delete are counted in the summary, but do not raise the level, because most tools say nothing. A first review always says `Approve it if you trust who makes this server`, unless it has a high finding.
 
-**The details** are the cards of [the page](page.md#what-the-page-shows), one click away. The button names what opens, such as `Show the 2 changed sentences`, and goes to the marked part. The rest of the page is closed until then.
+**The details** are the cards of [the page](page.md#what-the-page-shows), one click away. The button names what opens, such as `Show the marked text` or `Show the 2 changes`, and goes to the first card, which is what matters most. The rest of the page is closed until then.
 
 **The first review of a server:**
 
 ```text
-chrome-devtools: 33 tools. Your AI gets them after you approve.
+chrome-devtools: 33 tools
+After you approve, your AI gets only these. MCPstet started the server once
+to read them, and called none.
 
-What it can do     23 can change things: "click", "fill_form", "drag" and 20 more
-                   8 say that they only read
+What it can do     23 say they can delete or overwrite: "click", "fill_form", "drag" and 20 more
+                   8 say they only read
                    2 do not say
-Is it risky        It runs the newest version each time, so its code can change
-                   No known risky wording
-What to do         Approve it if you trust who makes this server
+Is it risky        No known risky wording. MCPstet checks what tools say, not what they do.
+What to do         Approve it if you trust who makes this server.
 
 [Approve and protect]   [Show the 33 tools]   [Do not protect it]
 ```
 
 These numbers are made up.
 
-## Approving
+**How long it is.** The fixed words before the first click, with headings and buttons and without names, on all recorded changes of the `tuning` half (2026-12-23):
+
+| What | Number | Median | 9 of 10 have at most | Over the limit |
+| --- | --- | --- | --- | --- |
+| Changes, limit 80 | 4,142 | 68 | 79 | 342 (8.3%) |
+| Of these, local servers | 488 | 71 | 83 | 76 (15.6%) |
+| First reviews, limit 120 | 7,606 | 78 | 78 | 0 |
+
+So the limit holds for all changes together, but not for local servers alone. Step 8f measures the other half.
+
+## Approving (built)
 
 - **One click approves from the summary.** The details do not have to be opened or scrolled through. This replaces the first half of decision 29.
-- **A frozen item keeps its pause.** `Approve…` shows the whole marked text and asks for the server's name, as today. It is the rare case, so this costs little.
+- **A frozen item keeps its pause.** `Approve…` shows the whole marked text and asks for the server's name, as before. It is the rare case, so this costs little.
 - **The summary never leaves an item out.** It counts every item, and the details show every changed value. [The test for this](review.md#nothing-is-left-out-built) stays, and a new one checks that the counts of the summary add up to the items.
-- In the terminal, the summary comes before the [overview](review.md#the-overview-built), and approving works as today.
+- In the terminal, the summary is the first screen. Enter goes on to the [overview](review.md#the-overview-built), and approving works as before: the name approves, and an item with a high finding has to be opened first.
 - All rules about who can approve stay: a review starts at a terminal, no option skips the question, and the program checks again before it writes.
 
 **What gets worse.** A person can approve a text that they never opened. The summary then has to be right about what matters, and fixed rules miss reworded attacks: 37 of the 60 made-up ones had no finding. The [AI reviewer](reviewer.md) is there to see more of those. Requiring people to scroll through everything did not make them read it.
