@@ -195,4 +195,4 @@ jobs:
           test "$(command -v mcpstet)" = "$(brew --prefix)/bin/mcpstet"
           mcpstet demo </dev/null
           brew uninstall mcpstet
-          if command -v mcpstet; then exit 1; fi
+          test ! -e "$(brew --prefix)/bin/mcpstet"
