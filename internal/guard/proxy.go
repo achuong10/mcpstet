@@ -633,7 +633,7 @@ func (s *session) hold(out gate.Outcome) {
 	before := s.state.Held
 	if out.Held.Equal(before) {
 		// The same can wait since an older version. That is only corrected if
-		// nothing else waits, because the version of the rest is not known here.
+		// this session holds exactly what waits.
 		newer := out.Differs && s.heldVersion != s.version && out.Held.Equal(s.was)
 		if !newer || s.lost {
 			return
