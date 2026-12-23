@@ -89,3 +89,9 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - The page exists before the readings are done and says that they are missing. 4c stays open until then.
   - Shares of blocked and skipped changes are rounded up, not down.
 - Change 15, 2026-12-22: under 60 columns, `Open [1] before you approve.` moves to a row of its own if it does not fit, instead of losing the number. If rows are still free there, cut texts get them, as on wider screens. Found while building the browser panel. Reviews from 60 columns up stay the same.
+- Change 16, 2026-12-22: small gaps settled while building 5b, under change 3:
+  - Two of the four numbers are misses, both for local packages, because those are the servers that the guard protects.
+  - The picture is the review of `mcpstet demo` at 72 columns. `go test ./cmd/mcpstet -run TestReadmePicture -update` draws it again.
+  - Until the release, the one way to install is `go install` with `@main`, because the archives of v0.1.0 have no guard. The archives are under Checks for CI.
+  - Claude Desktop on Windows is listed with what was tried: servers start through the guard. Holding a change there is `not tested yet`.
+  - The checklists, the log form and the draft of the notes for 5c are in `release.md`. `scripts/practice-server.mjs` is a harmless server for the checks by hand.

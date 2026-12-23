@@ -1,7 +1,7 @@
 # Launch
 
-Status: designed
-Owns: decisions 22 to 26; code: `.goreleaser.yaml`, `README.md`, `cmd/mcpstet/main.go`, `internal/guard/program.go`
+Status: built, apart from the project page and the release. [release.md](release.md) has the checklists
+Owns: decisions 22 to 26; code: `cmd/mcpstet/readme_test.go`, `.goreleaser.yaml`, `README.md`, `cmd/mcpstet/main.go`, `internal/guard/program.go`
 Uses: [apps](apps.md), [demo](demo.md), [evaluation](evaluation.md)
 
 This is what stands between a working guard and a stranger who uses it: installing, the first minute, the texts, and what has to be true before it is called released.
@@ -44,7 +44,7 @@ MCPstet holds back changes to your AI's tools until you approve them.
 
 `mcpstet --help` lists `demo` and `guard` first, then the commands for CI.
 
-## README (designed)
+## README (built)
 
 In this order:
 
@@ -110,7 +110,7 @@ If "Shown whole", "On one screen" or "Useful to a person" misses its target, the
 | An update is installed while an app is open | Nothing. Open sessions keep the old version, and the next start uses the new one | |
 | The new version cannot read the approvals | It cannot happen in v0.2: the file format stays at version 1 | |
 
-## Tests (first three rows built)
+## Tests (first three rows and the last one built)
 
 | Case | Expected |
 | --- | --- |
