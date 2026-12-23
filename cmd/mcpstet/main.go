@@ -32,7 +32,7 @@ const (
 )
 
 // exportDocs explains how to save a server's tool list.
-const exportDocs = "https://github.com/achuong10/mcpstet/blob/main/docs/EXPORT.md"
+const exportDocs = "https://github.com/alx-chuong/mcpstet/blob/main/docs/EXPORT.md"
 
 const usage = `mcpstet shows what changed in an MCP server's tool list and instructions
 since you approved them. In a repository it compares saved lists. On your own
