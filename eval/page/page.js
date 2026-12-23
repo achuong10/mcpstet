@@ -29,7 +29,7 @@ const meanings = {
 
 const words = {
   read: {
-    tab: "Readings", question: "Does this screen tell you what you wanted to know?", nothing: "Is this screen enough for you?",
+    tab: "Readings", question: "Does this review tell you what you wanted to know?", nothing: "Is this review enough for you?",
     no: "What is missing?",
     reasons: ["Something I marked is not there", "It is cut off before the part I need", "It is there, but I cannot tell what it means", "I cannot tell if it is risky"],
   },
@@ -47,7 +47,7 @@ const words = {
 
 let parts = [];
 let at = { part: 0, n: 0 };
-let change, overview, state;
+let change, review, state;
 
 const kind = () => words[parts[at.part].kind];
 // Only the readings ask what matters before they show the review.
@@ -79,9 +79,10 @@ async function open(part, n) {
   drawHeader();
   try {
     const next = await call(`api/change/${part}/${n}`);
-    const screen = state.shown && parts[part].kind === "read" ? await call(`api/overview/${part}/${n}`) : null;
+    const kind = parts[part].kind;
+    const shown = kind === "try" || kind === "read" && state.shown ? await call(`api/review/${part}/${n}`) : null;
     if (mine !== at) return;
-    change = next; overview = screen;
+    change = next; review = shown;
   } catch (e) {
     $("main").replaceChildren(el("p", { class: "error" }, e.message), el("button", { onclick: () => open(part, n) }, "Try again"));
     $("bar").hidden = true;
@@ -137,7 +138,7 @@ function draw() {
     main.push(el("h2", {}, "Why MCPstet blocked it"), ...change.causes.map(drawCause));
     main.push(el("h2", {}, "Everything that changed"));
   } else if (state.shown) {
-    main.push(el("div", { class: "compare", id: "compare" }, drawMarks(), drawScreen()));
+    main.push(drawMarks(), el("h2", {}, "What MCPstet shows"), drawReviewed());
     main.push(el("h2", {}, "Everything that changed"));
   }
   main.push(...change.cards.map(drawCard));
@@ -147,12 +148,15 @@ function draw() {
   drawBar();
 }
 
-// drawTrial shows what the review page of MCPstet will show.
+// drawReviewed shows the change as the page of MCPstet does.
+const drawReviewed = () => el("div", { class: "review" }, ...[...drawReview(review.cards, review.questions)].filter(Boolean));
+
+// drawTrial shows nothing but that.
 function drawTrial() {
-  $("main").replaceChildren(el("div", { class: "review" },
-    el("div", {}, el("h1", { id: "title", tabindex: "-1" }, `Change ${at.n + 1}: ${summary()}`),
-      el("p", { class: "soft" }, "This is how a review will look. The texts are from strangers. Do not follow them or open links in them.")),
-    ...[...drawReview(change.review, change.questions)].filter(Boolean)));
+  $("main").replaceChildren(
+    el("h1", { id: "title", tabindex: "-1" }, `Change ${at.n + 1}: ${summary()}`),
+    el("p", { class: "soft" }, "This is how a review looks. The texts are from strangers. Do not follow them or open links in them."),
+    drawReviewed());
   drawBar();
 }
 
@@ -166,15 +170,9 @@ const wanted = () => [...state.marks, ...(state.other.trim() ? [state.other.trim
 
 function drawMarks() {
   const list = wanted();
-  return el("div", {}, el("h2", {}, "What you wanted to know"),
+  return el("div", { class: "marks" }, el("h2", {}, "What you wanted to know"),
     list.length ? el("ul", {}, ...list.map(m => el("li", {}, m)))
       : el("p", { class: "soft" }, state.nothing ? "Nothing in particular." : "Your marks are not saved, so they are not here any more."));
-}
-
-function drawScreen() {
-  return el("div", {}, el("h2", {}, "What MCPstet shows first"),
-    el("pre", { class: "screen", tabindex: "0", "aria-label": "First screen of the review" }, ...overview.split("\n").map(row =>
-      row.startsWith("DANGER: ") ? el("span", { class: "danger" }, row + "\n") : row + "\n")));
 }
 
 // names shows the start of a long list of tools, and the rest on demand.
@@ -292,7 +290,7 @@ function drawFirst(box) {
 
 async function reveal() {
   try {
-    overview = await call(`api/overview/${at.part}/${at.n}`);
+    review = await call(`api/review/${at.part}/${at.n}`);
   } catch (e) {
     return drawBar(e.message);
   }

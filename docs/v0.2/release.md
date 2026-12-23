@@ -11,7 +11,7 @@ An agent never fills in a result of a person. A failed check gets a fix or a kno
 | Gate | Proof | State |
 | --- | --- | --- |
 | Tests | The CI run of the tagged commit | |
-| Evaluation | [EVALUATION.md](../EVALUATION.md#release-rule), for the code of the release | Met for `aee0c95`. Run it again if `internal/ability`, `internal/risk`, `internal/gate` or the overview changes |
+| Evaluation | [EVALUATION.md](../EVALUATION.md#release-rule), for the code of the release | Met for `aee0c95`. Run it again if `internal/ability`, `internal/risk`, `internal/gate`, `internal/display` or the overview changes |
 | Real use | [Log](#real-use), 5 days | |
 | By hand | [Checks](#checks-by-hand), Windows and macOS | |
 | First use by someone else | [First use](#first-use-by-someone-else) | |
@@ -35,12 +35,12 @@ Do steps 1 to 8 once for each column, in a terminal that you opened yourself. Wr
 
 | | Do | Expect |
 | --- | --- | --- |
-| 1 | `mcpstet guard on practice` and approve | The server's name approves. `guard status` says protected |
+| 1 | `mcpstet guard on practice` and approve | A page opens in the browser, and `Approve and protect` works. `guard status` says protected |
 | 2 | Restart the app and ask it what day it is | The tool works |
 | 3 | Put `changed` in `state.txt` and restart the app | A notification. The app still has `what_day`, with the text from step 1. Asked what day it is, it says that the tool was not called and names `mcpstet guard review` |
 | 4 | `mcpstet guard review practice`, read and approve. Ask again without a restart, then restart the app | The review shows the new words. The tool works again. Write down whether the app knew the new text before the restart |
 | 5 | Put `dangerous` in `state.txt` and restart the app, twice | A notification each time. The app shows the server as failed |
-| 6 | `mcpstet guard review practice`, type `practice` at once | `Open [1] first.` Then open it, and leave with `q` |
+| 6 | `mcpstet guard review practice`, press `Approve…` | It asks for the server's name. Go back, and press `Keep it blocked` |
 | 7 | Put `changed` in `state.txt`, run `mcpstet guard on practice`, restart the app | The tool works, without approving the dangerous text |
 | 8 | `mcpstet guard off practice`, restart the app | The settings are as before step 1. The tool works |
 
@@ -56,11 +56,18 @@ Do steps 1 to 8 once for each column, in a terminal that you opened yourself. Wr
 | 8 | | | | | |
 | Version of the app | | | | | |
 
-Once more on Windows, for the question itself:
+Once for each system, for the page:
+
+| Do | Expect | Windows | macOS |
+| --- | --- | --- | --- |
+| `mcpstet guard on practice`, and go through the review with the mouse, then once more with only the keyboard | The page opens in your normal browser, everything can be read and reached, and the last page says what was done | | |
+| Close the tab during a review, then type `o` in the terminal. Close it once more and press Enter | The review opens again, then goes on in the terminal. Nothing was approved | | |
+
+Once more on Windows, for the question in the terminal:
 
 | Do | Expect | Result |
 | --- | --- | --- |
-| Run `mcpstet guard on practice` and type `prac` before the question is there, then `tice` and Enter | Refused | |
+| Run `mcpstet guard on practice --terminal` and type `prac` before the question is there, then `tice` and Enter | Refused | |
 | Type `practice` and press Ctrl+C instead of Enter | Nothing was approved | |
 | Make the window smaller while the review is open, then type `all` | No broken rows | |
 
@@ -120,16 +127,16 @@ Every step with "yes" waits for the maintainer.
 
 ## Release notes, draft
 
-> **MCP servers can change what they tell your AI after you approved them. MCPstet now stops the change, shows you what is new on one screen, and asks.**
+> **MCP servers can change what they tell your AI after you approved them. MCPstet now stops the change, shows you what is new in your browser, and asks.**
 >
 > **New**
 > - `mcpstet guard on` protects the local servers of Claude Code, Claude Desktop and Cursor. A changed tool is held back until you approve it. A change that looks dangerous stops the server.
-> - One screen for each review. It says what each tool can newly do, and leaves nothing out.
+> - Every review opens as a page in your browser. It shows each change inside its sentence, and leaves nothing out. `--terminal` keeps it in the terminal.
 > - `mcpstet demo` shows all of it without touching anything.
 >
 > **Results** ([all of them](../EVALUATION.md))
 > - Nothing was left out of the review in 17,760 recorded changes, and all 60 made-up attacks were held.
-> - Missed: for local packages, the first screen names every changed item in 91.40% of the latest changes (target 95%), and has every new text in full in 38.04% (target 70%).
+> - Missed: for local packages, the first screen in the terminal names every changed item in 91.40% of the latest changes (target 95%), and has every new text in full in 38.04% (target 70%).
 > - Real use: *days, reviews, wrong blocks, from the log.*
 > - Readings by a person: *result, or "not done yet".*
 >

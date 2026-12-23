@@ -2,20 +2,12 @@ package main
 
 import (
 	"bytes"
-	"flag"
-	"fmt"
-	"html"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/achuong10/mcpstet/internal/demo"
-	"github.com/achuong10/mcpstet/internal/page"
 )
-
-var update = flag.Bool("update", false, "draw the README's picture again")
 
 func readme(t *testing.T) string {
 	t.Helper()
@@ -37,95 +29,6 @@ func part(t *testing.T, heading string) string {
 	level, _, _ := strings.Cut(heading, " ")
 	rest, _, _ = strings.Cut(rest, "\n"+level+" ")
 	return rest
-}
-
-// The picture is what the demo prints in a terminal, so it cannot show
-// anything else.
-func TestReadmePicture(t *testing.T) {
-	const file = "../../docs/images/review.svg"
-	c, err := demo.Find(demo.Attack)
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, err := demo.Check(c.Before, c.After)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	a := app{stdout: &out, color: true, confirm: &player{width: 72, height: 24, inputs: []string{"q"}}}
-	if err := a.ask(result.Review, page.About{}); err == nil {
-		t.Fatal("nobody approved")
-	}
-	want := draw(t, out.String())
-	if *update {
-		if err := os.WriteFile(file, want, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(bytes.ReplaceAll(got, []byte("\r\n"), []byte("\n")), want) {
-		t.Error("the review changed: run go test ./cmd/mcpstet -run TestReadmePicture -update, and read the text next to the picture")
-	}
-	if !strings.Contains(readme(t), `src="docs/images/review.svg"`) {
-		t.Error("the README does not show the picture")
-	}
-}
-
-// draw turns terminal output into a picture. A dark window looks right on
-// GitHub's light and dark pages.
-func draw(t *testing.T, output string) []byte {
-	t.Helper()
-	const rowHeight, top, left, width = 20, 34, 24, 640
-	classes := map[string]string{"1": "b", "2": "d", "31": "r", "32": "g", "33": "y"}
-	style := regexp.MustCompile("\x1b\\[(\\d+)m")
-	rows := strings.Split(strings.TrimRight(output, "\n "), "\n")
-	height := top + rowHeight*len(rows)
-	var out bytes.Buffer
-	fmt.Fprintf(&out, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img" aria-labelledby="title">
-<title id="title">MCPstet's review of a dangerous change, as a terminal shows it</title>
-<style>
-text { font: 14px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; fill: #d5dbe3; white-space: pre; }
-.b { fill: #fff; font-weight: 700; }
-.r { fill: #ff8a80; }
-.g { fill: #7ee787; }
-.y { fill: #f0b94a; }
-.d { fill: #9aa5b1; }
-</style>
-<rect width="%[1]d" height="%[2]d" rx="10" fill="#10141a"/>
-`, width, height, width, height)
-	class := ""
-	for i, row := range rows {
-		var line strings.Builder
-		add := func(text string) {
-			text = html.EscapeString(text)
-			if class != "" && text != "" {
-				text = fmt.Sprintf(`<tspan class="%s">%s</tspan>`, class, text)
-			}
-			line.WriteString(text)
-		}
-		for {
-			at := style.FindStringSubmatchIndex(row)
-			if at == nil {
-				break
-			}
-			add(row[:at[0]])
-			code := row[at[2]:at[3]]
-			var known bool
-			if class, known = classes[code]; !known && code != "0" {
-				t.Fatalf("the picture has no color for style %s", code)
-			}
-			row = row[at[1]:]
-		}
-		add(row)
-		if line.Len() > 0 {
-			fmt.Fprintf(&out, "<text x=\"%d\" y=\"%d\" xml:space=\"preserve\">%s</text>\n", left, top+rowHeight*i, line.String())
-		}
-	}
-	out.WriteString("</svg>\n")
-	return out.Bytes()
 }
 
 // Every example in the README is what the program prints.

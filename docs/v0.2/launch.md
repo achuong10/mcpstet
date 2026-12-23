@@ -94,7 +94,7 @@ v0.2.0 is released when all of these are true. The release notes list the result
 | Tests | CI passes on Windows, macOS and Linux |
 | Evaluation | `docs/EVALUATION.md` exists for this version. "Nothing left out" and "Wrong accepts less" are 0, all 60 planted attacks are held, and wrong blocks are under 0.5% |
 | Real use | The maintainer used the guard on at least 5 working days, with at least 2 servers, one of them in Claude Desktop or Cursor. The log says how many reviews and wrong blocks there were, and what was fixed. Every wrong block is fixed or listed as a known limit |
-| By hand | Set up, change, hold, review, approve and `guard off`, in a real terminal on Windows and on macOS |
+| By hand | Set up, change, hold, review, approve and `guard off`, with the page and with `--terminal`, on Windows and on macOS |
 | First use by someone else | One person who did not build it installs it from the README and protects a server without help. What stopped them is fixed |
 | Installing | At least one package manager works on Windows and one on macOS, or the README says what is missing |
 

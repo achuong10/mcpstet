@@ -135,3 +135,10 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - The guard says in the server's answer to `initialize` that the tool list can change. Otherwise apps may ignore the announcement. It does not say so for a server that names no tools.
   - With MCP 2026-07-28, an app hears about it only if it subscribed and the server agreed. The guard does not offer a subscription that the server does not have.
   - Tools that MCPstet recognized in results are still taken out while they are held, as guard decision 26 says.
+- Change 23, 2026-12-22: small gaps in the readings and the texts, decided while building step 7e:
+  - The reader sees MCPstet's page below their own marks, not next to them, so that it has the width it has for users.
+  - The program that shows the readings sends the review only after the first question, so it cannot be seen before.
+  - The first 12 answers are in `eval/first-readings.jsonl` as they were given. The results say that they led to the page.
+  - The README's picture is drawn from the page's own words and styles, and follows the light or dark mode of the reader. `go test ./internal/page -run TestReadmePicture -update` draws it again. It replaces the picture of change 16.
+  - `mcpstet demo` and the live demo still show the terminal review.
+  - The README, `SECURITY.md` and the design no longer say that only a person can approve. They say that no option does it for you, and that an AI agent that controls your browser can press the button.

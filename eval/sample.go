@@ -17,7 +17,10 @@ const (
 	maxVerdicts = 200
 
 	// The published sample.
-	sampleSize, sampleSeed = 100, 1
+	sampleSize = 100
+	// Seed 1 picked the changes for the terminal review. A person read 12 of
+	// them, which led to the page in the browser, so it is read with others.
+	sampleSeed = 2
 )
 
 // pick chooses n changes with a fixed seed.

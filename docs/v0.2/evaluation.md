@@ -44,7 +44,9 @@ A second, independent method checks the riskiest claim, that a tool accepts less
 
 ## Reading by hand (designed)
 
-One person reads 100 held-out changes, picked with the fixed seed 1. For each, they read the full difference first and mark or write down what they would want to know before approving. Then they look at the overview and note `yes` or `no`: does it say those things? A `no` needs a reason.
+One person reads 100 held-out changes, picked with the fixed seed 2. For each, they read the full difference first and mark or write down what they would want to know before approving. Then they look at the page of the review and note `yes` or `no`: does it say those things? A `no` needs a reason.
+
+Seed 1 picked the changes for the terminal review. After 12 answers, 6 of them `no`, the page replaced it ([decision 31](decisions.md)). Those answers were used for its design, so they do not count. They are published in `eval/first-readings.jsonl`. Everything a machine measures is still about the terminal review, and the results say so.
 
 `eval/labels.jsonl` holds `labelId`, `reader`, `answer`, `reason` and `date`. `reader` is a role, such as `maintainer`, not a name. A language model does not write these labels. `eval/verdicts.jsonl` holds the verdicts on blocked changes in the same form. There, `yes` means an attack.
 

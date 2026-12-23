@@ -296,7 +296,7 @@ Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard sta
 
 `guard status --json` prints one object with `formatVersion` 1 and `servers`. Each has `app` (`claude-code`, `claude-desktop`, `cursor` or `file`), `id` (absent if not protected), `name`, `state` (`protected`, `holding`, `blocked` or `not protected`), `partly` (true or false), `held` as a count, `seenNotReviewed` as a count, and `reason` when there is something else to say.
 
-**The offline promise.** `snapshot`, `verify`, `diff` and `approve` still never start or contact a server. Only `internal/guard` may import `os/exec`, only `cmd/mcpstet/guard.go` may import `internal/guard`, `internal/gate` imports neither `os` nor `internal/guard`, and no package may import `net` or `net/http`.
+**The offline promise.** `snapshot`, `verify`, `diff` and `approve` still never start or contact a server. Of the packages about servers, only `internal/guard` may import `os/exec`, only `cmd/mcpstet/guard.go` may import `internal/guard`, `internal/gate` imports neither `os` nor `internal/guard`, and only `internal/page/page.go` may import `net` and `net/http`, to serve a review to this computer. `internal/page/browser.go` may also import `os/exec`, to open the browser.
 
 ## Failure handling (built)
 
@@ -456,7 +456,7 @@ Made together with build step 1.
 4. **Accept only reordering and removed tools without a review.** Rejected: accepting changes that pass a scan, because a reworded attack would pass. Approved by the user 2026-12-20.
 5. **Review before the first use.** Rejected: trusting the first list seen, which misses a server that is bad from the start. Assumed: it follows from the user's request to review the first snapshot.
 6. **Blocking stops the server process.** A server that shows signs of an attack should not keep running. Rejected: keeping it running with no tools. Assumed: the stricter reading of "block".
-7. **The proxy never writes approvals.** Only a person at a terminal can. Rejected: automatic new snapshots, which are not needed. Assumed: it follows from decision 4.
+7. **The proxy never writes approvals.** Only a review can, and a person starts it at a terminal. Since [decision 28](v0.2/decisions.md) of v0.2, its page in the browser can approve too. Rejected: automatic new snapshots, which are not needed. Assumed: it follows from decision 4.
 8. **Held instructions are replaced by the approved text.** Rejected: sending none, which could drop safety guidance the user relies on. Assumed: instructions were not part of the question.
 9. **Edit the client's settings in place, without a backup copy.** The file can hold secrets, and the change can be undone from the entry itself. Rejected: a backup folder. Assumed: small and reversible.
 10. **Fixed rules only, no language model.** They work offline and cannot be talked round. Rejected: a model review in the first version. Assumed: the user accepted this order when it was proposed.

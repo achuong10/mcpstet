@@ -231,13 +231,12 @@ func TestPage(t *testing.T) {
 			t.Error(path, code, body[:min(200, len(body))])
 		}
 	}
-	// The overview does not come with the change.
+	// The review does not come with the change.
 	_, body := call("GET", "/api/change/0/0", "")
-	overview := read(t, filepath.Join(q.parts[0].changes[0], "2-overview.txt"))
-	if first, _, _ := strings.Cut(overview, "\n"); !strings.Contains(body, `"cards":[{`) || strings.Contains(body, first) {
+	if !strings.Contains(body, `"cards":[{`) || strings.Contains(body, `"questions"`) || strings.Contains(body, `"parts"`) {
 		t.Error(body)
 	}
-	if _, body = call("GET", "/api/overview/0/0", ""); body == "" || !strings.Contains(overview, "Open") && !strings.Contains(overview, "server") {
+	if _, body = call("GET", "/api/review/0/0", ""); !strings.Contains(body, `"parts":`) || !strings.Contains(body, display.AskText.Question()) {
 		t.Error(body)
 	}
 	if _, body = call("GET", "/api/change/1/0", ""); !strings.Contains(body, `"causes":[{"tool":`) {
@@ -346,8 +345,8 @@ func TestTrial(t *testing.T) {
 		if d.changes[at].server.half() != tuning || !d.changes[at].latest {
 			t.Errorf("%s is not for trying", l.LabelID)
 		}
-		if it, err := q.parts[0].item(i); err != nil || len(it.Review) == 0 || it.Questions[display.AskText] == "" {
-			t.Error(err, it)
+		if r, err := q.parts[0].review(i); err != nil || len(r.Cards) == 0 || r.Questions[display.AskText] == "" {
+			t.Error(err, r)
 		}
 	}
 }

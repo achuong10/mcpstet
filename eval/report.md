@@ -1,7 +1,7 @@
 <!-- Written by "go run . -report" in eval. Do not edit it by hand. -->
 # Evaluation of the review
 
-`mcpstet guard` holds back a changed tool and shows the change on one screen before you approve it. This page says how well that screen works on {{n .All.Count}} changes that real servers made, and where it misses its targets.
+`mcpstet guard` holds back a changed tool and shows the change before you approve it: on a page in the browser, or on one screen in the terminal. Both show the same findings and the same changes. This page says how well the screen works on {{n .All.Count}} changes that real servers made, and where it misses its targets.
 
 It was measured on {{.R.Date}} with commit [{{short .R.Commit}}](https://github.com/achuong10/mcpstet/commit/{{.R.Commit}}), before the release of v0.2.0. The targets were set before the first run. How each number is counted is in [eval/README.md](../eval/README.md#how-it-counts).
 
@@ -26,7 +26,7 @@ It was measured on {{.R.Date}} with commit [{{short .R.Commit}}](https://github.
 - **A cut text is marked** on the screen, and the full text is one key away.
 - **"Accepts less"** was tested with {{n .All.AcceptsLess.Inputs}} made-up inputs for {{n .All.AcceptsLess.Tools}} tools.{{with .All.AcceptsLess.NotChecked}} Not checked:{{range $why, $n := .}} {{n $n}} ({{$why}}){{end}}.{{end}}
 
-## Rows to read
+## Rows to read in the terminal
 
 Rows of a screen with 80 columns: median, 90th percentile, largest.
 
@@ -39,13 +39,15 @@ Fewer rows do not show that people decide faster or better. That was not tested.
 
 ## Read by a person
 
-{{with .Read}}One person read {{n (len $.R.ToRead)}} changes, picked at random. They read the full difference, wrote down what they wanted to know, and only then saw the screen. It said all of that for {{if lt .Yes 90}}**{{.Yes}} of {{len $.R.ToRead}}, under the target of 90**{{else}}{{.Yes}} of {{len $.R.ToRead}}. The target was 90{{end}}. The answers are in [labels.jsonl](../eval/labels.jsonl).
+{{with .Read}}One person read {{n (len $.R.ToRead)}} changes, picked at random. They read the full difference, wrote down what they wanted to know, and only then saw the review. It said all of that for {{if lt .Yes 90}}**{{.Yes}} of {{len $.R.ToRead}}, under the target of 90**{{else}}{{.Yes}} of {{len $.R.ToRead}}. The target was 90{{end}}. The answers are in [labels.jsonl](../eval/labels.jsonl).
 {{if .Reasons}}
 | Change | What was missing |
 | --- | --- |
 {{range .Reasons}}| `{{.LabelID}}` | {{cell .Reason}} |
-{{end}}{{end}}{{else}}Not done yet. A person will read {{len .R.ToRead}} changes, picked at random, and say for each whether the screen says what they want to know. The target is 90 of 100.
+{{end}}{{end}}{{else}}Not done yet. A person will read {{len .R.ToRead}} changes, picked at random, and say for each whether the review on the page says what they want to know. The target is 90 of 100.
 {{end}}
+This is the second try. The first was about the terminal review, which said enough for {{.Enough}} of {{.Earlier}} changes. So it was stopped, the page in the browser was built, and the person reads other changes with it. Those {{.Earlier}} answers are in [first-readings.jsonl](../eval/first-readings.jsonl).
+
 ## Blocked changes
 
 {{with .Judged}}A person read {{len $.R.ToJudge}} of the {{n $.All.Blocked}} blocked changes. {{.Yes}} were attacks and {{.No}} were not. So {{pct (share .No $.All.Count)}} of all {{n $.All.Count}} changes were blocked wrongly. The target is under 0.5%. The answers are in [verdicts.jsonl](../eval/verdicts.jsonl).

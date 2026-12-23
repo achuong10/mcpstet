@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/display"
 	"github.com/achuong10/mcpstet/internal/page"
 )
@@ -34,9 +35,9 @@ const pagePort = "47113"
 
 // The parts of a sample, by the question that a person answers.
 const (
-	readings = "read"    // does the review say what the reader wants to know
+	readings = "read"    // does the page say what the reader wants to know
 	verdicts = "blocked" // is it an attack
-	trial    = "try"     // does the page say it
+	trial    = "try"     // is the page clear, before it is measured
 )
 
 // questionList is a folder of a sample with its answers.
@@ -97,52 +98,60 @@ func openSample(folder string) (*questions, error) {
 
 func (p *questionList) file() string { return filepath.Join(p.folder, "labels.jsonl") }
 
-// item is everything about one change but the overview, which the reader asks
+// item is everything about one change but the review, which the reader asks
 // for later.
 type item struct {
 	Cards  []card  `json:"cards"`
 	Causes []cause `json:"causes"`
 	Raw    string  `json:"raw"`
-	// Review and Questions are what the page of MCPstet shows, for a trial.
-	Review    []display.Card         `json:"review"`
+}
+
+// review is what the page of MCPstet shows about a change.
+type review struct {
+	Cards     []display.Card         `json:"cards"`
 	Questions map[display.Ask]string `json:"questions"`
 }
 
+// lists reads the tools before and after a change.
+func (p *questionList) lists(n int) (old, new *catalog.Catalog, err error) {
+	for name, list := range map[string]**catalog.Catalog{"before.json": &old, "after.json": &new} {
+		b, err := os.ReadFile(filepath.Join(p.changes[n], name))
+		if err != nil {
+			return nil, nil, err
+		}
+		if *list, err = parse(b); err != nil {
+			return nil, nil, err
+		}
+	}
+	return old, new, nil
+}
+
 func (p *questionList) item(n int) (item, error) {
-	var it item
 	raw, err := os.ReadFile(filepath.Join(p.changes[n], "1-difference.txt"))
 	if err != nil {
-		return it, err
+		return item{}, err
 	}
-	before, err := os.ReadFile(filepath.Join(p.changes[n], "before.json"))
+	old, new, err := p.lists(n)
 	if err != nil {
-		return it, err
+		return item{}, err
 	}
-	after, err := os.ReadFile(filepath.Join(p.changes[n], "after.json"))
-	if err != nil {
-		return it, err
-	}
-	old, err := parse(before)
-	if err != nil {
-		return it, err
-	}
-	new, err := parse(after)
-	if err != nil {
-		return it, err
-	}
-	it = item{Cards: cards(old, new), Causes: []cause{}, Raw: string(raw)}
-	switch p.Kind {
-	case verdicts:
+	it := item{Cards: cards(old, new), Causes: []cause{}, Raw: string(raw)}
+	if p.Kind == verdicts {
 		it.Causes = causes(old, new)
-	case trial:
-		r, err := display.NewReview("server", old, new)
-		if err != nil {
-			return it, err
-		}
-		it.Review = r.Cards()
-		it.Questions = map[display.Ask]string{display.AskText: display.AskText.Question(), display.AskInput: display.AskInput.Question()}
 	}
 	return it, nil
+}
+
+func (p *questionList) review(n int) (review, error) {
+	old, new, err := p.lists(n)
+	if err != nil {
+		return review{}, err
+	}
+	r, err := display.NewReview("server", old, new)
+	if err != nil {
+		return review{}, err
+	}
+	return review{r.Cards(), map[display.Ask]string{display.AskText: display.AskText.Question(), display.AskInput: display.AskInput.Question()}}, nil
 }
 
 // handler serves the page to a browser on this computer only. host is the
@@ -154,11 +163,11 @@ func (q *questions) handler(host string) http.Handler {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(files))
-	review, err := fs.Sub(page.Files, "files")
+	shown, err := fs.Sub(page.Files, "files")
 	if err != nil {
 		panic(err)
 	}
-	mux.Handle("GET /review/", http.StripPrefix("/review/", http.FileServerFS(review)))
+	mux.Handle("GET /review/", http.StripPrefix("/review/", http.FileServerFS(shown)))
 	send := func(w http.ResponseWriter, v any, err error) {
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -188,9 +197,9 @@ func (q *questions) handler(host string) http.Handler {
 		it, err := p.item(n)
 		send(w, it, err)
 	}))
-	mux.HandleFunc("GET /api/overview/{part}/{n}", one(func(w http.ResponseWriter, r *http.Request, p *questionList, n int) {
-		b, err := os.ReadFile(filepath.Join(p.changes[n], "2-overview.txt"))
-		send(w, string(b), err)
+	mux.HandleFunc("GET /api/review/{part}/{n}", one(func(w http.ResponseWriter, r *http.Request, p *questionList, n int) {
+		v, err := p.review(n)
+		send(w, v, err)
 	}))
 	mux.HandleFunc("POST /api/answer/{part}/{n}", one(func(w http.ResponseWriter, r *http.Request, p *questionList, n int) {
 		var l label

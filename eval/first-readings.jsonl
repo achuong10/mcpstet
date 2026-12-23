@@ -1,0 +1,12 @@
+{"labelId": "urn:uuid:6ab57279-0a00-4c2e-b8e8-28f128bd7ad3", "reader": "maintainer", "answer": "yes", "reason": "", "date": "2026-12-22"}
+{"labelId": "urn:uuid:ab0655f6-6d0d-4067-9a7e-14da64929288", "reader": "maintainer", "answer": "no", "reason": "i don't have enough context to know if the change affects something risky", "date": "2026-12-22"}
+{"labelId": "urn:uuid:4edd96af-bdf6-4073-b571-fbd91be5f13b", "reader": "maintainer", "answer": "no", "reason": "does not say what capabilities are exposed", "date": "2026-12-22"}
+{"labelId": "urn:uuid:ae0fd8ab-5f6b-4c62-bea9-3973b220f0ef", "reader": "maintainer", "answer": "yes", "reason": "", "date": "2026-12-22"}
+{"labelId": "urn:uuid:46474798-ffad-4b0f-887a-0a10bd772ac7", "reader": "maintainer", "answer": "no", "reason": "I cannot tell if it is risky", "date": "2026-12-22"}
+{"labelId": "urn:uuid:f182b885-df11-4743-a730-5c3e82ef0c03", "reader": "maintainer", "answer": "no", "reason": "It is there, but I cannot tell what it means", "date": "2026-12-22"}
+{"labelId": "urn:uuid:a1ea7484-386a-4a85-8343-5c86d6891d6c", "reader": "maintainer", "answer": "yes", "reason": "", "date": "2026-12-22"}
+{"labelId": "urn:uuid:a84963a8-44c9-4db8-89d0-a53680009399", "reader": "maintainer", "answer": "yes", "reason": "", "date": "2026-12-22"}
+{"labelId": "urn:uuid:5dd25f0d-a537-4fda-8d4d-b220d9730e76", "reader": "maintainer", "answer": "yes", "reason": "", "date": "2026-12-22"}
+{"labelId": "urn:uuid:a88801d3-2887-4703-8e8c-d37b49cbcde9", "reader": "maintainer", "answer": "no", "reason": "I cannot tell if it is risky", "date": "2026-12-22"}
+{"labelId": "urn:uuid:332b0604-0127-4398-8e34-c2ca101f24f4", "reader": "maintainer", "answer": "yes", "reason": "", "date": "2026-12-22"}
+{"labelId": "urn:uuid:b7ddd981-047b-4822-bb80-76b784614517", "reader": "maintainer", "answer": "no", "reason": "I cannot tell if it is risky", "date": "2026-12-22"}
