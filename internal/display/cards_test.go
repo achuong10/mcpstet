@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/words"
@@ -436,5 +437,100 @@ func TestNewLineLengthsAreNotRewritten(t *testing.T) {
 	after := strings.ReplaceAll(before, " ", "\n  ")
 	if _, rewritten := compared(before, after, nil, new(words.Budget)); rewritten {
 		t.Error("only the spaces changed")
+	}
+}
+
+// A tool can have a hundred thousand inputs, so the time for its card must not
+// grow with their square. That took minutes, and now takes less than a second.
+func TestManyInputs(t *testing.T) {
+	size := func(n int) int {
+		if raceDetector {
+			return n / 20
+		}
+		return n
+	}
+	// object has n inputs, of which every second is required.
+	object := func(n int, input func(i int) string) string {
+		var inputs, required []string
+		for i := range n {
+			inputs = append(inputs, fmt.Sprintf(`"in%d":%s`, i, input(i)))
+			if i%2 == 0 {
+				required = append(required, fmt.Sprintf(`"in%d"`, i))
+			}
+		}
+		return `{"type":"object","properties":{` + strings.Join(inputs, ",") + `},"required":[` + strings.Join(required, ",") + `]}`
+	}
+	takes := func(kind string) func(int) string {
+		return func(int) string { return `{"type":"` + kind + `"}` }
+	}
+	numbers := func(from, to int) string {
+		var list []string
+		for i := from; i < to; i++ {
+			list = append(list, fmt.Sprint(i))
+		}
+		return `{"enum":[` + strings.Join(list, ",") + `]}`
+	}
+	n, changed, long := size(20_000), size(40_000), size(120_000)
+	// A flat list, a group with as many inputs, and as many groups of two.
+	mixed := object(n, func(i int) string {
+		switch {
+		case i == 1:
+			return object(n, takes("string"))
+		case i%2 == 1:
+			return object(2, takes("string"))
+		}
+		return `{"type":"array","items":` + object(1, takes("string")) + `}`
+	})
+	for _, tc := range []struct {
+		name, before, after string
+		required, optional  int
+	}{
+		{"new inputs", `{}`, mixed, n/2 + n/2 + (n/2 - 1) + n/2, n/2 + n/2 + (n/2 - 1)},
+		{"changed inputs", object(changed, takes("string")), object(changed, takes("number")), 0, 0},
+		{"a long list", numbers(0, long), numbers(long/2, long+long/2), 0, 0},
+	} {
+		tool := func(schema string) string { return listOf(`{"name":"a","inputSchema":` + schema + `}`) }
+		r := newReview(t, tool(tc.before), tool(tc.after))
+		start := time.Now()
+		cards := r.Cards()
+		took := time.Since(start)
+		t.Logf("%s: %v", tc.name, took)
+		// A busy machine gets much more time than it needs.
+		if took > 10*time.Second && !raceDetector {
+			t.Errorf("%s: it took %v", tc.name, took)
+		}
+		needs := map[string]int{}
+		for _, p := range cards[0].Parts {
+			needs[p.Need]++
+		}
+		if needs["required"] != tc.required || needs["optional"] != tc.optional {
+			t.Errorf("%s: got %v, want %d required and %d optional", tc.name, needs, tc.required, tc.optional)
+		}
+	}
+}
+
+// Which list of required inputs counts, in schemas that are odd or not valid.
+func TestRequiredInputs(t *testing.T) {
+	for _, tc := range []struct{ schema, want string }{
+		{`{"properties":{"a":{"type":"string"},"b":{"type":"string"}},"required":["a"]}`, "a required, b optional"},
+		{`{"properties":{"a":{"properties":{"b":{"type":"string"}},"required":["b"]}}}`, "a optional, a.b required"},
+		{`{"properties":{"a":{"properties":{"b":{"type":"string"}}}},"required":["a","b"]}`, "a.b optional"},
+		{`{"properties":{"a":{"items":{"items":{"properties":{"b":{"type":"string"}},"required":["b"]}}}}}`, "a[][] optional, a[][].b required"},
+		{`{"properties":{"a":{"items":{"type":"string"}}},"required":["a"]}`, "a[] required"},
+		{`{"properties":{"a":{"type":"string"}},"required":"a"}`, "a optional"},
+		{`{"properties":{"a":{"type":"string"},"5":{"type":"string"}},"required":[5,"a"]}`, "5 optional, a required"},
+		{`{"properties":[{"type":"string"}],"required":["1"]}`, "1 required"},
+		{`{"properties":{"required":{"type":"string"},"properties":{"properties":{"a":{"type":"string"}},"required":["a"]}},"required":["required"]}`, "properties optional, properties.a required, required required"},
+	} {
+		var got []string
+		for _, p := range newReview(t, listOf(`{"name":"a","inputSchema":{}}`), listOf(`{"name":"a","inputSchema":`+tc.schema+`}`)).Cards()[0].Parts {
+			if p.Need != "" {
+				got = append(got, p.Name+" "+p.Need)
+			}
+		}
+		slices.Sort(got)
+		if strings.Join(got, ", ") != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.schema, got, tc.want)
+		}
 	}
 }

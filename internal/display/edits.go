@@ -75,16 +75,18 @@ func leaves(before, after jsontext.Value) []leaf {
 		old, isOld := children(before)
 		new, isNew := children(after)
 		if (isOld || before == nil) && (isNew || after == nil) && len(old)+len(new) > 0 && (before == nil || after == nil || before.Kind() == after.Kind()) {
+			others := make(map[string]jsontext.Value, len(new))
+			for _, m := range new {
+				others[m.Key] = m.Value
+			}
 			for _, m := range old {
-				var other jsontext.Value
-				if i := slices.IndexFunc(new, func(n catalog.Member) bool { return n.Key == m.Key }); i >= 0 {
-					other = new[i].Value
-					new = slices.Delete(new, i, i+1)
-				}
-				walk(append(slices.Clip(path), m.Key), from, m.Value, other)
+				walk(append(slices.Clip(path), m.Key), from, m.Value, others[m.Key])
+				delete(others, m.Key)
 			}
 			for _, m := range new {
-				walk(append(slices.Clip(path), m.Key), from, nil, m.Value)
+				if _, ok := others[m.Key]; ok {
+					walk(append(slices.Clip(path), m.Key), from, nil, m.Value)
+				}
 			}
 			return
 		}
@@ -176,9 +178,12 @@ func WholeTool(definition jsontext.Value, found []risk.Finding) []Edit {
 // Join puts together the edits of one place, with the texts first.
 func Join(list []Edit) []Edit {
 	out := []Edit{}
+	type place struct{ area, name, op string }
+	at := map[place]int{}
 	for _, e := range list {
-		i := slices.IndexFunc(out, func(o Edit) bool { return o.Area == e.Area && o.Name == e.Name && o.Op == e.Op })
-		if i < 0 {
+		i, ok := at[place{e.Area, e.Name, e.Op}]
+		if !ok {
+			at[place{e.Area, e.Name, e.Op}] = len(out)
 			out = append(out, e)
 		} else {
 			out[i].Fields = append(out[i].Fields, e.Fields...)
@@ -334,23 +339,26 @@ func text(key string, v jsontext.Value) string {
 func listItems(before, after jsontext.Value) []Piece {
 	list := []Piece{}
 	var old, new []string
+	isOld, isNew := map[string]bool{}, map[string]bool{}
 	if before != nil {
 		for _, v := range catalog.Items(before) {
 			old = append(old, string(v))
+			isOld[string(v)] = true
 		}
 	}
 	if after != nil {
 		for _, v := range catalog.Items(after) {
 			new = append(new, string(v))
+			isNew[string(v)] = true
 		}
 	}
 	for _, s := range old {
-		if !slices.Contains(new, s) {
+		if !isNew[s] {
 			list = append(list, Piece{Op: Removed, Text: Clean(s)})
 		}
 	}
 	for _, s := range new {
-		if slices.Contains(old, s) {
+		if isOld[s] {
 			list = append(list, Piece{Text: Clean(s)})
 		} else {
 			list = append(list, Piece{Op: Added, Text: Clean(s)})

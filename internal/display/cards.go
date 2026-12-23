@@ -2,6 +2,7 @@ package display
 
 import (
 	"encoding/json/jsontext"
+	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -231,9 +232,12 @@ func (it Item) about() About {
 	if text := member(src.after, "description"); text != nil && text.Kind() == '"' && string(text) == string(member(src.before, "description")) {
 		a.Does = Clean(shortened(catalog.Text(text)))
 	}
-	old := properties(src.before)
+	old := map[string]string{}
+	for _, m := range properties(src.before) {
+		old[m.Key] = string(m.Value)
+	}
 	for _, m := range properties(src.after) {
-		if slices.ContainsFunc(old, func(o catalog.Member) bool { return o.Key == m.Key && string(o.Value) == string(m.Value) }) {
+		if value, ok := old[m.Key]; ok && value == string(m.Value) {
 			a.Takes = append(a.Takes, Clean(m.Key))
 		}
 	}
@@ -328,12 +332,14 @@ func sentence(s string) string {
 // parts gives each edit its label, its question, and a sentence for each value.
 func (it Item) parts(edits []Edit) []Part {
 	whole := it.source.before == nil
+	rules := rulesOf(member(it.source.after, "inputSchema"))
+	kinds := it.kindsByPath()
 	list := make([]Part, 0, len(edits))
 	for _, e := range edits {
 		p := Part{Label: labelOf(e), Name: e.Name}
 		if e.Area == "Input" && (whole || e.Op == Added) {
 			p.Need = "optional"
-			if it.requires(e) {
+			if rules.require(e) {
 				p.Need = "required"
 			}
 		}
@@ -347,7 +353,7 @@ func (it Item) parts(edits []Edit) []Part {
 			}
 			v := Value{Field: f, Label: keywordName(f), Says: ""}
 			if !whole && e.Op == "" {
-				v.Says = it.says(e, f)
+				v.Says = kinds.says(e, f)
 			} else if e.Area == "Input" && string(f.leaf.value()) == "{}" && f.Name == "" {
 				v.Says = "The server does not say what this takes."
 			} else if whole && p.Label == labelInputs && f.Name == "additionalProperties" && string(f.leaf.after) == "false" {
@@ -474,48 +480,82 @@ func labelOf(e Edit) string {
 	return "Other settings: " + Clean(e.Area)
 }
 
-// requires reports whether a new input always has to be sent.
-func (it Item) requires(e Edit) bool {
+// rules are what a schema says about which of its inputs are required. They are
+// read once, because a schema can have a hundred thousand inputs.
+type rules struct {
+	required map[string]bool
+	// inside has the rules of each input, under "properties" and its name, and
+	// those of the items of a list, under "items" and "".
+	inside map[[2]string]rules
+}
+
+func rulesOf(schema jsontext.Value) rules {
+	r := rules{map[string]bool{}, map[[2]string]rules{}}
+	if schema == nil || schema.Kind() != '{' {
+		return r
+	}
+	for _, m := range catalog.Members(schema) {
+		switch {
+		case m.Key == "required" && m.Value.Kind() == '[':
+			for _, v := range catalog.Items(m.Value) {
+				if v.Kind() == '"' {
+					r.required[catalog.Text(v)] = true
+				}
+			}
+		case m.Key == "properties" && m.Value.Kind() == '{':
+			for _, input := range catalog.Members(m.Value) {
+				r.inside[[2]string{m.Key, input.Key}] = rulesOf(input.Value)
+			}
+		case m.Key == "items":
+			r.inside[[2]string{m.Key, ""}] = rulesOf(m.Value)
+		}
+	}
+	return r
+}
+
+// require reports whether a new input always has to be sent. The rules are
+// those of the whole input schema.
+func (r rules) require(e Edit) bool {
 	if len(e.Fields) == 0 {
 		return false
 	}
 	path := e.Fields[0].leaf.path
-	i := 0
-	for at := 0; at < len(path); {
-		// The last input that the path goes through.
+	required := false
+	for at := 1; at < len(path); {
+		// The last input that the path goes through counts.
 		if path[at] == "properties" && at+1 < len(path) {
-			i = at
+			required = r.required[path[at+1]]
+			r = r.inside[[2]string{"properties", path[at+1]}]
 			at += 2
-		} else if path[at] == "items" || at == 0 {
+		} else if path[at] == "items" {
+			r = r.inside[[2]string{"items", ""}]
 			at++
 		} else {
 			break
 		}
 	}
-	if i == 0 {
-		return false
-	}
-	at := it.source.after
-	for _, key := range path[:i] {
-		if at = member(at, key); at == nil {
-			return false
-		}
-	}
-	list := member(at, "required")
-	return list != nil && list.Kind() == '[' && slices.ContainsFunc(catalog.Items(list), func(v jsontext.Value) bool {
-		return v.Kind() == '"' && catalog.Text(v) == path[i+1]
-	})
+	return required
 }
 
 // withoutExplained leaves out what another part already says: which new inputs
 // are required, and what the items of a list are.
 func withoutExplained(list []Part, whole bool) []Part {
-	find := func(name string, labels ...string) *Part {
-		i := slices.IndexFunc(list, func(p Part) bool { return p.Name == name && slices.Contains(labels, p.Label) })
-		if i < 0 {
-			return nil
+	type place struct{ name, label string }
+	first := map[place]int{}
+	for i, p := range list {
+		if _, ok := first[place{p.Name, p.Label}]; !ok {
+			first[place{p.Name, p.Label}] = i
 		}
-		return &list[i]
+	}
+	find := func(name string, labels ...string) *Part {
+		var found *Part
+		at := len(list)
+		for _, label := range labels {
+			if i, ok := first[place{name, label}]; ok && i < at {
+				at, found = i, &list[i]
+			}
+		}
+		return found
 	}
 	// said reports whether the part of an input says all about its place in a
 	// list of required ones.
@@ -643,8 +683,38 @@ const (
 	saysOutput  = "This is about what the tool sends back, not about what your AI sends."
 )
 
+// kindsByPath has the kinds of the lines that explain each path.
+type kindsByPath map[jsontext.Pointer]map[ability.Kind]bool
+
+func (it Item) kindsByPath() kindsByPath {
+	k := kindsByPath{}
+	for _, line := range it.Lines {
+		for _, p := range line.Paths {
+			if k[p] == nil {
+				k[p] = map[ability.Kind]bool{}
+			}
+			k[p][line.Kind] = true
+		}
+	}
+	return k
+}
+
+// at returns the kinds of the lines about a path or about what it is in.
+func (k kindsByPath) at(path jsontext.Pointer) map[ability.Kind]bool {
+	all := maps.Clone(k[path])
+	if all == nil {
+		all = map[ability.Kind]bool{}
+	}
+	for i, c := range []byte(path) {
+		if c == '/' {
+			maps.Copy(all, k[path[:i]])
+		}
+	}
+	return all
+}
+
 // says explains what a changed value does, or returns "".
-func (it Item) says(e Edit, f Field) string {
+func (k kindsByPath) says(e Edit, f Field) string {
 	l := f.leaf
 	if len(l.path) == 0 {
 		return ""
@@ -667,13 +737,7 @@ func (it Item) says(e Edit, f Field) string {
 	if l.has("default") {
 		return "The tool uses this if your AI sends nothing."
 	}
-	path := catalog.Pointer(l.path)
-	kinds := map[ability.Kind]bool{}
-	for _, line := range it.Lines {
-		if slices.ContainsFunc(line.Paths, func(p jsontext.Pointer) bool { return p == path || strings.HasPrefix(string(path), string(p)+"/") }) {
-			kinds[line.Kind] = true
-		}
-	}
+	kinds := k.at(catalog.Pointer(l.path))
 	if l.has("additionalProperties") {
 		switch {
 		case kinds[ability.AcceptsMore]:
