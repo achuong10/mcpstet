@@ -341,7 +341,7 @@ Still not checked: prompts, resources, `serverInfo` and capabilities.
 | `internal/baseline` | Baseline format and safe storage |
 | `internal/diff` | Pure comparison, no I/O |
 | `internal/display` | Escaping, the review screen and the JSON report |
-| `internal/page` | The script and the style of the cards in a browser. No I/O |
+| `internal/page` | The review in the browser, served to this computer only. The only package that uses the network |
 | `internal/demo` | The made-up server and its changes, for `mcpstet demo` and the project page. No I/O |
 | `cmd/demo-wasm` | The same demo as a program for a web page |
 

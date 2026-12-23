@@ -152,7 +152,7 @@ function drawTrial() {
   $("main").replaceChildren(el("div", { class: "review" },
     el("div", {}, el("h1", { id: "title", tabindex: "-1" }, `Change ${at.n + 1}: ${summary()}`),
       el("p", { class: "soft" }, "This is how a review will look. The texts are from strangers. Do not follow them or open links in them.")),
-    ...drawReview(change.review, change.questions)));
+    ...[...drawReview(change.review, change.questions)].filter(Boolean)));
   drawBar();
 }
 

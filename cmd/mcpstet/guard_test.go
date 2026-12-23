@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"fmt"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io"
@@ -636,6 +637,47 @@ func TestSameNameTwice(t *testing.T) {
 	d.expect(0, d.guard([]string{"y", "tickets"}, "on", id), "tickets is protected")
 }
 
+// The page may serve this computer, and nothing else that has to do with a
+// network. So what it uses is listed, and anything new has to be added here.
+func TestPageOnlyServes(t *testing.T) {
+	allowed := map[string][]string{
+		"net":  {"Listen"},
+		"http": {"Server", "Handler", "HandlerFunc", "Request", "ResponseWriter", "NewServeMux", "MaxBytesReader", "Error", "MethodGet", "StatusForbidden", "StatusConflict", "StatusBadRequest"},
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join("..", "..", "internal", "page", "page.go"), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	ast.Inspect(file, func(n ast.Node) bool {
+		if s, ok := n.(*ast.SelectorExpr); ok {
+			if x, ok := s.X.(*ast.Ident); ok && allowed[x.Name] != nil {
+				seen++
+				if !slices.Contains(allowed[x.Name], s.Sel.Name) {
+					t.Errorf("the page must not use %s.%s", x.Name, s.Sel.Name)
+				}
+			}
+			return true
+		}
+		if c, ok := n.(*ast.CallExpr); ok {
+			if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "Listen" {
+				if at, ok := c.Args[1].(*ast.BasicLit); !ok || at.Value != `"127.0.0.1:0"` {
+					t.Error("the page must only listen on this computer")
+				}
+			}
+		}
+		return true
+	})
+	for _, i := range file.Imports {
+		if i.Name != nil {
+			t.Errorf("%s has another name, which hides it from this test", i.Path.Value)
+		}
+	}
+	if seen < 10 {
+		t.Error("checked", seen)
+	}
+}
+
 // The commands for CI never start or contact a server. These rules keep it
 // so.
 func TestImportRules(t *testing.T) {
@@ -671,9 +713,9 @@ func TestImportRules(t *testing.T) {
 			allowed := true
 			switch name {
 			case "net", "net/http":
-				allowed = false
+				allowed = rel == "internal/page/page.go"
 			case "os/exec":
-				allowed = strings.HasPrefix(rel, "internal/guard/")
+				allowed = strings.HasPrefix(rel, "internal/guard/") || rel == "internal/page/browser.go"
 			case module + "internal/guard":
 				allowed = rel == "cmd/mcpstet/guard.go"
 			case "os":

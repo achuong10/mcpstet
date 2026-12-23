@@ -159,7 +159,7 @@ The page is served by the running command, to this computer only, and only while
 | MCPstet never uses the network | MCPstet contacts nothing outside your computer |
 | Only a person can approve, at a terminal, by typing the server's name | No option or tool approves for you. A review starts only at a terminal, and a change that MCPstet blocked needs the server's name typed |
 
-**Import rules.** Only `internal/page` may import `net/http`, and it may not use its client. `TestImportRules` checks both. `internal/page` may import `os/exec` to start the browser, and nothing from `internal/guard`, so it cannot write approvals.
+**Import rules.** Only `internal/page` may import `net/http`, and it may not use its client. `TestImportRules` and `TestPageOnlyServes` check that. `internal/page` may import `os/exec` to start the browser, and nothing from `internal/guard`, so it cannot write approvals.
 
 **Cost.** The program grows from 5.0 to 8.6 MB, and `mcpstet --version` does not get slower (Windows, Go 1.27.5, 2026-12-22). There is no new dependency.
 
@@ -172,15 +172,24 @@ package page
 type Page struct{ /* server, key, state */ }
 
 // Open serves the page and starts the browser.
-func Open(ctx context.Context) (*Page, error)
+func Open() (*Page, error)
+
+// Reopen starts the browser with a new link. The old page can do nothing more.
+func (p *Page) Reopen() error
 
 // Ask shows a review and waits for the decision.
 // about holds what a review does not know: the command, the app if it is
 // known, and which of how many servers this is.
 func (p *Page) Ask(ctx context.Context, r display.Review, about About) (approved bool, err error)
 
-// Say shows a message, such as what happened after a decision.
+// Wait says what happens while there is nothing to decide.
+func (p *Page) Wait(m Message)
+
+// Say keeps what happened after a decision for the last page.
 func (p *Page) Say(m Message)
+
+// Close shows the last page and stops serving.
+func (p *Page) Close(m Message)
 ```
 
 - `app.ask` uses the page if there is one, and the loop of today otherwise. Both return the same results, so the code that writes approvals stays as it is.
@@ -215,7 +224,7 @@ func (p *Page) Say(m Message)
 | Every way to end a review, in Chromium, Firefox and WebKit | The right message, exit code and files |
 | Keyboard only, a phone's width, dark mode, large text | Everything can be read and reached |
 | Enter in the terminal, then a click on the page | The click is refused |
-| 2,000 tools | The first cards within 2 seconds |
+| 2,000 tools | The first cards within 2 seconds. Measured on 2026-12-22: 0.5 seconds in Chromium |
 | `--terminal`, SSH, and no display | The terminal review, as today |
 | By hand on Windows and macOS | The browser opens, with no question from the firewall |
 
@@ -246,4 +255,4 @@ A separate agent, without a part in the design, went through the mockup on 2026-
 ## Open questions
 
 - Do the questions help, or do people stop seeing them after a few reviews? The check after 7a answers the first half only.
-- Does the link reach the browser whole on Windows, macOS and Linux, with the part after `#`? To be tried first in 7b. If not, the key goes into the path, and the page removes it the same way.
+- Does the link reach the browser whole on macOS and Linux, with the part after `#`? On Windows it does, tried on 2026-12-22. If not, the key goes into the path, and the page removes it the same way.

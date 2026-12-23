@@ -535,6 +535,9 @@ func withoutExplained(list []Part, whole bool) []Part {
 				if whole && v.Name == "required" && string(v.leaf.after) == "[]" {
 					return true // Each input says that it is optional.
 				}
+				if whole && v.Name == "properties" && string(v.leaf.after) == "{}" {
+					return true // It has no inputs to show.
+				}
 				return v.Name == "required" && v.List && v.Note == "" && !slices.ContainsFunc(v.Pieces, func(piece Piece) bool {
 					// Without a mark, it was required before too.
 					return (piece.Op != "" || whole) && !said(*p, piece)

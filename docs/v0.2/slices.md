@@ -31,8 +31,8 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 5c | Release gates and v0.2.0 | 3b, 5b, 7e | | 6a, 6b | prepared, needs a person: [release.md](release.md) |
 | 6a | Browser panel, in the site's repository | 3b | | 2a, 2b, 4a, 4b, 4c, 5a, 5b, 5c | built and tested, goes live with 6b |
 | 6b | Project page, in the site's repository | 4c, 6a | | 2a, 2b, 5a, 5b, 5c | drafted, needs approval |
-| 7a | Changes as cards, and a trial with 10 of them | 4c | | 6a, 6b | built, needs a person to read the 10 changes |
-| 7b | The page and its server | 7a, and the trial read by a person | | 6a, 6b, 7d | to do |
+| 7a | Changes as cards, and a trial with 10 of them | 4c | | 6a, 6b | done. The user went through the 10 changes on 2026-12-22 and said to go on. No answers for single changes were saved |
+| 7b | The page and its server | 7a, and the trial read by a person | | 6a, 6b, 7d | done |
 | 7c | The four commands use the page | 7b | | 6a, 6b | to do |
 | 7d | Held tools stay listed, and apps hear about approvals | 1c | | 6a, 6b, 7a, 7b | to do |
 | 7e | The readings and the texts use the page | 7c | | 6a, 6b | to do |
@@ -198,7 +198,7 @@ The 5 working days of real use that 5c asks for can start as soon as 2b and 5a a
 - **Builds:** `internal/page`: serving, keys, `Open`, `Ask` and `Say`, and approving on the page.
 - **Read:** `page.md`: When the page opens; Approving; Security; How it fits the code; Failure handling; Tests.
 - **Decisions:** 28, 29, 30.
-- **Done when:** the rows of `page.md`: Tests that are about the page pass in Chromium, Firefox and WebKit. `TestImportRules` lets only this package use `net/http`, and fails if it is a client.
+- **Done when:** the rows of `page.md`: Tests that are about the page pass in Chromium, Firefox and WebKit. `TestImportRules` lets only this package use `net/http`, and `TestPageOnlyServes` fails if it is a client.
 - **Not in this slice:** the commands (7c).
 
 ### 7c. The four commands use the page

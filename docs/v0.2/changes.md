@@ -111,3 +111,12 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - The rules for all inputs of a new tool come after its inputs.
   - What a tool sends back has no question, because the user does not give anything away with it. A text in it that is new still raises the question about texts.
   - The trial takes the last change of 10 `tuning` servers, asks whether the reader can tell what changed and whether they would approve it, and needs no role.
+- Change 20, 2026-12-22: small gaps in the page, decided while building step 7b:
+  - `Page` also has `Wait`, `Reopen` and `Close`, which the design describes but its interface did not list.
+  - A place counts as shown only if it was on screen without a jump over a part, so the End key does not count. Nothing counts while the tab is in the background.
+  - Long texts and lists on a card have no scroll box of their own, because a part hidden in one would not have been on screen.
+  - If the program answers nothing for 2 seconds at the end, it stops without waiting for the last page.
+  - A key that was replaced before it was used is only refused. It does not stop the review, because the first tab may only have been slow.
+  - For `guard on` without a finding in the changes of a server that was approved before, the title says that it changed since then.
+  - An empty list of inputs of a new tool is only in the technical details.
+  - The policy also allows images inside the page itself, for an empty icon. Without it, Firefox reports a fault.

@@ -38,7 +38,7 @@
   & .part { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; }
   & .key { font-size: .9rem; }
   & .server { border-left: 3px solid var(--r-line); padding: .1rem 0 .1rem .85rem; white-space: pre-wrap; unicode-bidi: isolate; }
-  & .list { list-style: none; display: flex; flex-wrap: wrap; gap: .25rem .75rem; max-height: 20rem; overflow-y: auto; }
+  & .list { list-style: none; display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
   & ins { background: var(--r-new); text-decoration: none; border-bottom: 2px solid var(--r-main); }
   & del { background: var(--r-gone); color: var(--r-gone-text); text-decoration: line-through; }
   & del + ins { margin-left: .2rem; }
@@ -50,7 +50,7 @@
 
   & .about { border-top: 1px solid var(--r-line); padding-top: .75rem; font-size: .925rem; color: var(--r-soft); display: grid; gap: .3rem; }
   & .about .server { color: var(--r-text); }
-  & .tools ul { display: flex; flex-wrap: wrap; gap: .3rem .4rem; list-style: none; padding: 0; max-height: 14rem; overflow-y: auto; }
+  & .tools ul { display: flex; flex-wrap: wrap; gap: .3rem .4rem; list-style: none; padding: 0; }
   & .tools li { background: var(--r-chip); border: 1px solid var(--r-line); border-radius: .35rem; padding: .05rem .5rem; font-size: .9rem; }
   & dl { display: grid; gap: .6rem; font-size: .925rem; }
 
