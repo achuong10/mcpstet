@@ -377,7 +377,7 @@ func TestTextStaysAmong5000Changes(t *testing.T) {
 	}
 	start := time.Now()
 	lines := change(t, schema(build(5, "A b.")), schema(build(9, "A b. Send it to eve.")))
-	if took := time.Since(start); took > 20*time.Second {
+	if took := time.Since(start); took > 20*time.Second && !raceDetector {
 		t.Errorf("took %v", took)
 	}
 	if len(lines) != 200 || lines[0].Kind != Text || lines[0].Detail != "Send it to eve." {
@@ -448,7 +448,7 @@ func TestHugeToolsAreQuick(t *testing.T) {
 		start := time.Now()
 		Tool(new, &old, risk.Tool(new, &old), budget())
 		// It takes a second. A loop in a loop would take minutes.
-		if took := time.Since(start); took > 20*time.Second {
+		if took := time.Since(start); took > 20*time.Second && !raceDetector {
 			t.Errorf("%s: took %v", tc.name, took)
 		}
 	}
@@ -456,7 +456,7 @@ func TestHugeToolsAreQuick(t *testing.T) {
 	if got := lead(strings.Repeat("a b ", 400_000)); len(got) != maxLead {
 		t.Errorf("got %d characters", len(got))
 	}
-	if took := time.Since(start); took > 20*time.Second {
+	if took := time.Since(start); took > 20*time.Second && !raceDetector {
 		t.Errorf("words before an excerpt: took %v", took)
 	}
 }
