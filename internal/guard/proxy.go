@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"slices"
+	"os"
 	"sync"
 	"time"
 
@@ -26,6 +26,9 @@ const (
 	// is in the range that servers may define themselves.
 	refused = -32050
 )
+
+// approvalCheck is how often an open session looks for a review.
+var approvalCheck = time.Second
 
 // ErrBlocked means the server may not run until a person has reviewed it.
 var ErrBlocked = errors.New("the server is blocked")
@@ -57,6 +60,13 @@ type session struct {
 
 	mu    sync.Mutex
 	state gate.State
+	// approvals is the file that state.Approved was read from, or older.
+	approvals fs.FileInfo
+	// known is the approved list that the client knows about. announces is
+	// whether it expects to hear about another one, and asked whether it has
+	// asked for the tools at all.
+	known            *catalog.Catalog
+	announces, asked bool
 	// loads is whether results can hold definitions of other tools.
 	loads bool
 	open  map[string]message
@@ -82,16 +92,19 @@ func (p Proxy) Run() (int, error) {
 	}
 	defer store.Close()
 	s := &session{Proxy: p, store: store, open: map[string]message{}}
+	// Before reading it, so that a review in between is not missed.
+	s.approvals, _ = store.root.Stat(approvedFile)
 	if s.state, err = load(store); err != nil {
 		return 0, fmt.Errorf("cannot read what is approved for %s (%w); run mcpstet guard on %s", p.ID, err, p.ID)
 	}
-	s.loads = s.state.LoadsTools()
+	s.known, s.loads = s.state.Approved, s.state.LoadsTools()
 	s.notes = newNotifier(p.ID, p.Notify, s.note, s.told)
 	// A client can end a session before the notification is out. Then the next
 	// session sends it.
 	missed := p.Notify && s.state.Held.Count() > 0 && !store.Notified()
 	if s.state.Blocked() {
-		if missed {
+		// Each time, because the server is missing from the app each time.
+		if p.Notify {
 			s.notes.blocked(s.state.Held)
 			s.notes.flush()
 		}
@@ -105,6 +118,9 @@ func (p Proxy) Run() (int, error) {
 	}
 	watchSignals(s.server)
 	go s.fromClient()
+	over := make(chan struct{})
+	defer close(over)
+	go s.watchApprovals(approvalCheck, over)
 	s.fromServer()
 	code := s.server.wait()
 	s.notes.flush()
@@ -153,6 +169,62 @@ func (s *session) end(why error) {
 	}
 	s.mu.Unlock()
 	s.server.kill()
+}
+
+// watchApprovals tells the client when a review changed which tools it can use,
+// so that it asks for them again.
+func (s *session) watchApprovals(every time.Duration, over <-chan struct{}) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-over:
+			return
+		case <-tick.C:
+		}
+		for _, line := range s.news() {
+			s.send(line)
+		}
+	}
+}
+
+const toolsChanged = `{"jsonrpc":"2.0","method":"notifications/tools/list_changed"%s}`
+
+// news returns the messages for the client if other tools are approved now
+// than when it last heard about them.
+func (s *session) news() [][]byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refreshApproved()
+	same := gate.SameTools(s.known, s.state.Approved)
+	s.known = s.state.Approved
+	if same || !s.asked {
+		return nil
+	}
+	var lines [][]byte
+	if s.announces {
+		lines = append(lines, fmt.Appendf(nil, toolsChanged, ""))
+	}
+	for _, m := range s.open {
+		if m.subscribed {
+			lines = append(lines, fmt.Appendf(nil, toolsChanged, `,"params":{"_meta":{"`+subscriptionID+`":`+string(m.id)+`}}`))
+		}
+	}
+	return lines
+}
+
+// refreshApproved reads the approvals again if their file is another one. If
+// that fails, the ones this session knows still count. s.mu is held.
+func (s *session) refreshApproved() {
+	now, err := s.store.root.Stat(approvedFile)
+	if err != nil || s.approvals != nil && os.SameFile(now, s.approvals) && now.Size() == s.approvals.Size() && now.ModTime().Equal(s.approvals.ModTime()) {
+		return
+	}
+	approved, _, err := s.store.Approved()
+	if err != nil {
+		return
+	}
+	s.approvals, s.state.Approved, s.loads = now, approved, (gate.State{Approved: approved}).LoadsTools()
 }
 
 // fromClient passes on what the client sends, until it closes its side.
@@ -211,6 +283,9 @@ func (s *session) admit(m message) bool {
 		if m.method == "tools/call" {
 			m.call, arguments = gate.ReadCall(m.raw)
 		}
+		if m.method == "tools/list" {
+			s.asked = true
+		}
 		key, _ := idKey(m.id)
 		switch _, reused := s.open[key]; {
 		case reused:
@@ -219,9 +294,11 @@ func (s *session) admit(m message) bool {
 			return false
 		case len(s.open) >= maxOpen:
 			pass, reply = false, "MCPstet: too many requests are waiting for an answer."
-		case m.method == "tools/call" && !s.state.Allowed(m.call.Tool):
+		case m.method == "tools/call" && !s.allowed(m.call.Tool):
 			pass, reply = false, "MCPstet: this server has no approved tool with that name, so nothing was called."
-			if slices.ContainsFunc(s.state.Held.Tools, func(t catalog.Tool) bool { return t.Name == m.call.Tool }) {
+			if held, changed := s.state.Waits(m.call.Tool); changed {
+				reply = "MCPstet: this tool changed since the user approved it, so it was not called. Only the user can approve it, by running this in a terminal: mcpstet guard review " + s.ID
+			} else if held {
 				reply = "MCPstet: this tool is not approved, so it was not called. Only the user can approve it, by running this in a terminal: mcpstet guard review " + s.ID
 			}
 		case m.method == "tools/call" && s.loads && s.runsHeld(m.call.Tool, arguments):
@@ -253,6 +330,15 @@ func (s *session) admit(m message) bool {
 		s.send(errorAnswer(m.id, refused, reply))
 	}
 	return pass
+}
+
+// allowed reports whether a tool may be called. A review may have approved it
+// since it was held. s.mu is held.
+func (s *session) allowed(tool string) bool {
+	if held, _ := s.state.Waits(tool); held && !s.state.Allowed(tool) {
+		s.refreshApproved()
+	}
+	return s.state.Allowed(tool)
 }
 
 // runsHeld reports whether a call would run a tool whose definition is held. A
@@ -288,9 +374,40 @@ func (s *session) fromServer() {
 		if m.kind == answer && !s.answered(&m) {
 			return
 		}
+		if m.kind == notification && m.method == "notifications/subscriptions/acknowledged" {
+			s.subscribed(m.raw)
+		}
 		if m.raw != nil {
 			s.send(m.raw)
 		}
+	}
+}
+
+const subscriptionID = "io.modelcontextprotocol/subscriptionId"
+
+// subscribed remembers that the server agreed to tell the client about
+// changes of its tool list.
+func (s *session) subscribed(raw []byte) {
+	var n struct {
+		Params struct {
+			Meta          map[string]jsontext.Value `json:"_meta"`
+			Notifications struct {
+				Tools bool `json:"toolsListChanged"`
+			} `json:"notifications"`
+		} `json:"params"`
+	}
+	if jsonv2.Unmarshal(raw, &n) != nil || !n.Params.Notifications.Tools {
+		return
+	}
+	key, err := idKey(n.Params.Meta[subscriptionID])
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if m, ok := s.open[key]; ok && m.method == "subscriptions/listen" {
+		m.subscribed = true
+		s.open[key] = m
 	}
 }
 
@@ -356,6 +473,9 @@ func (s *session) answered(m *message) bool {
 	}
 	delete(s.open, key)
 	m.raw = out.Message
+	if asked.method == "initialize" {
+		m.raw, s.announces = gate.Announce(m.raw)
+	}
 	return true
 }
 

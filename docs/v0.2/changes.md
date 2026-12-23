@@ -128,3 +128,10 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - `guard on` reads the next server ahead with `--terminal` too. What it has to say about it comes when it is its turn. The same server in two apps is not read ahead, because the first review can change what is held for it.
   - `guard off` says how many changes were waiting, and that the app now gets them without a review.
   - The end of a command does not wait for a page whose tab was closed.
+- Change 22, 2026-12-22: small gaps in decisions 32 and 33, decided while building step 7d:
+  - The refusal says `this tool changed since the user approved it` for a changed tool, and `this tool is not approved` for a new one.
+  - A held tool can be called right after its approval, also if the app does not read the list again. The guard looks at the approvals once more before it refuses.
+  - An open session looks once a second whether the approvals changed. It announces only other tools, not other instructions, because an app reads those only at the start.
+  - The guard says in the server's answer to `initialize` that the tool list can change. Otherwise apps may ignore the announcement. It does not say so for a server that names no tools.
+  - With MCP 2026-07-28, an app hears about it only if it subscribed and the server agreed. The guard does not offer a subscription that the server does not have.
+  - Tools that MCPstet recognized in results are still taken out while they are held, as guard decision 26 says.

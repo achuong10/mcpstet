@@ -45,7 +45,7 @@ mcpstet guard off       # take the guard out again
 
 **Normally.** Nothing visible happens.
 
-**When a server changes a tool.** The changed tool disappears from the agent's tool list, the rest keep working, and a desktop notification says `MCPstet is holding 1 change from tickets. Run: mcpstet guard review tickets`. The review shows the changed words. Typing the server name approves them. Reconnecting the server brings the tool back.
+**When a server changes a tool.** The tool stays in the agent's list as it was approved, but calls to it are refused, with a text that names the review command. The rest keep working, and a desktop notification says `MCPstet is holding 1 change from tickets. Run: mcpstet guard review tickets`. The review shows the changed words. After the approval, an open session tells the app to read the list again. Until an app was seen to do that, the review also says how to reconnect.
 
 **When a change looks dangerous.** The server is stopped and does not start again until a person has reviewed the change.
 
@@ -55,7 +55,8 @@ mcpstet guard off       # take the guard out again
 | --- | --- |
 | Tools in another order, or JSON keys in another order | Accepted. Fingerprints already ignore both |
 | A tool is gone | Accepted. Its approval is kept, so the identical tool may return |
-| A tool is new, or any of its fields changed | **Held:** removed from the list, and calls to it are refused |
+| A tool is new | **Held:** left out of the list, and calls to it are refused |
+| Any field of a tool changed | **Held:** the list shows the approved definition, and calls to it are refused |
 | Server instructions are new, changed or gone | **Held:** the client gets the approved instructions, or none if none were approved |
 | A tool definition [found inside a result](#tools-behind-other-tools-built) changed, or has a high finding | **Held:** taken out of the result, and calls that would run it are refused |
 | An [app screen](#app-screens-designed) is new or changed | **Held:** the client cannot load the screen. The tool itself still works |
@@ -148,15 +149,15 @@ The client starts `mcpstet guard run --id <id> -- <original command>` instead of
 
 | Message | What the proxy does |
 | --- | --- |
-| Answer to `tools/list` | Checks each tool on the page against the approvals. Forwards the original bytes if nothing is held, otherwise the same answer without the held tools |
-| Answer to `initialize` or `server/discover` | Replaces `instructions` with the approved text if they are held |
+| Answer to `tools/list` | Checks each tool on the page against the approvals. Forwards the original bytes if nothing is held, otherwise the same answer with the approved definitions of changed tools and without new ones |
+| Answer to `initialize` or `server/discover` | Replaces `instructions` with the approved text if they are held. In an answer to `initialize` with `capabilities.tools`, sets `listChanged` to true, because the proxy announces approvals |
 | `tools/call` for an approved tool that is not held | Forwards it |
 | `tools/call` for any other tool | Does not forward it. Answers with an error that names the review command |
 | Answer to `tools/call`, on a server with a `loads-tools` tool | Checks [definitions inside it](#tools-behind-other-tools-built) |
 | Answer to `resources/read` that holds a screen | Forwards it if approved, otherwise answers with an error |
 | Anything else that is valid | Forwards it unchanged, in both directions |
 
-1. **Fresh approvals.** Read the approvals when the process starts and again before each `tools/list` answer, so a reconnect or a new listing picks up a review. Read `found.json` again when a result holds definitions, before a call is refused because of one, and before a `tools/list` answer while one is held.
+1. **Fresh approvals.** Read the approvals when the process starts and again before each `tools/list` answer, so a reconnect or a new listing picks up a review. Look once a second whether `approved.json` is another file, and before refusing a held tool. If other tools are approved than the client knows about, and it has asked for the list before, send `notifications/tools/list_changed`: once after `initialize`, and for each `subscriptions/listen` that the server acknowledged with `toolsListChanged`. Read `found.json` again when a result holds definitions, before a call is refused because of one, and before a `tools/list` answer while one is held.
 2. **Remembered holds.** Read held changes at the start. A tool held in an earlier session stays held, even if the client calls it before listing tools.
 3. **Matching answers.** Remember the method of every client request until it is answered. Compare number ids by value, so `1` and `1.0` are the same. Drop an answer to a request nobody made.
 4. **Strict reading.** Drop a line that is not one JSON object, has a duplicate key, has a carriage return inside, has `id`, `method`, `result` or `error` in other letters, such as `Result`, or is both a request and an answer, and note it on stderr. The id in such a line cannot be trusted, so a request it may answer stays unanswered, as if the server had not answered. A result with `Tools` or `Instructions` is one that cannot be read. Two parsers could read such a line differently. Tool lists, instructions and `tools/call` requests must also be valid UTF-8. Other messages may hold invalid UTF-8 and are passed on as they came.
@@ -239,7 +240,7 @@ Any other answer leaves everything held or blocked. `guard on <server>` for a pr
 
 ## Notifications (built)
 
-- Send one when something is held that was not held before, and one when a server is blocked. The same held content never notifies twice. A client can end a session before the notification is out, so `held.json` records when it was. If it was not, the next session sends it at its start. Two sessions that are open at once can each send one. If they hold different changes, the next session sends one more.
+- Send one when something is held that was not held before, and one when a server is blocked. The same held content never notifies twice, but a blocked server notifies again each time an app tries to start it, because it is missing from the app each time. A client can end a session before the notification is out, so `held.json` records when it was. If it was not, the next session sends it at its start. Two sessions that are open at once can each send one. If they hold different changes, the next session sends one more.
 - The text is fixed apart from a count and the id. No text from a server is ever passed to a notification command.
 - Use what the system has: PowerShell toast on Windows, `osascript` on macOS, `notify-send` on Linux. Give it 5 seconds. A failure is noted on stderr and changes nothing else.
 - `guard on --no-notify` turns them off for the servers it protects, by adding the option to their `guard run` entry.
@@ -329,9 +330,12 @@ The server is untrusted, and so are its tool list, instructions and every messag
 
 | Case | Expected |
 | --- | --- |
-| Change one word in a description between two sessions | Tool absent, call refused, other tools work, one notification |
+| Change one word in a description between two sessions | Approved text in the list, call refused, other tools work, one notification |
+| Add a tool between two sessions | Tool absent, call refused |
 | Same change again in a third session | Still held, no new notification |
-| Approve it, then reconnect | Tool present, call forwarded |
+| Approve it, then reconnect | New text in the list, call forwarded |
+| Approve it in an open session | One `list_changed`, and calls are forwarded with or without a new listing |
+| Approve only instructions, or before the client listed tools | No `list_changed` |
 | Reorder tools and keys, or remove a tool | Nothing held, original bytes forwarded |
 | Remove a tool, then return it the same, then changed | Allowed, then held |
 | Each high rule in a description, a parameter name and the instructions | Server stopped, page not forwarded, next start refused |
@@ -448,7 +452,7 @@ Made together with build step 1.
 
 1. **A small drop-in guard first, not a gateway.** Established gateways already exist, and review quality is where MCPstet is strong. Rejected: a full MCPProxy rival, which is far larger, and not building it. Approved by the user 2026-12-20, and confirmed the same day as "guard first, then layer".
 2. **One program with `guard` commands.** One install. Rejected: a second program, which keeps the offline promise whole but adds setup. Approved by the user 2026-12-20.
-3. **Hold only new and changed tools, and block the whole server on a high finding.** Routine updates do not stop work. Rejected: blocking the server on any change. Approved by the user 2026-12-20.
+3. **Hold only new and changed tools, and block the whole server on a high finding.** Extended by [decisions 32 and 33 of v0.2](v0.2/decisions.md): a changed tool stays in the list with its approved definition, and open sessions announce an approval. Routine updates do not stop work. Rejected: blocking the server on any change. Approved by the user 2026-12-20.
 4. **Accept only reordering and removed tools without a review.** Rejected: accepting changes that pass a scan, because a reworded attack would pass. Approved by the user 2026-12-20.
 5. **Review before the first use.** Rejected: trusting the first list seen, which misses a server that is bad from the start. Assumed: it follows from the user's request to review the first snapshot.
 6. **Blocking stops the server process.** A server that shows signs of an attack should not keep running. Rejected: keeping it running with no tools. Assumed: the stricter reading of "block".
@@ -493,3 +497,4 @@ None.
 - Change 8, 2026-12-20: a block survives other open sessions (decision 29; in What happens to each change, Reviewing, Data, Failure handling and Tests). The user approved it on 2026-12-20. The details are assumed.
 - Change 9, 2026-12-22: `conceal` and `override` find more wordings, `conceal` blocks fewer ordinary ones, and `withhold` is new (in Risk rules). The user asked for wider rules with a set of test phrases on 2026-12-22. The wordings and the level of `withhold` are assumed.
 - Change 10, 2026-12-22: the [v0.2 design](v0.2/README.md) extends this one (decision 11; pointers in Finding and changing client settings, Reviewing and Interfaces). The user approved it on 2026-12-22.
+- Change 11, 2026-12-22: changed tools stay in the list, open sessions announce approvals, and a blocked server notifies at each start (decision 3; in Setup and daily use, What happens to each change, The proxy, Notifications and Tests). The user approved it on 2026-12-22. The details are assumed, see change 22 of the [v0.2 changes](v0.2/changes.md).

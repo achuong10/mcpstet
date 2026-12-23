@@ -37,9 +37,9 @@ Do steps 1 to 8 once for each column, in a terminal that you opened yourself. Wr
 | --- | --- | --- |
 | 1 | `mcpstet guard on practice` and approve | The server's name approves. `guard status` says protected |
 | 2 | Restart the app and ask it what day it is | The tool works |
-| 3 | Put `changed` in `state.txt` and restart the app | A notification. The app does not have `what_day` |
-| 4 | `mcpstet guard review practice`, read, approve, restart the app | One screen that shows the new words. The tool works again |
-| 5 | Put `dangerous` in `state.txt` and restart the app | A notification. The app shows the server as failed |
+| 3 | Put `changed` in `state.txt` and restart the app | A notification. The app still has `what_day`, with the text from step 1. Asked what day it is, it says that the tool was not called and names `mcpstet guard review` |
+| 4 | `mcpstet guard review practice`, read and approve. Ask again without a restart, then restart the app | The review shows the new words. The tool works again. Write down whether the app knew the new text before the restart |
+| 5 | Put `dangerous` in `state.txt` and restart the app, twice | A notification each time. The app shows the server as failed |
 | 6 | `mcpstet guard review practice`, type `practice` at once | `Open [1] first.` Then open it, and leave with `q` |
 | 7 | Put `changed` in `state.txt`, run `mcpstet guard on practice`, restart the app | The tool works, without approving the dangerous text |
 | 8 | `mcpstet guard off practice`, restart the app | The settings are as before step 1. The tool works |

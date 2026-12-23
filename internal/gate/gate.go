@@ -91,9 +91,23 @@ type Outcome struct {
 	Unchecked bool
 }
 
-// Allowed reports whether a tool may be called.
+// Allowed reports whether a tool may be called. A held version does not stop
+// it once a review has approved exactly that one.
 func (s State) Allowed(tool string) bool {
-	return find(s.Approved.Tools, tool) != nil && find(s.Held.Tools, tool) == nil
+	approved, held := find(s.Approved.Tools, tool), find(s.Held.Tools, tool)
+	return approved != nil && (held == nil || sameTool(*approved, *held))
+}
+
+// Waits reports whether a version of the tool is held, and whether another one
+// is approved.
+func (s State) Waits(tool string) (held, changed bool) {
+	held = find(s.Held.Tools, tool) != nil
+	return held, held && find(s.Approved.Tools, tool) != nil
+}
+
+// SameTools reports whether two lists have the same tools.
+func SameTools(a, b *catalog.Catalog) bool {
+	return a == b || slices.EqualFunc(a.Tools, b.Tools, sameTool)
 }
 
 // Findings checks everything that is held against the risk rules.
@@ -208,8 +222,9 @@ func (s State) Candidate() (*catalog.Catalog, error) {
 	return c, nil
 }
 
-// List decides about an answer to tools/list. An error means the list cannot
-// be read, so none of it may pass.
+// List decides about an answer to tools/list. A changed tool passes with its
+// approved definition, and a new one not at all. An error means the list
+// cannot be read, so none of it may pass.
 func (s State) List(message []byte) (Outcome, error) {
 	p, err := readPage(message)
 	if err != nil {
@@ -266,6 +281,8 @@ func (s State) List(message []byte) (Outcome, error) {
 			}
 			if !refused[name] {
 				kept = append(kept, item.Of(message))
+			} else if a := find(s.Approved.Tools, name); a != nil {
+				kept = append(kept, a.Definition)
 			}
 		}
 		array := slices.Concat([]byte("["), bytes.Join(kept, []byte(",")), []byte("]"))
@@ -324,6 +341,28 @@ func (s State) Server(message []byte) (Outcome, error) {
 		out.Message, err = jsonedit.Set(message, result, "instructions", s.Approved.Instructions)
 	}
 	return out, err
+}
+
+// Announce makes an answer to initialize say that the server announces changes
+// of its tool list, because the guard does. It reports false, and changes
+// nothing, if the server says nothing about tools.
+func Announce(message []byte) ([]byte, bool) {
+	tools, ok, err := jsonedit.Find(message, "result", "capabilities", "tools")
+	if err != nil || !ok {
+		return message, false
+	}
+	members, err := jsonedit.Object(message, tools)
+	if err != nil {
+		return message, false
+	}
+	if v, ok := jsonedit.Field(members, "listChanged"); ok && v.Of(message).Kind() == 't' {
+		return message, true
+	}
+	changed, err := jsonedit.Set(message, tools, "listChanged", []byte("true"))
+	if err != nil {
+		return message, false
+	}
+	return changed, true
 }
 
 // ReadList returns the definitions in an answer to tools/list, and the cursor

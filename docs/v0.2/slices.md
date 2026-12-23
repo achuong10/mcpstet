@@ -33,8 +33,8 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 6b | Project page, in the site's repository | 4c, 6a | | 2a, 2b, 5a, 5b, 5c | drafted, needs approval |
 | 7a | Changes as cards, and a trial with 10 of them | 4c | | 6a, 6b | done. The user went through the 10 changes on 2026-12-22 and said to go on. No answers for single changes were saved |
 | 7b | The page and its server | 7a, and the trial read by a person | | 6a, 6b, 7d | done |
-| 7c | The four commands use the page | 7b | | 6a, 6b | built, needs a person for one review on Windows and one on macOS |
-| 7d | Held tools stay listed, and apps hear about approvals | 1c | | 6a, 6b, 7a, 7b | to do |
+| 7c | The four commands use the page | 7b | | 6a, 6b | built. The user tried a review on Windows on 2026-12-22 and said that it works. Needs a person for one on macOS |
+| 7d | Held tools stay listed, and apps hear about approvals | 1c | | 6a, 6b, 7a, 7b | built, needs a person for steps 3 and 4 of [release.md](release.md#checks-by-hand) in each app |
 | 7e | The readings and the texts use the page | 7c | | 6a, 6b | to do |
 
 Tier is filled by a difficulty rating, or left blank. Status is `to do`, `blocked (finding N)` while a design finding it depends on is unsettled, or `Done (<commit>)`.

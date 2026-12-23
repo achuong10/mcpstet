@@ -291,7 +291,7 @@ func TestGuardFromStartToEnd(t *testing.T) {
 
 	// The server changes a tool.
 	d.offer(tool("search", "Find tickets and people"), tool("close", "Close a ticket"))
-	got = d.expect(0, d.connect("tickets", hello, listing, call("search")), "Close a ticket", "not approved", "guard review")
+	got = d.expect(0, d.connect("tickets", hello, listing, call("search")), "Close a ticket", `"description":"Find tickets"`, "changed since the user approved it", "guard review")
 	if strings.Contains(got.stdout, "people") {
 		t.Errorf("the change reached the client: %s", got.stdout)
 	}
