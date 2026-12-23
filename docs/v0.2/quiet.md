@@ -1,7 +1,7 @@
 # Fewer interruptions
 
-Status: designed on 2026-12-23. The user approved the direction. Steps 8a and 8b are built: what happens to each change, when a person is interrupted, the summary and approving from it. The list is built in [step 8c](slices.md#8c-the-list-of-what-waits)
-Owns: [decisions](decisions.md) 34 to 38; code: `internal/gate`, `internal/guard`, `internal/display`, `internal/page`
+Status: designed on 2026-12-23. The user approved the direction. Steps 8a and 8b are built: what happens to each change, when a person is interrupted, the summary and approving from it. The list is built in [step 8c](slices.md#8c-the-list-of-what-waits), and the server's version in step 9b
+Owns: [decisions](decisions.md) 34 to 38 and 46; code: `internal/gate`, `internal/guard`, `internal/display`, `internal/page`
 Uses: [the guard](../DESIGN-GUARD.md), [review](review.md), [page](page.md)
 
 People do not read long reviews, and they should not have to. A change no longer stops work. It waits in a list, and a person gets a short summary with the details behind clicks. Only a change that looks dangerous interrupts.
@@ -116,6 +116,15 @@ What to do             If you did not expect this, keep it frozen.
 | `Nothing unusual found` | Everything else | Approve it when you like. Nothing is waiting for it. Where something does wait, such as CI: Approve it if you expected these changes |
 
 No level is called safe, low risk or clean. New tools that do not say whether they can delete are counted in the summary, but do not raise the level, because most tools say nothing. A first review always says `Approve it if you trust who makes this server`, unless it has a high finding.
+
+**The server's version (designed, [step 9b](slices.md#9b-the-servers-version-in-the-summary)).** Under the title, one fixed line gives what the server says about itself, because it helps to answer whether a change was expected:
+
+- `The server says it is version 1.14.0. You approved 1.13.0.`
+- `The server still says it is version 1.13.0.`
+- In a first review: `The server says it is version 1.14.0.`
+- Without a version, or with approvals from before step 9b, the line says only what is known, or is left out.
+
+The server writes this text. So it is shown only if it has at most 32 letters, digits, `.`, `-` and `+`, and it never changes the level ([decision 46](decisions.md)). Many servers change tools without a new version, so the same version says little. The line counts toward the limit of words below.
 
 **The details** are the cards of [the page](page.md#what-the-page-shows), one click away. The button names what opens, such as `Show the marked text` or `Show the 2 changes`, and goes to the first card, which is what matters most. The rest of the page is closed until then.
 

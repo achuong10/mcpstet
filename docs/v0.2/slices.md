@@ -1,6 +1,6 @@
 # MCPstet v0.2 slices
 
-Source: [README.md](README.md) and its modules, approved 2026-12-22, and [change 24](changes.md), whose direction was approved 2026-12-23. A task that says `Goal: slice <id>` is one of these.
+Source: [README.md](README.md) and its modules, approved 2026-12-22, [change 24](changes.md), whose direction was approved 2026-12-23, and [change 27](changes.md), approved 2026-12-23, which sets the order of what is left and adds steps 9a to 9e. A task that says `Goal: slice <id>` is one of these.
 Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the optional [test with people](evaluation.md#test-with-people-designed), which waits for 5 people. Its rule about what may be claimed still holds, in 4c, 5b and 6b.
 
 ## How to work a slice
@@ -39,17 +39,24 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 8a | Changed tools keep working | none | | 6a | Done (88b0e3b) |
 | 8b | The summary | 8a | | | Done (2b7186c) |
 | 8c | The list of what waits | 8b | | | to do |
-| 8d | The AI reviewer gives an opinion | 8c | | | to do |
+| 8d | The AI reviewer gives an opinion | 8g, 9e, and 9d unless it is dropped | | | to do |
 | 8e | Letting short new wording through, built but not offered | 8d | | | to do |
-| 8f | Measuring the summary and the reviewer | 8e | | 8g | to do |
-| 8g | Tools for the user's agent | 8e | | 8f | to do |
+| 8f | Measuring the summary and the reviewer | 8e | | | to do |
+| 8g | Tools for the user's agent, facts only | 8c | | 9a, 9b, 9c | to do |
 | 8h | Texts, demo and release checks | 8f, 8g | | | to do |
+| 9a | Real use, and a preview build | none | | 8c, 8g, 9b, 9c | to do, needs a person |
+| 9b | The server's version in the summary | 8c | | 8g, 9a, 9c | to do |
+| 9c | Asking inside the app: experiment and design | 8c | | 8g, 9a, 9b | to do, needs a person |
+| 9d | Asking inside the app: build | 9c, 8g | | | waits for the design of 9c, and is dropped if that is not approved |
+| 9e | Locking the version of a package: design, then build | 9b | | 9a | to do, needs a person for the design |
 
 Tier is filled by a difficulty rating, or left blank. Status is `to do`, `blocked (finding N)` while a design finding it depends on is unsettled, or `Done (<commit>)`.
 
 3b and 5a both edit `.goreleaser.yaml` and the release workflow, so they do not run at the same time. Either can go first.
 
-The 5 working days of real use that 5c asks for can start as soon as 8c is Done, because they have to show how the list works.
+The 5 working days of real use that 5c asks for can start as soon as 8c is Done, because they have to show how the list works. The use in 9a comes before them and does not count for that gate.
+
+**The order of what is left** ([decision 44](decisions.md), [decision 45](decisions.md)): 9a starts now. Then 8c, 9b, 8g, 9c, 9d if its design is approved, 9e, 8d, 8e, 8f, 8h and 5c. All of it is in v0.2.0.
 
 ## Slices
 
@@ -263,8 +270,8 @@ The 5 working days of real use that 5c asks for can start as soon as 8c is Done,
 
 ### 8d. The AI reviewer gives an opinion
 
-- **Builds:** `internal/reviewer` with the question, the prompt, the schema, the strict check and the fixed sentences; running it from `guard run`; `opinions.json` and `reviewer.json`; `guard reviewer on` and `off`; the ready made command for Claude Code; the opinion on the summary and in `guard status`.
-- **Read:** `reviewer.md`: It will be fooled; What it gets and answers; How it runs; How it fits the code; Failure handling; Tests. `quiet.md`: The summary. `internal/guard/launch.go`. `cmd/mcpstet/guard_test.go` (`TestImportRules`). The documentation of Claude Code that `reviewer.md` links.
+- **Builds:** `internal/reviewer` with the question, the prompt, the schema, the strict check and the fixed sentences; running it from `guard run`; `opinions.json` and `reviewer.json`; `guard reviewer on` and `off`; the ready made command for Claude Code; the opinion on the summary and in `guard status`; the verdict and its codes in `mcpstet_changes`, which 8g built without them.
+- **Read:** `reviewer.md`: It will be fooled; What it gets and answers; How it runs; Tools for the user's agent; How it fits the code; Failure handling; Tests. `quiet.md`: The summary. `internal/guard/launch.go`. `cmd/mcpstet/guard_test.go` (`TestImportRules`). The documentation of Claude Code that `reviewer.md` links.
 - **Decisions:** 39; guard decision 10.
 - **Needs a person:** a yes before the first run through their Claude Code, which uses their plan. The first runs use made-up texts only.
 - **Done when:** first, a run by hand shows whether the command works with the user's sign-in, that `system/init` names no tool and no MCP server, that a hook in the user's settings does not run, and how long it takes. `reviewer.md` says what was found. Then the rows of `reviewer.md`: Tests about answers, the environment and failures pass with a made-up reviewer. No test calls a real model.
@@ -272,10 +279,10 @@ The 5 working days of real use that 5c asks for can start as soon as 8c is Done,
 
 ### 8e. Letting short new wording through
 
-- **Builds:** the conditions in `internal/gate` as one function of approvals, held changes, opinions and time; `kept`; the group `Your AI already uses these` with `Take back`. `--release` exists only in tests and in `eval`.
-- **Read:** `reviewer.md`: What it may let through; Attacks on this design; Tests. `quiet.md`: The list. `internal/gate/gate.go` (`List`, `Allowed`). `internal/ability/ability.go` (`Kind`).
+- **Builds:** the conditions in `internal/gate` as one function of approvals, held changes, opinions and time; `kept`; the group `Your AI already uses these` with `Take back`. `--release` exists only in tests and in `eval`. `mcpstet_hold` in `mcpstet mcp`, which 8g left out because nothing was let through then.
+- **Read:** `reviewer.md`: What it may let through; Tools for the user's agent; Attacks on this design; Tests. `quiet.md`: The list. `internal/gate/gate.go` (`List`, `Allowed`). `internal/ability/ability.go` (`Kind`).
 - **Decisions:** 40; guard decisions 4, 7.
-- **Done when:** the rows of `reviewer.md`: Tests about letting through pass, with one test for each condition that breaks only that one. A fuzz test with a reviewer that always says `own_use` runs in CI and is listed in `CONTRIBUTING.md`. No command of a normal build can turn it on.
+- **Done when:** the rows of `reviewer.md`: Tests about letting through pass, with one test for each condition that breaks only that one. A fuzz test with a reviewer that always says `own_use` runs in CI and is listed in `CONTRIBUTING.md`. No command of a normal build can turn it on. The import test of 8g still shows that `mcpstet mcp` cannot write an approval.
 - **Not in this slice:** the measured limits (8f), and offering the option (8h).
 
 ### 8f. Measuring the summary and the reviewer
@@ -289,21 +296,70 @@ The 5 working days of real use that 5c asks for can start as soon as 8c is Done,
 
 ### 8g. Tools for the user's agent
 
-- **Builds:** `mcpstet mcp` with the four tools, and `guard agent on` and `off` with `--text`.
+- **Builds:** `mcpstet mcp` with three of the four tools: `mcpstet_status`, `mcpstet_changes` without a verdict, and `mcpstet_text`. `guard agent on` and `off` with `--text`. It comes before the reviewer, because it is what tells a person about a new tool.
 - **Read:** `reviewer.md`: Tools for the user's agent; Attacks on this design; Tests. `apps.md`: Where servers are found. `docs/DESIGN-GUARD.md`: Finding and changing client settings. `internal/guard/message.go`.
-- **Decisions:** 41; 2, 13.
+- **Decisions:** 41, 45; 2, 13.
 - **Needs a person:** one try in Claude Code: ask the agent what waits and what a change means.
 - **Done when:** no server text is in any answer without `--text`, apart from names of the allowed form, in a test with hostile names and texts. An import test shows that this command cannot write an approval. `guard agent on`, then `off`, leaves the settings file as it was, byte for byte.
-- **Not in this slice:** remote use, and any tool that approves.
+- **Not in this slice:** remote use, and any tool that approves. The verdict in `mcpstet_changes` (8d), `mcpstet_hold` (8e), and a tool that asks the person inside the app (9c, 9d).
 
 ### 8h. Texts, demo and release checks
 
 - **Builds:** the README with its picture, `SECURITY.md`, `CONTRIBUTING.md`, `mcpstet demo` and its story, `release.md` with checks for the new behavior, and the release notes. `--release` in normal builds, only if 8f allows it, with the sentence for the README.
-- **Read:** `quiet.md` and `reviewer.md` without How it fits the code and Tests. `launch.md`: README; Release gates. `demo.md`: The story; In the terminal. `release.md`. `docs/EVALUATION.md`.
-- **Decisions:** 4, 18, 19, 24, 34 to 41.
+- **Read:** `quiet.md` and `reviewer.md` without How it fits the code and Tests. The designs of 9c and 9e, if they are approved. `launch.md`: README; Release gates. `demo.md`: The story; In the terminal. `release.md`. `docs/EVALUATION.md`.
+- **Decisions:** 4, 18, 19, 24, 34 to 41, 44 to 47.
 - **Needs a person:** a yes to turning on `--release` in normal builds.
 - **Done when:** a search finds no text that says a changed tool is refused, a server is stopped, or everything has to be on screen first. Every promise in the README has a test or a result behind it. The panel of 6a has a list of what has to change in the site's repository.
 - **Not in this slice:** the checks themselves and the release (5c), and the site (6a, 6b).
+
+### 9a. Real use, and a preview build
+
+- **Builds:** no program code at first. The maintainer protects their own servers and keeps the log in `release.md`. What that finds is fixed. After 8c, a preview build `v0.2.0-alpha.1` goes out with the usual release steps. The release workflow already marks such a tag as a prerelease and checks its version fields. The README names it under Install, as a preview.
+- **Read:** `launch.md`: Release gates; Installing. `release.md`: Real use; First use by someone else. `CONTRIBUTING.md`: Releasing.
+- **Decisions:** 26, 43, 44.
+- **Needs a person:** `mcpstet guard on`, in a terminal that they opened. Each day's line in the log. A yes to the tag.
+- **Done when:** at least 2 real servers are protected and the log has its first lines. The preview is on the releases page as a prerelease, and its attestation verifies. The README still says that the guard is not released.
+- **Not in this slice:** Homebrew and winget, and the 5 days of the gate (5c).
+
+### 9b. The server's version in the summary
+
+- **Builds:** the guard keeps the version that a server gives about itself, `serverInfo.version`, with the approvals and with what waits. The summary gets its fixed line, on the page and in the terminal, and `guard status --json` has the version too.
+- **Read:** `quiet.md`: The summary. `docs/DESIGN-GUARD.md`: Data; The proxy. `internal/catalog/catalog.go` (`envelope`). `internal/guard/store.go`. `internal/display/summary.go`.
+- **Decisions:** 10, 38, 46.
+- **Done when:** a version is shown only in the allowed form. A test with HTML, hidden characters and 10,000 characters shows nothing of them. The line counts toward the 80 words of the summary, and the limit still holds on the `tuning` half. Approvals from before this slice, which have no version, are still read.
+- **Not in this slice:** checking the version against a package registry, which needs the network. Raising or lowering a level because of it.
+
+### 9c. Asking inside the app: experiment and design
+
+What is known, read on 2026-12-23 and not tried:
+
+- In [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation), a server asks the person by answering a request with an `InputRequiredResult`. The app shows the question and sends the request again with the answer. In `url` mode the app opens a page after the person agreed, and what happens there does not pass through the app.
+- The specification does not say that a person has to answer.
+- [Claude Code's documentation](https://code.claude.com/docs/en/mcp) says it shows a dialog, and that a hook in the user's settings can answer without one. It does not say whether the model can.
+- The guard itself has no good moment to ask. The AI never sees a new tool, and a changed tool works without a question (decision 37). So the likely place is one more tool in `mcpstet mcp`, which the agent calls when the user wants to decide, and whose only effect is the app's question.
+
+- **Builds:** answers under Experiments in `docs/DESIGN-GUARD.md`, with the date and the version of each app, and a design module for approval. No program code that stays.
+- **Questions for the experiment,** in Claude Code, Claude Desktop and Cursor, for both protocol generations: Is there a dialog? Can the model answer it, or see the answer? What do hooks, `claude -p` and modes without questions do? Does `url` mode open the review page, and what does the person agree to first?
+- **The design has to settle:** whether the dialog may approve at all, or only open the review page. For which levels: recommended is never for `Needs you`. What an agent that was taken over can do with it, such as asking again and again. Which process shows the page and writes the approval, since the proxy never does (guard decision 7). How decision 41 reads afterwards: the agent may start a question and never answer one.
+- **Read:** `reviewer.md`: Tools for the user's agent; Attacks on this design. `page.md`: Approving; Security. `docs/DESIGN-GUARD.md`: Threat model; Experiments. `SECURITY.md`.
+- **Decisions:** 28, 37, 41; guard decision 7.
+- **Needs a person:** the tries in each real app, and a yes to the design.
+- **Done when:** every question has its answer, or `not supported`. The design is approved, or dropped with the reason in `changes.md`.
+- **Not in this slice:** building it (9d).
+
+### 9d. Asking inside the app: build
+
+Its entry is written with the design of 9c. It exists only if that design is approved. If the design is dropped, this row says so, and 8d does not wait for it.
+
+### 9e. Locking the version of a package
+
+- **Builds:** first a design module for approval. Then: `guard on` offers to write the exact version into the entry that it writes anyway, for commands that the rule `unpinned-package` names today. A newer version is then a step that the person starts, and its tools go through a normal review, with the line of 9b.
+- **The design has to settle:** where the exact version comes from without MCPstet using the network (decision 2). What differs between `npx`, `bunx`, `uvx` and `pipx`. Whether the package's content is checked too, and by which program. What happens to a project's shared `.mcp.json`, where only the private entry can be locked. What the person sees when the locked version cannot be started.
+- **Read:** `docs/DESIGN-GUARD.md`: Finding and changing client settings; Starting and stopping servers; Threat model. `apps.md`: What differs between the apps. `internal/risk/risk.go` (`Package`). `internal/clients/entry.go`.
+- **Decisions:** 2, 47; guard decision 18.
+- **Needs a person:** a yes to the design, before any code.
+- **Done when:** the design is approved. Its own tests say when the build is done.
+- **Not in this slice:** remote servers, and approvals shared by a team.
 
 ## Coverage
 
@@ -329,7 +385,7 @@ The 5 working days of real use that 5c asks for can start as soon as 8c is Done,
 | launch: The first minute | 3a |
 | launch: README | 5b; lines that need a gate 5c |
 | launch: Project page | 6b |
-| launch: Release gates | 5c; the evaluation gate 4b and 4c |
+| launch: Release gates | 5c; the evaluation gate 4b and 4c; use before the gate's days, and the preview build 9a |
 | launch: Failure handling | 5a |
 | launch: Tests | path 5a; `mcpstet` alone 3a; picture 5b |
 | page: What the page shows; Why it matters | 7a |
@@ -337,10 +393,12 @@ The 5 working days of real use that 5c asks for can start as soon as 8c is Done,
 | page: When the page opens | 7c |
 | page: What this means for v0.2 | 7e |
 | quiet: What happens to each change; When a person is interrupted | 8a |
-| quiet: The summary; Approving | 8b; frozen tools on their own 8c |
+| quiet: The summary; Approving | 8b; frozen tools on their own 8c; the server's version 9b |
 | quiet: The list | 8c; what the AI let through 8e |
 | reviewer: What it gets and answers; How it runs | 8d |
 | reviewer: What it may let through | 8e; the limits 8f; offering it 8h |
-| reviewer: Tools for the user's agent | 8g |
+| reviewer: Tools for the user's agent | 8g; the verdict 8d; `mcpstet_hold` 8e |
 | evaluation: Measuring the summary and the reviewer | 8f |
-| Decisions 1 to 43 | In the entries that cite them |
+| Asking inside the app, which has no module yet | 9c; the build 9d |
+| Locking the version of a package, which has no module yet | 9e |
+| Decisions 1 to 47 | In the entries that cite them |

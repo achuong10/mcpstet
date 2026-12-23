@@ -1,7 +1,7 @@
 # AI reviewer and tools for agents
 
-Status: designed on 2026-12-23. The user approved the direction. Built in [steps 8d to 8g](slices.md#8d-the-ai-reviewer-gives-an-opinion). Letting changes through is only offered if [the attack tests](evaluation.md#measuring-the-summary-and-the-reviewer-designed) pass
-Owns: [decisions](decisions.md) 39 to 41; code: `internal/reviewer`, `internal/gate`, `internal/guard`, `cmd/mcpstet/mcp.go`
+Status: designed on 2026-12-23. The user approved the direction. Built in [steps 8d to 8g](slices.md#8d-the-ai-reviewer-gives-an-opinion), the tools for agents first ([decision 45](decisions.md)). Letting changes through is only offered if [the attack tests](evaluation.md#measuring-the-summary-and-the-reviewer-designed) pass
+Owns: [decisions](decisions.md) 39 to 41 and 45; code: `internal/reviewer`, `internal/gate`, `internal/guard`, `cmd/mcpstet/mcp.go`
 Uses: [quiet](quiet.md), [the threat model](../DESIGN-GUARD.md#threat-model-built)
 
 An AI reads every change in full, so that a person does not have to. It works alone, without tools, and can only answer with fixed codes. A second part gives the user's own agent the facts about all changes, so that it can explain them and hold them back.
@@ -104,6 +104,7 @@ The numbers 150, 300 and 72 are proposals. Step 8f sets them on the `tuning` hal
 | `mcpstet_hold` | Takes back a version that the reviewer let through, or keeps a waiting one from being let through |
 | `mcpstet_text` | The approved and the new version in full, as JSON strings marked as untrusted. Only there after `guard agent on --text` |
 
+- **Built before the reviewer** ([decision 45](decisions.md)). Step 8g builds `mcpstet_status`, `mcpstet_changes` without a verdict, and `mcpstet_text`. The verdict comes with step 8d and `mcpstet_hold` with step 8e, because nothing is let through before that.
 - **What it is good for.** The agent can say why a tool behaves differently, tell the user that a new tool would help with the task at hand, summarize what waits, and hold back what looks wrong.
 - **What it can never do:** approve, let something through, unfreeze, start a review, change the reviewer, or turn the guard off. No tool for that exists.
 - **Names.** The name of a tool that nobody approved is server text too. It is given only if it has at most 64 letters, digits, `_`, `-` and `.`, otherwise as `new tool 2`.
