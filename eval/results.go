@@ -44,6 +44,10 @@ type results struct {
 	First   []firstPart   `json:"firstReviews"`
 	Planted plantedResult `json:"planted"`
 	Misses  []misses      `json:"misses"`
+
+	// ToRead and ToJudge are the changes that a person reads.
+	ToRead  []string `json:"toRead"`
+	ToJudge []string `json:"toJudge"`
 }
 
 type skipped struct {
@@ -131,6 +135,14 @@ func percent(n, of int) float64 {
 		return 0
 	}
 	return float64(n*10_000/of) / 100
+}
+
+// percentUp rounds up, for shares that should be small.
+func percentUp(n, of int) float64 {
+	if of == 0 {
+		return 0
+	}
+	return float64((n*10_000+of-1)/of) / 100
 }
 
 func spreads(all []lengths) rowsOfAll {
@@ -233,7 +245,7 @@ func partOf(all []measured, group, half string, latest bool) part {
 		}
 		rows = append(rows, m.rows)
 	}
-	p.BlockedPercent = percent(p.Blocked, p.Count)
+	p.BlockedPercent = percentUp(p.Blocked, p.Count)
 	p.ShownWholeShare = percent(p.ShownWhole, p.Reviewed)
 	p.OnOneScreenShare = percent(p.OnOneScreen, p.Reviewed)
 	p.Rows = spreads(rows)

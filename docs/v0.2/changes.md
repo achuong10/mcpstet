@@ -82,3 +82,9 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - The first `mcpstet` on the `PATH` decides. If it is another program, later ones are not looked at.
   - The Homebrew and winget files come from templates in `packaging`, a program that is not part of the release. CI installs and removes the formula on Linux, and `winget validate` was run by hand on Windows.
   - The commands to install with them stay out of the README until they worked on a clean computer, as Installing says.
+- Change 14, 2026-12-22: small gaps settled while preparing 4c, under change 3:
+  - The published `results.json` is in Git, because it lists the `labelId` of every miss. `docs/EVALUATION.md` is written from it and from the answers, and a test fails if they differ.
+  - The verdicts are in `eval/verdicts.jsonl`, apart from the 100 labels, since the question is another one.
+  - `-read` asks the questions one by one. It shows the overview only after the reader typed what they want to know, and does not save those notes.
+  - The page exists before the readings are done and says that they are missing. 4c stays open until then.
+  - Shares of blocked and skipped changes are rounded up, not down.

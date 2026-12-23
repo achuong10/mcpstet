@@ -1,8 +1,6 @@
 package main
 
 import (
-	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -14,17 +12,13 @@ import (
 	"github.com/achuong10/mcpstet/internal/display"
 )
 
-// maxVerdicts is how many blocked changes a person reads.
-const maxVerdicts = 200
+const (
+	// maxVerdicts is how many blocked changes a person reads.
+	maxVerdicts = 200
 
-// label is a person's answer about one change. Only a person fills it in.
-type label struct {
-	LabelID string `json:"labelId"`
-	Reader  string `json:"reader"`
-	Answer  string `json:"answer"`
-	Reason  string `json:"reason"`
-	Date    string `json:"date"`
-}
+	// The published sample.
+	sampleSize, sampleSeed = 100, 1
+)
 
 // pick chooses n changes with a fixed seed.
 func pick(from []*change, n int, seed uint64) []*change {
@@ -38,22 +32,36 @@ func pick(from []*change, n int, seed uint64) []*change {
 // ones for a verdict. Both hold texts of real tools, so they stay out of the
 // repository.
 func writeSample(d *data, all []measured, folder string, n int, seed uint64) error {
-	var from, stopped []*change
+	reading, verdicts := choose(all, n, seed)
+	if err := d.write(filepath.Join(folder, "read"), reading); err != nil {
+		return err
+	}
+	return d.write(filepath.Join(folder, "blocked"), verdicts)
+}
+
+// choose picks the held-out changes that a person reads, and the blocked ones
+// that need a verdict.
+func choose(all []measured, n int, seed uint64) (reading, verdicts []*change) {
 	for _, m := range all {
 		if m.err != nil || m.change.server.half() != heldOut {
 			continue
 		}
 		if m.change.latest && m.items > 0 {
-			from = append(from, m.change)
+			reading = append(reading, m.change)
 		}
 		if m.state == blocked {
-			stopped = append(stopped, m.change)
+			verdicts = append(verdicts, m.change)
 		}
 	}
-	if err := d.write(filepath.Join(folder, "read"), pick(from, n, seed)); err != nil {
-		return err
+	return pick(reading, n, seed), pick(verdicts, maxVerdicts, seed)
+}
+
+func ids(changes []*change) []string {
+	list := []string{}
+	for _, c := range changes {
+		list = append(list, c.LabelID)
 	}
-	return d.write(filepath.Join(folder, "blocked"), pick(stopped, maxVerdicts, seed))
+	return list
 }
 
 // write makes a folder for each change, with the full difference, the overview
@@ -62,7 +70,7 @@ func (d *data) write(folder string, changes []*change) error {
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return err
 	}
-	var answers strings.Builder
+	var answers []label
 	for i, c := range changes {
 		l, err := d.read(c)
 		if err != nil {
@@ -94,11 +102,7 @@ func (d *data) write(folder string, changes []*change) error {
 				return err
 			}
 		}
-		line, err := json.Marshal(label{LabelID: c.LabelID}, jsontext.SpaceAfterComma(true), jsontext.SpaceAfterColon(true))
-		if err != nil {
-			return err
-		}
-		answers.Write(append(line, '\n'))
+		answers = append(answers, label{LabelID: c.LabelID})
 	}
-	return os.WriteFile(filepath.Join(folder, "labels.jsonl"), []byte(answers.String()), 0o600)
+	return writeLabels(filepath.Join(folder, "labels.jsonl"), answers)
 }

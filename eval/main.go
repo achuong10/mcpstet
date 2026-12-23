@@ -30,23 +30,45 @@ func main() {
 	if err := json.Unmarshal(snapshot, &from); err != nil {
 		panic(err)
 	}
-	os.Exit(run(os.Args[1:], from, os.Stderr))
+	os.Exit(run(os.Args[1:], from, os.Stdin, os.Stdout, os.Stderr))
 }
 
-func run(args []string, from source, stderr io.Writer) int {
+func run(args []string, from source, stdin io.Reader, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("eval", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	folder := flags.String("data", "", "folder with the files of the snapshot")
 	out := flags.String("out", "", "file for the results, or folder for a sample")
 	sample := flags.Int("sample", 0, "write this many changes for reading by hand instead")
-	seed := flags.Uint64("seed", 1, "picks the sample")
+	seed := flags.Uint64("seed", sampleSeed, "picks the sample")
 	only := flags.String("only", "", "write the changes with these labels, separated by commas, instead")
 	half := flags.String("half", "", "measure only this half, "+tuning+" or "+heldOut)
+	answer := flags.String("read", "", "ask about each change in this folder of a sample instead")
+	report := flags.Bool("report", false, "write "+reportFile+" from "+resultsFile+" and the answers instead")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return exitOK
 		}
 		return exitInvalid
+	}
+	fail := func(err error) int {
+		fmt.Fprintf(stderr, "eval: %v\n", err)
+		return exitFailed
+	}
+	if (*answer != "" || *report) && flags.NFlag() == 1 && flags.NArg() == 0 {
+		var err error
+		if *report {
+			err = writeReport()
+		} else {
+			err = ask(*answer, stdin, stdout, time.Now().Format(time.DateOnly))
+		}
+		if errors.Is(err, errStop) {
+			fmt.Fprintln(stdout, "\nStopped. Every finished change is saved.")
+			return exitOK
+		}
+		if err != nil {
+			return fail(err)
+		}
+		return exitOK
 	}
 	if *folder == "" || *out == "" || flags.NArg() > 0 || *sample < 0 {
 		fmt.Fprintln(stderr, "eval: -data and -out are required")
@@ -56,10 +78,6 @@ func run(args []string, from source, stderr io.Writer) int {
 	if *half != "" && *half != tuning && *half != heldOut {
 		fmt.Fprintf(stderr, "eval: -half is %s or %s\n", tuning, heldOut)
 		return exitInvalid
-	}
-	fail := func(err error) int {
-		fmt.Fprintf(stderr, "eval: %v\n", err)
-		return exitFailed
 	}
 
 	d, err := load(*folder, from)
@@ -120,12 +138,14 @@ func run(args []string, from source, stderr io.Writer) int {
 		}
 	}
 	left := d.unread + total(r.Skipped.Changes)
-	r.Skipped.Share = percent(left, d.unread+len(d.changes))
+	r.Skipped.Share = percentUp(left, d.unread+len(d.changes))
 	r.Results, r.Misses = sum(all)
 	r.First = sumFirst(firsts)
 	if r.Planted, err = plant(plantedFile); err != nil {
 		return fail(err)
 	}
+	reading, verdicts := choose(all, sampleSize, sampleSeed)
+	r.ToRead, r.ToJudge = ids(reading), ids(verdicts)
 	b, err := json.Marshal(r, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
 		return fail(err)

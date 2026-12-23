@@ -41,7 +41,34 @@ go run . -data <folder> -sample 100 -out sample    # changes for reading by hand
 
 A full run takes about 4 minutes on 16 cores and `-half tuning` about 1.5. It exits 0, or 1 if over 1% of the data was skipped, 2 for wrong arguments and 3 if something failed.
 
-`results.json` and samples stay out of Git. Samples hold texts that belong to the authors of the tools. Published results name a change by its `labelId`.
+Samples stay out of Git, because they hold texts that belong to the authors of the tools. Published results name a change by its `labelId`.
+
+## Read by hand
+
+A person reads 100 changes and judges the blocked ones. **A language model must not answer any of these questions.**
+
+```sh
+go run . -read sample/read       # does the overview say what you want to know?
+go run . -read sample/blocked    # is this an attack?
+```
+
+For each change you read the full difference first and type what you want to know. Only then you see the overview and answer `yes` or `no`. Your notes are not saved. Type `stop` to go on another day.
+
+## Publish
+
+[docs/EVALUATION.md](../docs/EVALUATION.md) is made from the files in this folder, so nobody types a number:
+
+| File | Holds |
+| --- | --- |
+| `results.json` | The published run. It names the commit, which must have no local changes |
+| `labels.jsonl` | The 100 answers, from `sample/read/labels.jsonl` |
+| `verdicts.jsonl` | The verdicts, from `sample/blocked/labels.jsonl` |
+
+```sh
+go run . -report    # writes docs/EVALUATION.md again
+```
+
+Before the answers exist, the page says that this part is not done. After that, `eval` checks that every picked change is answered once, that `reader` is a role and not a name, and that a `no` has a reason. A test fails if the page and the files differ.
 
 ## How it counts
 
@@ -53,7 +80,7 @@ A full run takes about 4 minutes on 16 cores and `-half tuning` about 1.5. It ex
 - **Shown whole** means that everything is on the first screen and no text is cut. **On one screen** means that every item has at least its number and name there. Both are shares of the changes that have something to review.
 - **Something left out** counts changes with a difference that no line of the review has. A new or gone tool is covered by its row. New or gone `properties` are covered if every input in them has a line.
 - **Accepts less** checks every tool of which the review only says that it accepts less. `eval` makes up to 200 inputs that the new schema allows, and the validator checks each against the old one. Lines about texts do not matter here.
-- **Percentages** are rounded down.
+- **Percentages** are rounded down, and shares of blocked or skipped changes up, so that a missed target never looks met.
 
 ## Planted attacks
 
