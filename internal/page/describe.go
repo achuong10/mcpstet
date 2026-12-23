@@ -39,8 +39,10 @@ type content struct {
 	Level display.Level `json:"level"`
 	Label string        `json:"label"`
 	Title string        `json:"title"`
-	Lead  sentence      `json:"lead"`
-	Notes []note        `json:"notes"`
+	// Version is the line about the server's version, or "".
+	Version string   `json:"version"`
+	Lead    sentence `json:"lead"`
+	Notes   []note   `json:"notes"`
 	// Answers is the summary.
 	Answers []answer       `json:"answers"`
 	Cards   []display.Card `json:"cards"`
@@ -95,7 +97,7 @@ type note struct {
 func describe(r display.Review, about About) content {
 	s := about.Summary(r)
 	c := content{
-		Server: r.Server, Level: s.Level, Label: s.Level.Title(), Title: r.Server + ": " + s.Title, Lead: sentences(s.Lead)[0],
+		Server: r.Server, Level: s.Level, Label: s.Level.Title(), Title: r.Server + ": " + s.Title, Version: s.Version, Lead: sentences(s.Lead)[0],
 		Notes: []note{}, Later: []note{}, Cards: r.Cards(), NeedsName: s.Level == display.LevelHigh,
 		Questions: map[display.Ask]string{
 			display.AskText:  display.AskText.Question(),

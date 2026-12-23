@@ -164,8 +164,8 @@ const group = (title, tools) => el("details", { class: "group" }, el("summary", 
   tools.map((n) => el("details", {}, el("summary", {}, words("`" + n + "`")), part("Text your AI reads", ["In the program, everything the server says about " + n + " is here."]))));
 
 const none = "No known risky wording. MCPstet checks what tools say, not what they do.";
-const later = "Approve it when you like. Nothing is waiting for it.";
-const look = "Look at the marked parts before you approve.";
+const later = "Approve it when you like.";
+const look = "Look at the marked parts first.";
 const reviews = {
   tickets: {
     app: "Claude Code", level: "high", label: "Needs you",
@@ -185,7 +185,7 @@ const reviews = {
   github: {
     app: "Claude Code", level: "look", label: "Worth a look",
     title: "github: 3 tools changed, 2 are new",
-    lead: "Until you approve, your AI keeps the old ones.",
+    lead: "Your AI still has the old ones.",
     can: ["New tool that says it can delete or overwrite: `delete_branch`", "New tool that does not say whether it can: `create_token`", "Accepts more in `list_issues`: `per_page`"], more: "and 2 smaller changes",
     risky: [["look", "Mentions passwords or keys: `create_token`"]],
     todo: look, no: "Not now", show: "Show the marked parts", yes: "Approve 5 changes", strong: "show",
@@ -201,7 +201,7 @@ const reviews = {
   docs: {
     app: "Cursor", level: "", label: "Nothing unusual found",
     title: "docs: 2 tools changed",
-    lead: "Until you approve, your AI keeps the old ones.",
+    lead: "Your AI still has the old ones.",
     can: ["New wording in 2 tools: `search_docs`, `read_page`"],
     risky: [["", none]], todo: later, no: "Not now", show: "Show the 2 changes", yes: "Approve 2 changes", strong: "yes",
     cards: () => [

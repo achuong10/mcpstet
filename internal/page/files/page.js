@@ -109,7 +109,7 @@ async function start(id) {
   title.setAttribute("aria-describedby", "level");
   const head = el("div", {});
   title.replaceWith(el("p", { id: "level", class: `level ${r.level}` }, r.label), head);
-  head.append(title, ...(r.lead.text ? [el("p", { class: "lead" }, ...words(r.lead))] : []));
+  head.append(title, ...(r.version ? [el("p", { class: "lead" }, r.version)] : []), ...(r.lead.text ? [el("p", { class: "lead" }, ...words(r.lead))] : []));
   $("view").append(...r.notes.map(note),
     el("dl", { class: r.level === "high" ? "answers high" : "answers" }, ...r.answers.map(a => el("div", {}, el("dt", {}, a.question),
       el("dd", {}, ...a.lines.map(l => el("p", { class: l.level }, ...words(l))),

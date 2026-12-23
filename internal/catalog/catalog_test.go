@@ -355,3 +355,18 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+// Only a short text that cannot hold a sentence, markup or a hidden character
+// counts as a version.
+func TestAllowedVersion(t *testing.T) {
+	for _, ok := range []string{"", "1.14.0", "2025-12-23", "v1.0.0-rc.1+build5", strings.Repeat("9", 32)} {
+		if got := AllowedVersion(ok); got != ok {
+			t.Errorf("%q became %q", ok, got)
+		}
+	}
+	for _, bad := range []string{"1 0", "<b>1</b>", "1.0\u200b", "1.0\n", "1.0é", "%q", "1_0", "\xff", strings.Repeat("9", 33), strings.Repeat("9", 10_000)} {
+		if got := AllowedVersion(bad); got != "" {
+			t.Errorf("%.40q is allowed", bad)
+		}
+	}
+}

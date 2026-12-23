@@ -663,7 +663,7 @@ func (a app) guardOff(c computer, in guardInput) (int, error) {
 	done := 0
 	for _, s := range chosen {
 		waiting := 0
-		if state, err := stateOf(s.ID); err == nil {
+		if state, _, err := stateOf(s.ID); err == nil {
 			waiting = state.Held.Count()
 		}
 		if err := s.from.Unprotect(s.Server); err != nil {
@@ -751,7 +751,11 @@ type serverStatus struct {
 	Frozen int `json:"frozen"`
 	// SeenNotReviewed counts tools that passed when they were first seen in a
 	// result.
-	SeenNotReviewed int    `json:"seenNotReviewed"`
+	SeenNotReviewed int `json:"seenNotReviewed"`
+	// ApprovedVersion is what the server said its version was when its tools
+	// were approved, and WaitingVersion what it said with the held changes.
+	ApprovedVersion string `json:"approvedVersion,omitzero"`
+	WaitingVersion  string `json:"waitingVersion,omitzero"`
 	Reason          string `json:"reason,omitzero"`
 
 	place string
@@ -873,13 +877,14 @@ func statusOf(s configured) serverStatus {
 		status.Reason = "it cannot start, because " + s.Guard.Program + " is gone; run mcpstet guard on"
 		return status
 	}
-	state, err := stateOf(s.ID)
+	state, waiting, err := stateOf(s.ID)
 	if err != nil {
 		status.State = stateFrozen
 		status.Reason = "what you approved cannot be read, so it does not start; run mcpstet guard on " + s.ID
 		return status
 	}
 	status.tools, status.Held, status.Frozen = len(state.Approved.Tools), state.Held.Count(), state.Dangerous().Count()
+	status.ApprovedVersion, status.WaitingVersion = state.Approved.Version, waiting
 	status.Partly = risk.Loaders(state.Approved) != nil
 	status.SeenNotReviewed, status.full = len(notReviewed(state.Found)), gate.Full(state.Found)
 	switch {
@@ -893,24 +898,25 @@ func statusOf(s configured) serverStatus {
 	return status
 }
 
-func stateOf(id string) (gate.State, error) {
+// stateOf returns what is approved and held for a server, and the version of
+// what is held.
+func stateOf(id string) (state gate.State, waiting string, err error) {
 	store, err := guard.Open(id)
 	if err != nil {
-		return gate.State{}, err
+		return state, "", err
 	}
 	defer store.Close()
-	approved, _, err := store.Approved()
-	if err != nil {
-		return gate.State{}, err
+	if state.Approved, _, err = store.Approved(); err != nil {
+		return state, "", err
 	}
-	held, _, err := store.Held()
+	held, err := store.Held()
 	if err != nil {
-		return gate.State{}, err
+		return state, "", err
 	}
-	found, err := store.Found()
-	state := gate.State{Approved: approved, Held: held, Found: found}
+	state.Held = held.Held
+	state.Found, err = store.Found()
 	state.Held.Definitions = state.Waiting()
-	return state, err
+	return state, held.Version(), err
 }
 
 // pick finds the servers a person named. can says which ones the command works

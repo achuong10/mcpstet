@@ -183,7 +183,7 @@ func TestSessionsHoldTogether(t *testing.T) {
 		// All start before any saves. One that starts later also has what the
 		// others saved by then, and takes it back when its server does not
 		// list it.
-		state, err := load(store)
+		state, _, err := load(store)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -196,7 +196,7 @@ func TestSessionsHoldTogether(t *testing.T) {
 				}
 				before := state.Held
 				state.Held = gate.Held{Tools: tools(t, definitions...)}
-				if _, err := store.MergeHeld(before, state); err != nil {
+				if _, err := store.MergeHeld(before, state, nil); err != nil {
 					failures <- err
 					return
 				}
@@ -306,14 +306,14 @@ func TestFreezeIsSavedWithoutLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	state, err := load(store)
+	state, _, err := load(store)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(folder(t), heldFile), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.MergeHeld(gate.Held{}, state); !errors.Is(err, errUnlocked) {
+	if _, err := store.MergeHeld(gate.Held{}, state, nil); !errors.Is(err, errUnlocked) {
 		t.Error("another session could have replaced it, and nobody knows")
 	}
 	if !staysFrozen(t, "a") {

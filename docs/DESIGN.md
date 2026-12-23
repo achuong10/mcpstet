@@ -214,6 +214,7 @@ Store `.mcpstet/<name>.json` under the project folder. Require names matching `^
 | --- | --- |
 | formatVersion | Integer 1, or 2 when the file records instructions |
 | server | Exact requested name |
+| serverVersion | The version that the server gives about itself, at most 32 letters, digits, `.`, `-` and `+`. Optional, and only in the guard's own [`approved.json`](DESIGN-GUARD.md#data-built), never in the file of a project, so it needs no new format. Not part of any fingerprint or comparison. Text in another form counts as none |
 | instructions | The server's instructions. Only in format 2, where it is required |
 | tools | List of records with name, definition and fingerprint, sorted by the UTF-8 bytes of the name |
 

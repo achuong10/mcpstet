@@ -114,7 +114,7 @@ func TestDefinitionsInResults(t *testing.T) {
 			if out := s.see(t, first); string(out.Message) != string(first) || len(out.Seen) != 3 || out.New != 0 {
 				t.Fatalf("first time: %+v\n%s", out, out.Message)
 			}
-			if out := s.see(t, first); string(out.Message) != string(first) || len(out.Seen) != 0 || out.Held.Count() != 0 {
+			if out := s.see(t, first); string(out.Message) != string(first) || len(out.Seen) != 0 || out.Held.Count() != 0 || out.Differs {
 				t.Fatalf("the same again: %+v", out)
 			}
 			for i, d := range [][]string{{a, changed, c}, {changed, a}, {a, changed}, {changed}} {
@@ -125,7 +125,7 @@ func TestDefinitionsInResults(t *testing.T) {
 				if !jsontext.Value(out.Message).IsValid() {
 					t.Errorf("not valid: %s", out.Message)
 				}
-				if out.New != max(0, 1-i) || !slices.Equal(definitionNames(out.Held.Definitions), []string{"b"}) {
+				if out.New != max(0, 1-i) || !out.Differs || !slices.Equal(definitionNames(out.Held.Definitions), []string{"b"}) {
 					t.Errorf("answer %d: %+v", i, out)
 				}
 			}

@@ -269,13 +269,18 @@ func (c *conversation) read(wait time.Duration, version string) (*catalog.Catalo
 	}
 	list.HasServerResult = true
 	list.Instructions = instructions
+	if version, said := gate.ReadVersion(hello.raw); said {
+		list.Version = version
+	}
 	return list, nil
 }
 
-// tools reads every page of the tool list.
+// tools reads every page of the tool list. Its version is what the last page
+// says, if any does.
 func (c *conversation) tools(meta string) (*catalog.Catalog, error) {
 	var definitions []jsontext.Value
 	var cursor jsontext.Value
+	version := ""
 	for {
 		var params []string
 		if meta != "" {
@@ -296,8 +301,15 @@ func (c *conversation) tools(meta string) (*catalog.Catalog, error) {
 			return nil, fmt.Errorf("cannot read the tool list: %w", err)
 		}
 		definitions = append(definitions, page...)
+		if v, said := gate.ReadVersion(m.raw); said {
+			version = v
+		}
 		if len(definitions) > catalog.MaxTools || next == nil {
-			return catalog.New(definitions)
+			list, err := catalog.New(definitions)
+			if err == nil {
+				list.Version = version
+			}
+			return list, err
 		}
 		cursor = next
 	}

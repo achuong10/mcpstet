@@ -97,7 +97,7 @@ func (a About) Summary(r display.Review) display.Summary {
 	case s.Level == display.LevelLook:
 		s.ToDo = display.ToDoLook
 	case a.Command == GuardReview && results == 0, a.Command == GuardSeen:
-		s.ToDo = "Approve it when you like. Nothing is waiting for it."
+		s.ToDo = "Approve it when you like."
 	default:
 		// CI, a new start or a call waits for it.
 		s.ToDo = "Approve it if you expected these changes."
@@ -185,7 +185,7 @@ func (a About) lead(r display.Review, frozen parts) display.Sentence {
 				say = append(say, plural(added, "more tool")+are(added)+"new.")
 			}
 		case r.Counts.Modified > 0:
-			say = append(say, "Until you approve, your AI keeps the old ones.")
+			say = append(say, "Your AI still has the old ones.")
 		case r.Counts.Added > 0 || results == 0:
 			say = append(say, "Your AI does not get this until you approve.")
 		}

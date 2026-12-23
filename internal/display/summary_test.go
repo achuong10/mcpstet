@@ -3,6 +3,7 @@ package display
 import (
 	"fmt"
 	"math/rand/v2"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -168,7 +169,7 @@ func TestFrozenHintIsDangerEverywhere(t *testing.T) {
 // The terminal marks nothing, and a name cannot start a new line.
 func TestOpeningSaysWhatIsThere(t *testing.T) {
 	r := Review{Server: "tickets"}
-	if got := string(r.Opening(Summary{ToDo: ToDoLook}, 80)); strings.Contains(got, "marked") || !strings.Contains(got, "Look at the changes before you approve.") {
+	if got := string(r.Opening(Summary{ToDo: ToDoLook}, 80)); strings.Contains(got, "marked") || !strings.Contains(got, "Look at the changes first.") {
 		t.Errorf("%s", got)
 	}
 	if got := (Sentence{Names: []string{"a\nb\tc"}}).Shown()[0]; strings.ContainsAny(got, "\n\t") {
@@ -364,6 +365,58 @@ func TestOpeningRows(t *testing.T) {
 			expect(t, string(screen), "DANGER: ")
 			if strings.Contains(string(screen), "sha256") {
 				t.Error("the digest is a detail")
+			}
+		}
+	}
+}
+
+// The version of the server is one fixed line under the title. It says what the
+// server says, so it changes nothing else.
+func TestVersionLine(t *testing.T) {
+	for _, first := range []bool{false, true} {
+		plain := Subject{Server: "tickets", List: parse(t, `{"tools":[{"name":"a","description":"B","inputSchema":{}}]}`)}
+		if !first {
+			plain.Approved = parse(t, `{"tools":[{"name":"a","description":"A","inputSchema":{}}]}`)
+		}
+		without, err := plain.Review()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct{ was, is, want string }{
+			{"", "", ""},
+			{"1.13.0", "", ""},
+			{"", "1.14.0", "The server says version 1.14.0."},
+			{"1.13.0", "1.14.0", "The server says version 1.14.0. You approved 1.13.0."},
+			{"1.14.0", "1.14.0", "The server still says version 1.14.0."},
+		} {
+			if first && c.was != "" {
+				continue
+			}
+			s := plain
+			list := *plain.List
+			list.Version, s.List = c.is, &list
+			if !first {
+				approved := *plain.Approved
+				approved.Version, s.Approved = c.was, &approved
+			}
+			r, err := s.Review()
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := r.Summary()
+			if got.Version != c.want {
+				t.Errorf("%q after %q: %q, want %q", c.is, c.was, got.Version, c.want)
+			}
+			if got.Version = ""; !reflect.DeepEqual(got, without.Summary()) {
+				t.Errorf("%q after %q changes more than its line: %+v", c.is, c.was, got)
+			}
+			opening := string(r.Opening(Summary{Title: "1 tool changed", Version: c.want, Lead: Sentence{Text: "Lead."}}, 80))
+			want := "tickets: 1 tool changed\n  " + c.want + "\n  Lead.\n"
+			if c.want == "" {
+				want = "tickets: 1 tool changed\n  Lead.\n"
+			}
+			if !strings.HasPrefix(opening, want) {
+				t.Errorf("got\n%s\nwant\n%s", opening, want)
 			}
 		}
 	}

@@ -31,7 +31,9 @@ type decision struct {
 	// frozen means that the part is one frozen item.
 	frozen bool
 	// others means that the server has more parts than this one.
-	others  bool
+	others bool
+	// says is what the server said its version is when it sent this.
+	says    string
 	review  display.Review
 	about   page.About
 	level   display.Level
@@ -101,7 +103,7 @@ func waiting(id, label string) ([]decision, error) {
 		return nil, failed(err)
 	}
 	defer store.Close()
-	held, rawHeld, err := store.Held()
+	held, err := store.Held()
 	if err != nil {
 		return nil, fromStart(err, label)
 	}
@@ -116,24 +118,26 @@ func waiting(id, label string) ([]decision, error) {
 	if err != nil {
 		return nil, fromStart(err, label)
 	}
-	state := gate.State{Approved: approved, Held: held, Found: recorded, Verdicts: gate.Verdicts{}}
+	state := gate.State{Approved: approved, Held: held.Held, Found: recorded, Verdicts: gate.Verdicts{}}
 	parts := state.Parts()
 	if len(parts) == 0 {
 		// A review that was interrupted approved all of it already.
-		if _, err := store.DropHeld(rawHeld); err != nil {
+		if _, err := store.DropHeld(held.Raw); err != nil {
 			return nil, failed(err)
 		}
 		return nil, nil
 	}
-	since, about := store.Since(), page.About{Command: page.GuardReview, App: appName(appOf(id))}
+	since, says := held.Since(), held.Version()
+	about := page.About{Command: page.GuardReview, App: appName(appOf(id))}
 	var out []decision
 	for _, part := range parts {
-		d := decision{id: id, label: label, part: part, shown: state, rawApproved: rawApproved, others: len(parts) > 1, about: about, since: since}
+		d := decision{id: id, label: label, part: part, shown: state, rawApproved: rawApproved, others: len(parts) > 1, says: says, about: about, since: since}
 		sub := gate.State{Approved: approved, Held: part, Found: recorded, Verdicts: state.Verdicts}
 		candidate, err := sub.Candidate()
 		if err != nil {
 			return nil, invalid(err)
 		}
+		candidate.Version = says
 		d.frozen = sub.Dangerous().Count() > 0
 		d.loaders = newLoaders(sub)
 		notes := partlyNote(d.loaders)
@@ -523,7 +527,7 @@ func (r *reviewing) approve(d decision) error {
 	if err := store.Unchanged(d.rawApproved); err != nil {
 		return failed(err)
 	}
-	held, _, err := store.Held()
+	held, err := store.Held()
 	if err != nil {
 		return fromStart(err, d.label)
 	}
@@ -539,7 +543,7 @@ func (r *reviewing) approve(d decision) error {
 	if !bytes.Equal(raw, d.rawApproved) {
 		return failed(guard.ErrChanged)
 	}
-	now := gate.State{Approved: approved, Held: held, Found: recorded, Verdicts: gate.Verdicts{}}
+	now := gate.State{Approved: approved, Held: held.Held, Found: recorded, Verdicts: gate.Verdicts{}}
 	candidate, err := now.With(d.part, d.shown, d.frozen)
 	if err != nil {
 		return failed(err)
@@ -549,13 +553,9 @@ func (r *reviewing) approve(d decision) error {
 			return failed(err)
 		}
 	}
-	write := candidate
-	if len(d.part.Tools) == 0 && d.part.Instructions == nil {
-		write = nil
-	}
-	left, tidy, err := store.Settle(d.rawApproved, write)
+	left, tidy, err := store.Settle(d.rawApproved, candidate, d.says)
 	if err != nil {
-		if write != nil && len(d.part.Definitions) > 0 {
+		if len(d.part.Definitions) > 0 {
 			err = fmt.Errorf("%w for its own tools; the ones from its results are approved, so run mcpstet guard review %s again for the rest", err, d.label)
 		}
 		return failed(err)

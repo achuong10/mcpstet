@@ -101,6 +101,9 @@ type Outcome struct {
 	Held Held
 	// New counts the items that were not held before with this content.
 	New int
+	// Differs means that the server itself sent something that is held now. The
+	// rest of what is held can come from another version of it.
+	Differs bool
 	// Dropped counts items left out because too many are held already.
 	Dropped int
 
@@ -274,7 +277,7 @@ func (s State) Merge(before, after Held) Held {
 }
 
 // Candidate is the approved list with the held items put in, which is what a
-// person approves in a review.
+// person approves in a review. It has the version that was approved.
 func (s State) Candidate() (*catalog.Catalog, error) {
 	var definitions []jsontext.Value
 	for _, t := range s.Approved.Tools {
@@ -290,7 +293,7 @@ func (s State) Candidate() (*catalog.Catalog, error) {
 		return nil, err
 	}
 	c.HasServerResult = true
-	c.Instructions = s.Approved.Instructions
+	c.Instructions, c.Version = s.Approved.Instructions, s.Approved.Version
 	if s.Held.Instructions != nil {
 		c.Instructions = s.Held.Instructions.Text
 	}
@@ -422,6 +425,9 @@ func (s State) List(message []byte) (Outcome, error) {
 		if before := find(s.Held.Tools, t.Name); before == nil || !sameTool(*before, t) {
 			out.New++
 		}
+		if sent := find(page.Tools, t.Name); sent != nil && sameTool(*sent, t) {
+			out.Differs = true
+		}
 	}
 	if len(refused) > 0 {
 		var kept [][]byte
@@ -490,6 +496,7 @@ func (s State) Server(message []byte) (Outcome, error) {
 			out.New = 1
 		}
 	}
+	out.Differs = !same && sameInstructions(out.Held.Instructions, &Instructions{text})
 	if same {
 		return out, nil
 	}
@@ -576,6 +583,28 @@ func ReadList(message []byte) (definitions []jsontext.Value, cursor jsontext.Val
 func ReadInstructions(message []byte) (jsontext.Value, error) {
 	text, _, err := readInstructions(message)
 	return text, err
+}
+
+// ReadVersion returns the version that a server says it has, in the form of
+// [catalog.AllowedVersion], or "". It reports whether the answer says one at
+// all, also if it has another form. Only an answer to initialize has it in the
+// result. Since protocol 2026-07-28, it can be in the metadata of any answer.
+func ReadVersion(message []byte) (version string, said bool) {
+	for _, path := range [][]string{
+		{"result", "serverInfo", "version"},
+		{"result", "_meta", "io.modelcontextprotocol/serverInfo", "version"},
+	} {
+		at, ok, err := jsonedit.Find(message, path...)
+		if err != nil || !ok {
+			continue
+		}
+		text, err := jsontext.AppendUnquote(nil, at.Of(message))
+		if err != nil {
+			return "", true
+		}
+		return catalog.AllowedVersion(string(text)), true
+	}
+	return "", false
 }
 
 // page is an answer to tools/list, with the places of its parts.
