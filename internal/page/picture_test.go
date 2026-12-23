@@ -17,7 +17,8 @@ import (
 var update = flag.Bool("update", false, "write the picture of the README again")
 
 // The picture in the README is the page about the dangerous change of the demo,
-// with its real words and its real look.
+// with its details open, its real words and its real look. Its end is cut off,
+// as in a browser.
 func TestReadmePicture(t *testing.T) {
 	const file = "../../docs/images/review.svg"
 	c, err := demo.Find(demo.Attack)
@@ -28,7 +29,7 @@ func TestReadmePicture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := picture(t, describe(result.Review, About{Command: GuardReview, App: "Claude Code", Frozen: true}))
+	want := picture(t, describe(result.Review, About{Command: GuardReview, App: "Claude Code"}))
 	if *update {
 		if err := os.WriteFile(file, want, 0o644); err != nil {
 			t.Fatal(err)
@@ -51,7 +52,7 @@ func TestReadmePicture(t *testing.T) {
 // what that card needs, and fails for anything else instead of leaving it out.
 func picture(t *testing.T, c content) []byte {
 	t.Helper()
-	const width, height = 760, 756
+	const width, height = 760, 900
 	if len(c.Cards) != 1 || c.Digest != "" {
 		t.Fatal("the picture can show only one card")
 	}
@@ -72,7 +73,17 @@ func picture(t *testing.T, c content) []byte {
 	}
 
 	p(`<header><div class="wide"><strong>MCPstet</strong><span class="soft">%s</span></div></header>`+"\n", c.Step)
-	p(`<main><div class="wide" id="view"><h1>%s</h1><div><p class="lead">%s</p><p class="counts">%s</p></div>`+"\n", c.Title, c.Lead, c.Counts)
+	words := func(s sentence) {
+		for i, text := range strings.Split(s.Text, "%q") {
+			if i > 0 {
+				names(s.Names[i-1 : i])
+			}
+			p("%s", text)
+		}
+	}
+	p(`<main><div class="wide" id="view"><p class="level %s">%s</p><div><h1>%s</h1><p class="lead">`, string(c.Level), c.Label, c.Title)
+	words(c.Lead)
+	p("</p></div>\n")
 	for _, n := range c.Notes {
 		if n.Label != "" || len(n.Tools) > 0 {
 			t.Fatalf("the picture cannot show the note %+v", n)
@@ -80,12 +91,30 @@ func picture(t *testing.T, c content) []byte {
 		p(`<p class="tell">%s.</p>`+"\n", strings.TrimSuffix(n.Text, "."))
 	}
 
+	p(`<dl class="answers high">`)
+	for _, a := range c.Answers {
+		if a.More != "" {
+			t.Fatalf("the picture cannot show %+v", a)
+		}
+		p(`<div><dt>%s</dt><dd>`, a.Question)
+		for _, l := range a.Lines {
+			p(`<p class="%s">`, string(l.Level))
+			words(l)
+			p(`</p>`)
+		}
+		p("</dd></div>\n")
+	}
+	if c.Main != "no" {
+		t.Fatal("the picture cannot suggest ", c.Main)
+	}
+	p(`</dl><div class="acts"><button class="main">%s</button><button>Hide the details</button><button>%s</button></div>`+"\n", c.No, c.Yes)
+
 	card := c.Cards[0]
 	if card.Title != "" || card.Group != "" || card.Via != "" || len(card.Tools) != 1 || !card.High {
 		t.Fatalf("the picture cannot show the card %+v", card)
 	}
 	tool := card.Tools[0]
-	p(`<div class="review"><section class="card high"><div class="title"><h2><span class="name">%s</span></h2><span class="soft">%s</span></div>`+"\n", tool.Name, card.State)
+	p(`<div id="details"><div class="review"><section class="card high"><div class="title"><h2><span class="name">%s</span></h2><span class="soft">%s</span></div>`+"\n", tool.Name, card.State+map[bool]string{true: ", frozen"}[card.Frozen])
 	for _, w := range card.Warnings {
 		if !w.High || len(w.Matches) > 0 {
 			t.Fatalf("the picture cannot show the warning %+v", w)
@@ -140,18 +169,7 @@ func picture(t *testing.T, c content) []byte {
 	if tool.Hint != "" {
 		p(`<p>%s</p>`, tool.Hint)
 	}
-	p("</div>\n</section></div></div></main>\n")
-
-	p(`<footer><div class="wide"><p>`)
-	for _, f := range c.Found {
-		if !f.High || f.More > 0 {
-			t.Fatalf("the picture cannot show %+v", f)
-		}
-		p(`<span class="high">%s: `, f.Label)
-		names(f.Names)
-		p(`.</span> `)
-	}
-	p(`%s</p><button class="main">%s</button><button>%s</button></div></footer>`, c.Sum, c.No, c.Yes)
+	p("</div>\n</section></div></div></div></main>\n")
 
 	var styles []byte
 	for _, name := range []string{"files/page.css", "files/cards.css"} {

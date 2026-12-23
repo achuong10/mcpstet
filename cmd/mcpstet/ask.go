@@ -54,7 +54,7 @@ func (a app) ask(r display.Review, about page.About) error {
 		}
 	}
 	r.Color = a.color
-	c := conversation{app: a, r: r, opened: make([]bool, len(r.Items))}
+	c := conversation{app: a, r: r, summary: about.Summary(r), opened: make([]bool, len(r.Items))}
 	err := c.run()
 	switch {
 	case err == nil:
@@ -78,8 +78,9 @@ func (a app) notAnswered(err error) error {
 // conversation is one review of a list.
 type conversation struct {
 	app
-	r      display.Review
-	opened []bool
+	r       display.Review
+	summary display.Summary
+	opened  []bool
 
 	width, height int
 	// page is the page of the overview, and more reports another one after it.
@@ -104,7 +105,10 @@ func (c *conversation) resize() {
 }
 
 func (c *conversation) run() error {
-	draw, wrong := true, 0
+	if err := c.opening(); err != nil {
+		return err
+	}
+	draw, wrong := false, 0
 	for {
 		if draw {
 			if err := c.overview(); err != nil {
@@ -184,6 +188,17 @@ func (c *conversation) say(format string, args ...any) error {
 func (c *conversation) item(input string) (int, bool) {
 	n, err := strconv.Atoi(input)
 	return n - 1, err == nil && n >= 1 && n <= len(c.r.Items) && strconv.Itoa(n) == input
+}
+
+// opening draws the summary, which is the first screen.
+func (c *conversation) opening() error {
+	c.resize()
+	width := c.width
+	if !c.paged() {
+		width = 0
+	}
+	_, err := c.pager(c.r.QuestionRows(width)).show(c.r.Opening(c.summary, width))
+	return err
 }
 
 // overview draws the page of the overview that the reader is on.

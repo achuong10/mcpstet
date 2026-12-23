@@ -134,6 +134,23 @@ func TestApproving(t *testing.T) {
 	}
 }
 
+// The summary is the first screen, and every later one is the overview.
+func TestSummaryComesFirst(t *testing.T) {
+	r := changes(t, "tickets")
+	for _, size := range [][2]int{{80, 24}, {40, 12}, {-1, -1}} {
+		_, shown, _ := play(r, &player{inputs: []string{"", "more"}, width: size[0], height: size[1]})
+		screens := strings.Split(shown, r.Question())
+		if !strings.Contains(screens[0], "What to do") || strings.Contains(screens[0], "[1] ") || strings.Contains(strings.Join(screens[1:], ""), "What to do") || !strings.Contains(shown, "[1] ") {
+			t.Errorf("%v:\n%s", size, shown)
+		}
+	}
+	// "more" goes to the first page, not past it.
+	_, shown, _ := play(r, &player{inputs: []string{"more"}})
+	if screens := strings.Split(shown, r.Question()); !strings.Contains(screens[1], "\n[1] ") {
+		t.Errorf("%s", shown)
+	}
+}
+
 // Whatever is on the screen, Ctrl+C and the end of input stop the review.
 func TestStoppingAtEveryPrompt(t *testing.T) {
 	for _, inputs := range [][]string{{}, {"1"}, {"3"}, {"3", ""}, {"all"}, {"all", ""}, {"list"}, {"x"}, {"tickets"}, {"more"}, {"1", ""}} {
@@ -203,7 +220,7 @@ func TestOnlyRemovedTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	for input, want := range map[string]int{"tickets": 0, "q": 4} {
-		if code, shown, _ := play(r, &player{inputs: []string{input}}); code != want || !strings.Contains(shown, "[1] gone  \"b\"\n") {
+		if code, shown, _ := play(r, &player{inputs: []string{"", input}}); code != want || !strings.Contains(shown, "[1] gone  \"b\"\n") {
 			t.Errorf("%s: exit %d\n%s", input, code, shown)
 		}
 	}
@@ -218,9 +235,9 @@ func TestPagesOfItems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Three pages, then the first one again.
-	_, shown, _ := play(r, &player{inputs: []string{"more", "", "more", "more", "more", "more"}})
-	screens := strings.Split(shown, r.Question())
+	// The summary, three pages, and then the first one again.
+	_, shown, _ := play(r, &player{inputs: []string{"", "more", "", "more", "more", "more", "more"}})
+	screens := strings.Split(shown, r.Question())[1:]
 	first := func(k int) string {
 		_, rest, _ := strings.Cut(screens[k], "\n[")
 		number, _, _ := strings.Cut(rest, "]")
@@ -243,13 +260,13 @@ func TestPagesOfItems(t *testing.T) {
 	}
 
 	// Another size starts at the first page, and keeps what was opened.
-	resized := &player{inputs: []string{"5", "", "more", ""}, before: func(p *player) {
+	resized := &player{inputs: []string{"", "5", "", "more", ""}, before: func(p *player) {
 		if len(p.inputs) == 1 {
 			p.width, p.height = 100, 30
 		}
 	}}
 	_, shown, _ = play(r, resized)
-	screens = strings.Split(shown, r.Question())
+	screens = strings.Split(shown, r.Question())[1:]
 	if first(2) == "1" || first(3) != "1" || !strings.Contains(screens[3], "Not opened yet: 59 of 60") {
 		t.Errorf("after a new size:\n%s", screens[3])
 	}

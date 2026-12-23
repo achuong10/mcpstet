@@ -157,6 +157,6 @@ func Check(before, after *catalog.Catalog) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	result.Review, err = display.Subject{Server: Server, Approved: before, List: candidate, Notes: notes}.Review()
+	result.Review, err = display.Subject{Server: Server, Approved: before, List: candidate, Notes: notes, Held: true}.Review()
 	return result, err
 }

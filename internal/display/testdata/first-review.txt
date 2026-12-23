@@ -5,7 +5,7 @@ Notices: 2, in [1] [2]
 [1] "fill_form"  new, does not rule out deleting
       notice: mentions passwords or keys
 [2] "take_snapshot"  new, does not rule out deleting
-      notice: orders the model to do something
+      notice: orders the AI to do something
 
 The other 31 tools:
 Does not rule out deleting  23  [3] "click" [4] "close_page" [5] "drag" +20

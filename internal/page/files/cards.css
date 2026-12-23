@@ -25,6 +25,7 @@
 
   & .card { background: var(--r-card); border: 1px solid var(--r-line); border-radius: .75rem; padding: 1.1rem 1.25rem; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; overflow: visible; }
   & .card.high { border: 2px solid var(--r-high); }
+  & .card.look { border: 2px solid var(--r-notice); }
   & .card > .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; padding: 0; border: 0; }
   & h2 { font-size: 1.15rem; line-height: 1.35; }
   & h3 { font-size: .9rem; font-weight: 600; color: var(--r-soft); }

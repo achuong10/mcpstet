@@ -68,7 +68,7 @@ Published for each kind: how many were held, blocked, named by a finding in the 
 
 ## Measuring the summary and the reviewer (designed)
 
-This decides whether the [summary](quiet.md#the-summary) is short enough, and whether the [AI reviewer](reviewer.md) may let anything through. All targets are proposals from 2026-12-23, set before the first run.
+This decides whether the [summary](quiet.md#the-summary-built) is short enough, and whether the [AI reviewer](reviewer.md) may let anything through. All targets are proposals from 2026-12-23, set before the first run.
 
 **A machine measures,** on the `held-out` half after everything was set on `tuning`:
 

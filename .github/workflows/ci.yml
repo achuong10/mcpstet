@@ -42,7 +42,9 @@ jobs:
         run: |
           go generate ./cmd/mcpstet
           test -z "$(git status --porcelain -- cmd/mcpstet)" || { git status --short; echo "::error::run go generate ./cmd/mcpstet and commit the result"; exit 1; }
-      - run: go test -race ./...
+      # The race detector makes the tests with very large files many times slower,
+      # and the default limit is 10 minutes for each package.
+      - run: go test -race -timeout 30m ./...
       - run: go test ./internal/catalog -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s
       - run: go test ./internal/diff -run '^$' -fuzz '^FuzzCompare$' -fuzztime 20s
       - run: go test ./internal/words -run '^$' -fuzz '^FuzzWordEdits$' -fuzztime 20s

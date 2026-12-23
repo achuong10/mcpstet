@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"io"
+	"iter"
 	"runtime"
 	"slices"
 	"strings"
@@ -44,6 +45,10 @@ type Item struct {
 	// twin is the same number, above 0, for all tools with exactly the same
 	// change. They stand next to each other and share one title.
 	twin int
+	// claims is what a new tool says about itself, or "".
+	claims ability.Kind
+	// frozen is set if the guard keeps it from being used until a person decides.
+	frozen bool
 	// hidden counts hidden characters, and refs schemas that are elsewhere.
 	hidden, refs int
 	// source is what [Review.Cards] makes a card from.
@@ -76,6 +81,35 @@ func (it Item) High() bool {
 	return slices.ContainsFunc(it.Findings, func(f Finding) bool { return f.High })
 }
 
+// every returns all lines, also those that one line only counts.
+func (it Item) every() iter.Seq[ability.Line] {
+	return func(yield func(ability.Line) bool) {
+		for _, l := range it.Lines {
+			if l.Others == nil && !yield(l) {
+				return
+			}
+			for _, other := range l.Others {
+				if !yield(other) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// saysDeleting reports whether an approved tool newly says that it can delete.
+func (it Item) saysDeleting() bool {
+	if it.Title != "" || it.source.before == nil || it.source.after == nil {
+		return false
+	}
+	before, _ := ability.Says(it.source.before)
+	after, _ := ability.Says(it.source.after)
+	return after == ability.MayDelete && before != after
+}
+
+// Frozen reports whether the item cannot be used until a person decides.
+func (it Item) Frozen() bool { return it.frozen }
+
 // Subject is what a person decides about in one review.
 type Subject struct {
 	Server string
@@ -88,7 +122,17 @@ type Subject struct {
 	// Results are the definitions found in results, in order.
 	Results []Definition
 	Notes   []Note
+	// Held means that the guard holds these changes, so the dangerous ones are
+	// frozen.
+	Held bool
 }
+
+// Titles of the items that are not about one tool.
+const (
+	TitleInstructions = "instructions"
+	TitleStart        = "how it starts"
+	TitleGone         = "gone"
+)
 
 // Definition is a tool that another tool returned in its results.
 type Definition struct {
@@ -111,7 +155,7 @@ func (s Subject) Review() (Review, error) {
 	if err != nil {
 		return Review{}, err
 	}
-	b := builder{first: r.First, allLoaders: s.Start != nil, budget: new(words.Budget)}
+	b := builder{first: r.First, allLoaders: s.Start != nil, held: s.Held, budget: new(words.Budget)}
 	_, err = render(func(w io.Writer) {
 		b.screen = w.(*screen)
 		if s.Start != nil {
@@ -153,14 +197,15 @@ func (s Subject) Review() (Review, error) {
 
 // findTwins marks the changed tools that have exactly the same change, and
 // returns the place of every item: its own, or that of its first twin. A tool
-// with a high finding always stands alone, and so does one from a result.
+// with a high finding about its text always stands alone, and so does one from a result.
 func findTwins(items []Item) []int {
 	places := make([]int, len(items))
 	first := map[[sha256.Size]byte]int{}
 	for i := range items {
 		places[i] = i
 		it := &items[i]
-		if it.Title != "" || it.State != "changed" || it.Via != "" || it.High() {
+		alone := func(f Finding) bool { return f.High && f.Rule != rulePermissionHint }
+		if it.Title != "" || it.State != "changed" || it.Via != "" || slices.ContainsFunc(it.Findings, alone) {
 			continue
 		}
 		key := it.sameness()
@@ -196,9 +241,11 @@ type builder struct {
 	first bool
 	// allLoaders points out every tool that loads others.
 	allLoaders bool
-	budget     *words.Budget
-	counts     diff.Counts
-	items      []Item
+	// held means that what can be dangerous is frozen.
+	held   bool
+	budget *words.Budget
+	counts diff.Counts
+	items  []Item
 }
 
 // toolChange is one new or changed tool.
@@ -242,7 +289,7 @@ func (b *builder) add(approved, list *catalog.Catalog, results []toolChange) {
 	b.instructions(c)
 
 	before, after := byName(approved.Tools), byName(list.Tools)
-	gone := Item{Title: "gone", rank: rankLast}
+	gone := Item{Title: TitleGone, rank: rankLast}
 	var tools []toolChange
 	for changes := range c.byTool() {
 		name := changes[0].Tool
@@ -315,9 +362,10 @@ func (b *builder) instructions(c Comparison) {
 	found := risk.Instructions(change.After, change.Before)
 	it := Item{
 		source:   source{before: change.Before, after: change.After, found: found},
-		Title:    labelInstructions,
+		Title:    TitleInstructions,
 		Lines:    ability.Instructions(change.After, change.Before, found, b.budget),
 		Findings: FromRisk(found),
+		frozen:   b.held && risk.Freezes(found),
 	}
 	switch {
 	case change.Before == nil:
@@ -339,6 +387,8 @@ func (b *builder) instructions(c Comparison) {
 func (b *builder) tool(c toolChange) {
 	t, old, changes, found := c.tool, c.old, c.changes, c.found
 	it := Item{Names: []string{t.Name}, Via: c.via, Behind: c.behind, State: "changed", source: source{after: t.Definition, found: found}}
+	// The guard refuses what differs in a result in another way.
+	it.frozen = b.held && c.via == "" && risk.Freezes(found)
 	if old == nil {
 		it.State = "new"
 	} else {
@@ -347,7 +397,7 @@ func (b *builder) tool(c toolChange) {
 	for _, l := range ability.Tool(t, old, found, b.budget) {
 		switch l.Kind {
 		case ability.MayDelete, ability.NotRuledOut, ability.OnlyAdds, ability.OnlyReads:
-			it.Hint, it.group, it.rank = l.What, l.Kind, l.Kind.Rank()
+			it.Hint, it.claims, it.group, it.rank = l.What, l.Kind, l.Kind, l.Kind.Rank()
 			continue
 		case ability.Text:
 			if b.first {
@@ -361,6 +411,10 @@ func (b *builder) tool(c toolChange) {
 		found = append(found, risk.Finding{Rule: ruleLoadsTools, Tool: t.Name})
 	}
 	it.Findings = FromRisk(found)
+	for i, f := range it.Findings {
+		// It is as dangerous as a high one where it freezes the tool.
+		it.Findings[i].High = f.High || it.frozen && f.Rule == rulePermissionHint
+	}
 	if !b.first || len(found) > 0 {
 		it.group = ""
 	}

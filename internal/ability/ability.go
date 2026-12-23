@@ -94,6 +94,8 @@ type Line struct {
 	// screen with rows to spare. It is nil if that is more than a screen holds.
 	// The same part is in it once.
 	Whole []string
+	// Others are the lines that this one only counts, without their Tool.
+	Others []Line
 }
 
 // line is a Line with what decides its place among others of its kind.
@@ -212,6 +214,8 @@ func (c *comparison) finish() []Line {
 			last := Line{Kind: Other, Tool: c.tool, What: fmt.Sprintf("%d more changes", len(c.lines)-i)}
 			for _, l := range c.lines[i:] {
 				last.Paths = append(last.Paths, l.Paths...)
+				l.Tool = ""
+				last.Others = append(last.Others, l.Line)
 			}
 			return append(lines, last)
 		}

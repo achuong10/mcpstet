@@ -25,8 +25,6 @@ const (
 	maxLabeledLine = 100
 )
 
-const labelInstructions = "instructions"
-
 // errTooLong means no person could review the output anyway.
 var errTooLong = fmt.Errorf("the review would be larger than %d MiB", maxReviewBytes>>20)
 

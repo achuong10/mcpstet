@@ -101,7 +101,7 @@ func TestSameListNote(t *testing.T) {
 		"variable": strings.Replace(d.entry(), `{"args"`, `{"env":{"A":"b"},"args"`, 1),
 	} {
 		file := d.put(`{"mcpServers": {"`+name+`": `+entry+`}}`, "other.json")
-		if got := d.expect(4, d.guard([]string{"y"}, "on", "--config", file), "first review, 2 tools"); strings.Contains(got.stdout, "Same list") {
+		if got := d.expect(4, d.guard([]string{"y", ""}, "on", "--config", file), "first review, 2 tools"); strings.Contains(got.stdout, "Same list") {
 			t.Errorf("%s: %s", name, got.stdout)
 		}
 	}
@@ -197,7 +197,7 @@ func TestReviewNamesTheApp(t *testing.T) {
 			// The app writes its own copy of the settings again.
 			d.write(file, d.list("tickets"))
 			d.expect(0, d.guard(nil, append([]string{"status"}, args[1:]...)...), "not protected     tickets")
-			d.expect(0, d.guard([]string{"y", "tickets"}, args...), "tickets: 2 the same\n", "[1] how it starts", "Not opened yet: 1 of 1")
+			d.expect(0, d.guard([]string{"y", "", "tickets"}, args...), "tickets: 2 the same\n", "[1] how it starts", "Not opened yet: 1 of 1")
 		})
 	}
 }

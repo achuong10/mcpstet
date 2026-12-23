@@ -11,7 +11,7 @@ func TestChanges(t *testing.T) {
 	want := map[string]struct{ state, text string }{
 		"fix":   {Held, `new text "Read"`},
 		"input": {Held, `new input "include_attachments", boolean, optional`},
-		Attack:  {Frozen, "DANGER: tells the model to keep something from you"},
+		Attack:  {Frozen, "DANGER: tells the AI to keep something from you"},
 	}
 	changes := Changes()
 	if len(changes) != len(want) {

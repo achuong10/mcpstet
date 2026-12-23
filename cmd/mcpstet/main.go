@@ -366,7 +366,7 @@ func (a app) approve(store *baseline.Store, in input, candidate *catalog.Catalog
 
 // digestNote lets the reader compare the list under review with the one in CI.
 func digestNote(candidate *catalog.Catalog) display.Note {
-	return display.Note{Label: display.NoteCandidate, Text: candidate.Digest()}
+	return display.Note{Label: display.NoteCandidate, Text: candidate.Digest(), Detail: true}
 }
 
 // load reads a baseline. It also returns it as it was in the file, so approve

@@ -29,8 +29,12 @@ type Card struct {
 	Title string `json:"title"`
 	State string `json:"state"`
 	// Group is the heading that it shares with others in a first review.
-	Group    string    `json:"group"`
+	Group string `json:"group"`
+	// High is set for what may be dangerous, Frozen if it cannot be used until
+	// a person decides, and Look if it is something else to look at first.
 	High     bool      `json:"high"`
+	Frozen   bool      `json:"frozen"`
+	Look     bool      `json:"look"`
 	Tools    []About   `json:"tools"`
 	Via      string    `json:"via"`
 	Behind   string    `json:"behind"`
@@ -121,20 +125,24 @@ func (r Review) Cards() []Card {
 			last.Tools = append(last.Tools, it.about())
 			continue
 		}
-		cards = append(cards, it.card(budget))
+		c := it.card(budget)
+		if !r.First && it.claims == ability.MayDelete {
+			c.Warnings = append(c.Warnings, Warning{What: "Says it can delete or overwrite", Why: "Your AI can use it after you approve.", Matches: []string{}})
+		}
+		cards = append(cards, c)
 	}
 	return cards
 }
 
 func (it Item) card(budget *words.Budget) Card {
-	c := Card{State: it.State, High: it.High(), Via: Clean(it.Via), Behind: Clean(it.Behind), Group: groupTitle(it.group), Tools: []About{}, Parts: []Part{}, Says: []string{}, Raw: string(it.Full)}
+	c := Card{State: it.State, High: it.level() == LevelHigh, Frozen: it.frozen, Look: it.level() == LevelLook, Via: Clean(it.Via), Behind: Clean(it.Behind), Group: groupTitle(it.group), Tools: []About{}, Parts: []Part{}, Says: []string{}, Raw: string(it.Full)}
 	src := it.source
 	var edits []Edit
 	switch {
 	case src.start != nil:
 		c.Title = "How it starts"
 		c.Parts, c.Says = src.start.parts()
-	case it.Title == labelInstructions:
+	case it.Title == TitleInstructions:
 		c.Title = "Instructions for your AI"
 		var before, after jsontext.Value
 		if src.before != nil {
@@ -607,7 +615,11 @@ func plainType(v jsontext.Value) string {
 	if v.Kind() != '"' {
 		return ""
 	}
-	switch catalog.Text(v) {
+	return plainWord(catalog.Text(v))
+}
+
+func plainWord(kind string) string {
+	switch kind {
 	case "string":
 		return "text"
 	case "integer":
@@ -688,7 +700,7 @@ type kindsByPath map[jsontext.Pointer]map[ability.Kind]bool
 
 func (it Item) kindsByPath() kindsByPath {
 	k := kindsByPath{}
-	for _, line := range it.Lines {
+	for line := range it.every() {
 		for _, p := range line.Paths {
 			if k[p] == nil {
 				k[p] = map[ability.Kind]bool{}

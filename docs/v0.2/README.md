@@ -43,7 +43,7 @@ The guard decided what is held and what is blocked. Since 2026-12-23, [quiet](qu
 | --- | --- | --- |
 | [review.md](review.md) | What a change makes possible, the one-screen review, and approving | built |
 | [page.md](page.md) | The review as a page in the browser | built |
-| [quiet.md](quiet.md) | What waits, what is frozen, the summary and the list | designed |
+| [quiet.md](quiet.md) | What waits, what is frozen, the summary and the list | built, apart from the list |
 | [reviewer.md](reviewer.md) | The AI reviewer, what it may let through, and tools for agents | designed |
 | [apps.md](apps.md) | Finding and protecting servers in Claude Code, Claude Desktop and Cursor | built, not tried by hand yet |
 | [evaluation.md](evaluation.md) | Measuring the review on real changes, and publishing the result | built and [published](../EVALUATION.md). Measuring the summary and the reviewer is designed |

@@ -451,7 +451,9 @@ func (a app) protect(s configured, read *reading, program string, in guardInput,
 	start := startOf(s.Server)
 	// The command itself, since it can hold what the settings only refer to.
 	start.Package = risk.Package(read.command)
-	review, err := display.Subject{Server: label, Approved: approved, List: list, Start: &start, Notes: notes}.Review()
+	// Open sessions freeze what is dangerous, if the guard is in front already.
+	held := approved != nil && s.Guard != nil
+	review, err := display.Subject{Server: label, Approved: approved, List: list, Start: &start, Notes: notes, Held: held}.Review()
 	if err != nil {
 		return invalid(err)
 	}
@@ -781,13 +783,13 @@ func (a app) reviewHeld(id, label string, about page.About) (bool, error) {
 	listed := len(held.Tools) > 0 || held.Instructions != nil
 	loaders := newLoaders(state)
 	notes := partlyNote(loaders)
-	about.Frozen = state.Dangerous().Count() > 0
-	if about.Frozen {
+	frozen := state.Dangerous().Count() > 0
+	if frozen {
 		notes = append(notes, display.FrozenNote(label))
 	}
 	review, err := display.Subject{
 		Server: label, Approved: approved, List: candidate,
-		Results: definitions(recorded, held.Definitions), Notes: notes,
+		Results: definitions(recorded, held.Definitions), Notes: notes, Held: true,
 	}.Review()
 	if err != nil {
 		return true, invalid(err)
@@ -795,7 +797,7 @@ func (a app) reviewHeld(id, label string, about page.About) (bool, error) {
 	if err := a.ask(review, about); err != nil {
 		switch {
 		case !errors.Is(err, errDeclined):
-		case about.Frozen:
+		case frozen:
 			a.tab.say("A part of "+label+" stays frozen", "Your AI cannot use what may be dangerous. The rest keeps working as you approved it.", "Use an earlier version of the server, remove it, or report the text to its maker. If the server is fixed, run mcpstet guard on "+label+" to read it again.")
 		default:
 			a.tab.say(label+" keeps waiting", "Your AI does not get these changes. Its tools work as you approved them.", "To decide later, run mcpstet guard review "+label+".")
