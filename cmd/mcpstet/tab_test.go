@@ -22,6 +22,11 @@ type browser struct {
 	yes []bool
 	// before runs before each decision, with the link and the review.
 	before func(link, review string)
+	// pick answers each list with what to send, or nil to send nothing.
+	pick func(n int, list string) map[string]any
+	// refused are the answers to picks that the program refused.
+	refused []string
+	lists   []string // as JSON
 
 	mu      sync.Mutex
 	links   []string
@@ -83,6 +88,28 @@ func (b *browser) follow(link string) {
 		number, _ := jsonv2.Marshal(now.Version)
 		after = string(number)
 		switch now.Kind {
+		case "list":
+			code, list := send(link, in.Session, "/api/review/"+now.Review, nil)
+			if code != 200 {
+				continue
+			}
+			b.mu.Lock()
+			b.lists = append(b.lists, string(list))
+			n := len(b.lists)
+			b.mu.Unlock()
+			if b.pick == nil {
+				continue
+			}
+			for body := b.pick(n, string(list)); body != nil; body = b.pick(n, string(list)) {
+				body["review"] = now.Review
+				code, answer := send(link, in.Session, "/api/pick", body)
+				if code == 200 {
+					break
+				}
+				b.mu.Lock()
+				b.refused = append(b.refused, strings.TrimSpace(string(answer)))
+				b.mu.Unlock()
+			}
 		case "end":
 			b.mu.Lock()
 			b.ends = append(b.ends, string(body))

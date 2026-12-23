@@ -718,7 +718,7 @@ func TestImportRules(t *testing.T) {
 			case "os/exec":
 				allowed = strings.HasPrefix(rel, "internal/guard/") || rel == "internal/page/browser.go"
 			case module + "internal/guard":
-				allowed = rel == "cmd/mcpstet/guard.go"
+				allowed = rel == "cmd/mcpstet/guard.go" || rel == "cmd/mcpstet/review.go"
 			case "os":
 				allowed = !strings.HasPrefix(rel, "internal/gate/")
 			}

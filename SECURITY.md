@@ -34,6 +34,9 @@ These are security bugs:
 
 - Approving from the summary with one click, without opening the details. That is intended,
   unless MCPstet recognized something as dangerous.
+- `Approve all` in the list of `guard review`, which approves several servers without opening
+  any of them. It is offered only for changes in which the rules found nothing unusual, and
+  never for something frozen.
 - A server that behaves differently while its tool list stays the same.
 - Someone who can already change both the baseline and the code-owner rules.
 - A program that runs as you and changes the guard's approvals or the client's settings.

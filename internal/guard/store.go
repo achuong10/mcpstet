@@ -426,6 +426,82 @@ func (s *Store) DropHeld(reviewed []byte) (bool, error) {
 	return true, s.setHeld(gate.Held{}, times{notified: t.notified}, time.Now())
 }
 
+// Settle writes what a person approved when they decided about a part of the
+// held changes, and takes that part out of them. The rest stays, with its
+// times. reviewed is as for [Store.Approve], and a nil c writes no approvals,
+// for a part that only has definitions from results. Both steps are one under
+// the lock, so that two reviews of one server cannot undo each other. err means
+// that nothing was approved. tidy means that it was, but that the held changes
+// could not be brought up to date. left is what is still held.
+func (s *Store) Settle(reviewed []byte, c *catalog.Catalog) (left gate.Held, tidy, err error) {
+	unlock, err := s.lock()
+	if err != nil {
+		return gate.Held{}, nil, err
+	}
+	defer unlock()
+	if c != nil {
+		if err := s.Approve(reviewed, c); err != nil {
+			return gate.Held{}, nil, err
+		}
+	}
+	left, tidy = s.decided()
+	return left, tidy, nil
+}
+
+// decided takes out of the held changes what is approved by now. The caller has
+// the lock.
+func (s *Store) decided() (gate.Held, error) {
+	held, t, _, err := s.saved()
+	if err != nil {
+		return gate.Held{}, err
+	}
+	approved, _, err := s.Approved()
+	if err != nil {
+		return gate.Held{}, err
+	}
+	found, err := s.Found()
+	if err != nil {
+		return gate.Held{}, err
+	}
+	var left gate.Held
+	for _, part := range (gate.State{Approved: approved, Held: held, Found: found}).Parts() {
+		left.Tools = append(left.Tools, part.Tools...)
+		left.Definitions = append(left.Definitions, part.Definitions...)
+		if part.Instructions != nil {
+			left.Instructions = part.Instructions
+		}
+	}
+	slices.SortFunc(left.Tools, func(a, b catalog.Tool) int { return strings.Compare(a.Name, b.Name) })
+	return left, s.setHeld(left, t, time.Now())
+}
+
+// Since is when the oldest of the held changes was first seen, or zero if
+// nothing is held.
+func (s *Store) Since() time.Time {
+	held, t, _, err := s.saved()
+	if err != nil {
+		return time.Time{}
+	}
+	now := time.Now()
+	var keys []string
+	for _, tool := range held.Tools {
+		keys = append(keys, toolKey(tool))
+	}
+	if held.Instructions != nil {
+		keys = append(keys, instructionsKey(held.Instructions))
+	}
+	for _, d := range held.Definitions {
+		keys = append(keys, definitionKey(d))
+	}
+	var oldest time.Time
+	for _, key := range keys {
+		if at := t.first(key, now); oldest.IsZero() || at.Before(oldest) {
+			oldest = at
+		}
+	}
+	return oldest
+}
+
 func encodeHeld(id string, h gate.Held, at times, now time.Time) ([]byte, error) {
 	doc := heldDocument{FormatVersion: heldFormat, Server: id, Tools: []heldTool{}, Notified: at.notified}
 	since := func(key string) time.Time { return at.first(key, now).UTC() }

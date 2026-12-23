@@ -231,18 +231,18 @@ A project's `.mcp.json` is shared through Git, and teammates may not have MCPste
 
 ## Reviewing (built)
 
-`guard review [server]` goes through the servers with held changes. It does not start any server.
+`guard review [server]` goes through what is held. Without a server it shows [one list](v0.2/quiet.md#the-list-built) of all of it first. It does not start any server. What is frozen is decided one item at a time, and the rest of a server together, so the steps below are about one such part.
 
-1. Load the approvals and the held changes once. Build the new list from that copy: the approved list with the held items put in. Changed definitions found inside results, and screens, are items of their own.
+1. Load the approvals and the held changes once. Build the new list from that copy: the approved list with the held items of this part put in. Changed definitions found inside results, and screens, are items of their own.
 2. Show it on [one screen](v0.2/review.md), as `snapshot` and `approve` do. A new or changed tool that matches `loads-tools` for the first time gets the same note as in `guard on`.
 3. Ask for the server name, under the existing [confirmation rules](DESIGN.md#writing-and-confirmation). An item that is frozen or has a high finding has to be opened first.
-4. Write that same copy with the existing replace step, which stops if the approvals changed meanwhile. Check that before the first file is written too. Write `found.json` and `screens.json` first and `approved.json` last. If it is interrupted, the held changes are still there, and the review can be run again.
+4. Write that same copy with the existing replace step, which stops if the approvals changed meanwhile. Check that before the first file is written too, and that all of the part is still held with the content that was shown. Write `found.json` and `screens.json` first and `approved.json` last. If it is interrupted, the held changes are still there, and the review can be run again.
 5. Leave out held definitions that are approved already, such as after an interruption. If nothing else is held, delete the file without a question.
-6. Delete the held changes only if the file still holds what was reviewed. Newer changes stay held. `guard on` does the same with what was held before it read the server, and says so if there is more.
+6. Take out of the held changes what is approved now. Other parts and newer changes stay held, and the review says so if something is newer. `guard on` deletes the held changes only if the file still holds what was held before it read the server, and says so if there is more.
 
 `guard review <server> --seen` shows the definitions that are not reviewed yet as new tools, and marks exactly those as reviewed.
 
-Any other answer leaves everything held. `guard on <server>` for a protected server reads its current tools again, shows the full difference including removed tools, and replaces both the approvals and the held changes. That is the way out when something was frozen and the server has since been fixed. `guard status` and the review say so. A review with something frozen is approved as a whole, like any other. Deciding it apart from the rest is [step 8c](v0.2/slices.md#8c-the-list-of-what-waits).
+Any other answer leaves everything held. `guard on <server>` for a protected server reads its current tools again, shows the full difference including removed tools, and replaces both the approvals and the held changes. That is the way out when something was frozen and the server has since been fixed. `guard status` and the review say so. `guard on` for a protected server still approves what it read as a whole.
 
 ## Notifications (built)
 
@@ -276,7 +276,7 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 | --- | --- | --- |
 | `approved.json` | The [baseline format](DESIGN.md#baseline-file), with the id as `server` | `guard on`, `guard review` |
 | `found.json` | `formatVersion` 1, `server` and `definitions`: the tool that returned it (`via`), the inner `server` if any, `name`, `definition`, and `reviewed`, true or false | `guard run` adds new entries with `reviewed` false and never changes one. `guard review` adds or replaces one and sets it to true |
-| `changes.lock` | Empty. Locked while `found.json` or `held.json` is read and replaced, so sessions that are open at once lose none of their entries. After 2 seconds of waiting, both count as not writable, but something newly frozen is saved without the lock, unless the file was replaced since it was read, and then once more with it. Whoever gets the lock removes temporary files of `found.json` that a killed program left | `guard run`, `guard on`, `guard review` |
+| `changes.lock` | Empty. Locked while `found.json` or `held.json` is read and replaced, and while `guard review` writes an approval and takes it out of the held changes, so sessions that are open at once lose none of their entries. After 2 seconds of waiting, both count as not writable, but something newly frozen is saved without the lock, unless the file was replaced since it was read, and then once more with it. Whoever gets the lock removes temporary files of `found.json` that a killed program left | `guard run`, `guard on`, `guard review` |
 | `screens.json` | `formatVersion` 1, `server` and `screens`: `uri`, `sha256`, `bytes` and the three address lists | `guard on`, `guard review` |
 | `held.json` | `formatVersion` 1, `server`, `notified` with the time of the last notification, `tools` as baseline records, `definitions` and `screens` as above, and `instructions` only when they are held: the new text, or null if they are gone. Each item has `since`, the time when exactly this content was first seen, and the instructions have `instructionsSince` | `guard run` adds and removes. `guard on` and `guard review` clear. If `notified` is less than 7 days old, the file stays without items |
 

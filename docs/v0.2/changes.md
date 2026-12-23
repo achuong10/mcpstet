@@ -173,3 +173,16 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - The terminal says `Look at the changes before you approve.`, because nothing is marked there.
   - On the page the dangerous cards come first and then those that are worth a look. The terminal keeps its order, because its numbers belong to it.
 - Change 27, 2026-12-23: real use starts now, and what is left is built in another order. A review of the whole project on 2026-12-23 found that the guard had protected no real server yet, that nothing tells a person about a new tool, that a review does not help to say whether a change was expected, that approving means leaving the app, and that the best documented real attack changed code and not words. Steps 9a to 9e are new: real use and a preview build, the server's version in the summary, an experiment and a design for asking inside the app, and locking the version of a package. Step 8g comes before 8d, without the verdict and `mcpstet_hold`, which 8d and 8e add. Decisions 44 to 47 are new. The user approved it on 2026-12-23, with all of it in v0.2.0. The designs of 9c and 9e need their own yes.
+- Change 28, 2026-12-23: small gaps in the list, decided while building step 8c:
+  - A row of the list is one decision, not one server: each frozen tool, frozen instructions, and the rest of the server. The rest is in the group of its own level, so it can be in `Approve all`.
+  - With one decision in all, `guard review` opens it without a list. `Approve all` needs two open rows.
+  - The list has `Done for now`. What is open then keeps waiting, and the command exits 4.
+  - A row that was decided stays in the list without a button and says what happened.
+  - The title is `Nothing is frozen. These changes can wait.` if nothing is frozen, and leaves out `The rest can wait.` if everything is.
+  - A row says the first dangerous finding, or the one line of what is new, or else the title of its summary.
+  - An approval is refused if an item of it has another version by then. Before, the version that was shown was approved and the newer one stayed held. Items that came later for the same server do not stop it.
+  - The step above a review says `review 2 of 4` in `guard review`, because one server can have two.
+  - The rest of a server with something frozen has the note `What is frozen in this server is not part of this. You decide about it on its own.`
+  - `cmd/mcpstet/review.go` may import `internal/guard` too. It holds `guard review`, which was in `guard.go`.
+  - `guard review` writes an approval and takes it out of the held changes in one step under `changes.lock`, so two reviews of one server cannot undo each other. If only the second half fails, it says that the change is approved and that the list of what waits is not up to date.
+  - Known limit: every part of every server is drawn again after each decision, so a server with hundreds of frozen tools makes the list slow. Not measured.

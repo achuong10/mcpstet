@@ -54,6 +54,8 @@ async function follow() {
     clearTimeout(timer);
     if (now.kind === "review") {
       await start(now.review);
+    } else if (now.kind === "list") {
+      await list(now.review);
     } else if (now.kind === "end") {
       over = true;
       const [first, ...others] = now.results;
@@ -74,6 +76,7 @@ async function follow() {
 
 function stop() {
   for (const id of ["yes", "no", "anyway"]) if ($(id)) $(id).disabled = true;
+  for (const b of $("view").querySelectorAll(".pick")) b.disabled = true;
 }
 
 // words writes a fixed sentence with the names of a server in it.
@@ -115,6 +118,57 @@ async function start(id) {
     el("div", { id: "details", hidden: true }));
   title.focus();
   hold();
+}
+
+// list shows everything that waits, the most urgent first. Only the rows where
+// nothing unusual was found can be approved together.
+async function list(id) {
+  let l;
+  try {
+    l = await call(`api/review/${id}`);
+  } catch (e) {
+    if (e instanceof Refused) return; // Another state follows.
+    return end("The review ended", "If you had not approved it, nothing was written.", "The terminal says what happened.");
+  }
+  say(l.title, []);
+  review = { id, main: "" };
+  cards = undefined;
+  $("step").textContent = "";
+  document.title = `${l.title} - MCPstet`;
+  const title = $("view").querySelector("h1"), head = el("div", {});
+  title.replaceWith(head);
+  head.append(title, el("p", { class: "lead" }, l.lead));
+  const pick = body => () => { if (review && !review.sent) choose(body); };
+  $("view").append(...l.groups.filter(g => g.rows.length).map(g => {
+    const all = g.all.length ? el("button", { type: "button", id: "yes", class: "pick", "aria-describedby": "together", onclick: pick({ all: g.all }) }, `Approve all ${g.all.length}`) : null;
+    const together = g.rows.filter(r => g.all.some(a => a.row === r.id)).map(r => r.server);
+    return el("section", { class: "bucket" },
+      el("div", {}, el("h2", { class: `level ${g.level}` }, `${g.label} (${g.rows.filter(r => !r.decided).length})`), all),
+      all ? el("p", { class: "soft", id: "together" }, "Approves the changes of ", ...names(together), ". What arrives from now on still waits.") : null,
+      el("ul", { class: `waits ${g.level}` }, ...g.rows.map(r => el("li", {}, name(r.server),
+        r.decided ? el("span", { class: "soft" }, r.decided) : el("span", { id: `row-${r.id}` }, ...words(r.text)),
+        r.decided ? null : el("button", { type: "button", class: g.level === "high" ? "main pick" : "pick", "aria-label": `Look at it: ${r.server}, ${g.label}`, "aria-describedby": `row-${r.id}`, onclick: pick({ look: { row: r.id, version: r.version } }) }, "Look at it")))));
+  }), el("div", { class: "acts" }, el("button", { type: "button", class: "pick", onclick: pick({}) }, "Done for now")));
+  title.focus();
+  hold();
+}
+
+// choose sends what was picked on the list.
+async function choose(body) {
+  const { id } = review;
+  review.sent = true;
+  stop();
+  try {
+    await call("api/pick", { review: id, ...body });
+  } catch (e) {
+    if (over) return;
+    if (!(e instanceof Refused)) return end("The review ended", "The program did not confirm your choice. The terminal says what happened.");
+    // The list is not the one that the program has. Nothing was approved.
+    if (e.message === "version") {
+      review.sent = false;
+      broken();
+    }
+  }
 }
 
 // details opens or closes the cards. Opening goes to the first one, which is
@@ -166,7 +220,7 @@ function fill() {
 // hold keeps the button for a moment, so that neither a click meant for the
 // page before nor a second one approves something nobody saw.
 function hold() {
-  if (!review || review.sent) return;
+  if (!review || review.sent || !$("yes")) return;
   clearTimeout(timer);
   $("yes").disabled = true;
   const held = review;

@@ -23,6 +23,9 @@ command line or the report format; the baseline format changes only with a new
   dangerous, you also type the server's name. The page is served to your
   computer only. `--terminal` keeps the review in the terminal, and so do SSH and a computer
   without a browser.
+- `mcpstet guard review` without a server shows one list of everything that waits, the most
+  urgent first. `Approve all` approves the changes in which nothing unusual was found. A frozen
+  tool is decided on its own, so it does not hold up the other changes of its server.
 - `mcpstet demo` plays a change by a made-up server through the real checks. It changes
   nothing. `mcpstet` without a command says how to start.
 - Risk findings in the guard's reviews, for hidden text, orders to keep something from the

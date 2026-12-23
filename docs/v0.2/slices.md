@@ -38,7 +38,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 7e | The readings and the texts use the page | 7c | | 6a, 6b | Done (f9811cf). The readings stopped by [decision 42](decisions.md) |
 | 8a | Changed tools keep working | none | | 6a | Done (88b0e3b) |
 | 8b | The summary | 8a | | | Done (2b7186c) |
-| 8c | The list of what waits | 8b | | | to do |
+| 8c | The list of what waits | 8b | | | Done (7ee16d8) |
 | 8d | The AI reviewer gives an opinion | 8g, 9e, and 9d unless it is dropped | | | to do |
 | 8e | Letting short new wording through, built but not offered | 8d | | | to do |
 | 8f | Measuring the summary and the reviewer | 8e | | | to do |
