@@ -34,10 +34,7 @@ func (a app) agentOn(c computer, in guardInput) (int, error) {
 		if !s.TakesAgent() {
 			continue
 		}
-		err := s.Writable()
-		if err == nil && s.OtherAgent() {
-			err = clients.ErrOtherAgent
-		}
+		err := s.CheckAgent()
 		switch {
 		case err != nil:
 			code = a.unreadable([]clients.Problem{{App: s.App, File: s.File, Err: err}})
@@ -63,7 +60,7 @@ func (a app) agentOn(c computer, in guardInput) (int, error) {
 	if in.text {
 		a.say("\nWith --text it can also read new texts in full before you have approved them.\nThis is a risk: such a text can hold orders to your AI, and keeping those away\nfrom it is what the guard is for. MCPstet marks the texts as untrusted, but that\ndoes not stop an attack that is made for it.\n")
 	} else {
-		a.say("It gets names and fixed words, and no new text of a server.\n")
+		a.say("It gets names and fixed words, and no other new text of a server.\n")
 	}
 	a.say("\n")
 	if err := a.goOn("stopped; nothing was written"); err != nil {

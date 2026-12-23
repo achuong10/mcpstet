@@ -95,7 +95,7 @@ func (s Service) tools() []tool {
 	}, {
 		Name:        "mcpstet_changes",
 		Title:       "What changed in a server",
-		Description: "Describes each change of one server that waits or is frozen: which tool, how much it needs the user, what kind of change it is, what the risk rules found and how many words are new. It does not include the server's own texts.",
+		Description: "Describes each change of one server that waits or is frozen: which tool, how much it needs the user, what kind of change it is, what the risk rules found and how many words are new. The count leaves out the names of inputs. It does not include the server's own texts.",
 		InputSchema: jsontext.Value(`{"type":"object","properties":{"server":{"type":"string","description":"The server's id from mcpstet_status"}},"required":["server"],"additionalProperties":false}`),
 		Annotations: harmless,
 		answer:      Service.changes,
@@ -149,11 +149,17 @@ func (s Service) handle(line []byte) *reply {
 		return r
 	}
 	var m message
-	if err := jsonv2.Unmarshal(line, &m); err != nil {
-		if jsontext.Value(line).IsValid() {
-			return fail(codeInvalid, "This is not a request.")
+	broken := jsonv2.Unmarshal(line, &m)
+	if broken != nil {
+		// A name can be there twice, or a text be broken. With its id, the app
+		// can still tell what the error is for.
+		m = message{}
+		if jsonv2.Unmarshal(line, &m, jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true)) != nil {
+			if jsontext.Value(line).IsValid() {
+				return fail(codeInvalid, "This is not a request.")
+			}
+			return fail(codeParse, "This is not valid JSON.")
 		}
-		return fail(codeParse, "This is not valid JSON.")
 	}
 	switch {
 	case m.ID == nil || m.Method == "":
@@ -163,6 +169,9 @@ func (s Service) handle(line []byte) *reply {
 		return fail(codeInvalid, "The id is not a string or a number.")
 	}
 	r.ID = m.ID
+	if broken != nil {
+		return fail(codeInvalid, "A name is in this request twice, or its text is broken.")
+	}
 	switch m.Method {
 	case "initialize":
 		var p struct {

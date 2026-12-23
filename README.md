@@ -62,8 +62,9 @@ mcpstet guard off --all # take the guard away again
 - **Nothing leaves your computer.** Approvals are kept in `~/.mcpstet/guard`.
 - **Your AI can tell you what waits,** if you want that. `mcpstet guard agent on` adds a small
   MCP server to your apps, after asking. Your AI can then say which server changed, what the
-  change can newly do and which command opens the review. It cannot approve anything, and it gets
-  no new text of a server. `mcpstet guard agent off` removes it.
+  change can newly do and which command opens the review. It cannot approve anything. It gets the
+  names of new tools, but no other new text of a server, unless you add `--text`.
+  `mcpstet guard agent off` removes it.
 - **Before you move or delete `mcpstet`,** run `mcpstet guard off --all`, or the servers
   cannot start. If you used `--config <file>`, run it once more with that option. If you used
   `guard agent on`, also run `mcpstet guard agent off`.

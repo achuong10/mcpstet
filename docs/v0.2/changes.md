@@ -202,10 +202,14 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - It goes only into the user's own settings, never into the list that a project shares, because others would get it too. It takes no `--config`: the tools report on the apps that MCPstet finds, and not on another file.
   - Servers are named by their id, as in `guard status --json`, because the name in the settings can be anything.
   - A name that is not of the allowed form is `new tool 2` or `changed tool 3`, also for a tool that was approved. A tool behind another one with such a name is in the results of `another tool`.
+  - An entry counts as MCPstet's own only with the name `mcpstet`, a program whose name starts with `mcpstet`, these arguments and nothing else. One with an `env` or another setting is left alone, so nothing in it is lost.
+  - `mcpstet_status` also says in fixed sentences when a server is only partly protected, when later tools in its results are not checked, and when `guard status` has something else to say.
+  - `newWords` counts the words that the approved version does not have in the same place. A word that moved a little is not new, and names of inputs are not counted. The word limits of step 8e need their own rule, because they have to be on the safe side.
   - The version that a server says it has is not in any answer, because the server writes it.
   - One answer lists at most 100 changes and says how many it left out. An answer over 1 MiB is refused with a fixed text. Nothing is cut without a word.
   - The answers say that only the user can approve, and give the command. `mcpstet_text` takes the id and the number of a change, and says before the texts that the server wrote them.
-  - It speaks the MCP versions from 2024-11-05 to 2025-11-25. A client with 2026-07-28 asks `server/discover` first, gets the error that this method does not exist, and goes on with `initialize`, as the MCP rules for stdio describe. Not tried with such a client.
+  - It speaks the MCP versions from 2024-11-05 to 2025-11-25. A client with 2026-07-28 asks `server/discover` first, gets the error that this method does not exist, and goes on with `initialize`, as the MCP rules for stdio describe. Not tried with such a client. Several requests in one line, which 2025-03-26 allows, are refused.
+  - Known limit: in Claude Code a project's own server called `mcpstet` takes the place of the user's entry, by its documentation. [Attacks on this design](reviewer.md#attacks-on-this-design) says what follows. Not tried.
   - `guard status` has a line for the tools, and says so if they give texts or if the program is gone. `--json` does not have them, because it lists servers that the guard can protect.
   - `guard off --all` leaves them and says how to remove them. `guard agent off` does not ask, like `guard off`.
   - An app gets the change when it is started again. Whether Claude Code also takes it with `/mcp` was not tried.

@@ -53,11 +53,21 @@ func ParseAgent(args []string) (a Agent, ok bool) {
 }
 
 // readAgent returns what an entry says if it is one that AddAgent wrote, and
-// else nil.
+// else nil. One with anything more in it is not, so nothing of it gets lost.
 func readAgent(name string, raw jsontext.Value) *Agent {
 	var e entry
 	if name != AgentName || jsonv2.Unmarshal(raw, &e) != nil || e.URL != nil || e.Type != "" && e.Type != "stdio" || len(e.Args) == 0 || e.Args[0] != agentCommand {
 		return nil
+	}
+	var members map[string]jsontext.Value
+	if jsonv2.Unmarshal(raw, &members) != nil || len(e.Env) > 0 {
+		return nil
+	}
+	for member := range members {
+		// Apps write an empty env and the type.
+		if !slices.Contains([]string{"command", "args", "type", "env"}, member) {
+			return nil
+		}
 	}
 	a, ok := ParseAgent(e.Args[1:])
 	if !ok || !strings.HasPrefix(strings.ToLower(filepath.Base(e.Command)), AgentName) {
@@ -152,9 +162,23 @@ func (s *Settings) TakesAgent() bool {
 	return !s.ofProject && err == nil
 }
 
-// OtherAgent reports whether a server of another kind has the name.
-func (s *Settings) OtherAgent() bool {
-	return slices.ContainsFunc(s.Servers, func(v Server) bool {
-		return v.Name == AgentName && (v.Scope == User || v.Scope == File)
-	})
+// CheckAgent returns why AddAgent cannot work here, so that nobody is asked
+// about it.
+func (s *Settings) CheckAgent() error {
+	if err := s.Writable(); err != nil {
+		return err
+	}
+	if slices.ContainsFunc(s.Servers, func(v Server) bool { return v.Name == AgentName && (v.Scope == User || v.Scope == File) }) {
+		return ErrOtherAgent
+	}
+	_, data, err := readSettings(s.File)
+	if err != nil {
+		return err
+	}
+	if list, ok, err := jsonedit.Find(data, "mcpServers"); err != nil {
+		return err
+	} else if ok && data[list.Start] != '{' {
+		return errors.New("its mcpServers is null, and MCPstet does not change that; nothing was written")
+	}
+	return nil
 }

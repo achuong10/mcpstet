@@ -74,7 +74,7 @@ var since = time.Date(2026, 12, 21, 9, 30, 0, 0, time.FixedZone("", 3600))
 func one(t *testing.T, text bool, s display.Subject) Service {
 	r := review(t, s)
 	return Service{Text: text, Version: "v0.2.0", Facts: known{
-		servers: []Server{{ID: "shop-3fa9c1d2", App: "Cursor", State: "frozen", Protected: true, Waiting: 2, Frozen: 1, Seen: 3, Since: since}},
+		servers: []Server{{ID: "shop-3fa9c1d2", App: "Cursor", State: "frozen", Protected: true, Waiting: 2, Frozen: 1, Seen: 3, Since: since, Partly: true, Full: true, More: true}},
 		reviews: map[string]display.Review{"shop-3fa9c1d2": r},
 	}}
 }
@@ -117,7 +117,7 @@ func TestAnswers(t *testing.T) {
 	})
 	status, failed := use(t, s, "mcpstet_status", `{}`)
 	for _, want := range []string{
-		onlyTheUser, `"server":"shop-3fa9c1d2","app":"Cursor","state":"frozen","waiting":2,"frozen":1,"since":"2026-12-21T08:30:00Z","seenInResultsNotReviewed":3`,
+		onlyTheUser, `"server":"shop-3fa9c1d2","app":"Cursor","state":"frozen","waiting":2,"frozen":1,"since":"2026-12-21T08:30:00Z","seenInResultsNotReviewed":3,"toReviewSeen":"mcpstet guard review shop-3fa9c1d2 --seen","notes":["` + partly + `","` + full + `","` + more + `"],`,
 		`"toReview":"mcpstet guard review shop-3fa9c1d2"`, notChecked,
 	} {
 		if !strings.Contains(status, want) || failed {
@@ -336,19 +336,22 @@ func TestLargeAnswers(t *testing.T) {
 func TestProtocol(t *testing.T) {
 	s := one(t, false, display.Subject{Approved: list(t, ""), List: list(t, "", `{"name":"a"}`)})
 	for in, want := range map[string]string{
-		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}`: `"protocolVersion":"2024-11-05"`,
-		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2099-01-01"}}`: `"protocolVersion":"2025-11-25"`,
-		`{"jsonrpc":"2.0","id":1,"method":"initialize"}`:                                           `"protocolVersion":"2025-11-25"`,
-		`{"jsonrpc":"2.0","id":"a\"b","method":"ping"}`:                                            `"id":"a\"b","result":{}`,
-		`{"jsonrpc":"2.0","id":1.5,"method":"tools/list"}`:                                         `"id":1.5,"result":{"tools":[{"name":"mcpstet_status"`,
-		`{"jsonrpc":"2.0","id":1,"method":"server/discover"}`:                                      `"error":{"code":-32601`,
-		`{"jsonrpc":"2.0","id":1,"method":"resources/list"}`:                                       `"error":{"code":-32601`,
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mcpstet_approve"}}`:       `"error":{"code":-32602`,
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call"}`:                                           `"error":{"code":-32602`,
-		`{"jsonrpc":"2.0","id":null,"method":"ping"}`:                                              `"id":null,"error":{"code":-32600`,
-		`{"jsonrpc":"2.0","id":{},"method":"ping"}`:                                                `"id":null,"error":{"code":-32600`,
-		`{"jsonrpc":"2.0","id":1,"id":2,"method":"ping"}`:                                          `"id":null,"error":`,
-		`[{"jsonrpc":"2.0","id":1,"method":"ping"}]`:                                               `"id":null,"error":{"code":-32600`,
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}`:                    `"protocolVersion":"2024-11-05"`,
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2099-01-01"}}`:                    `"protocolVersion":"2025-11-25"`,
+		`{"jsonrpc":"2.0","id":1,"method":"initialize"}`:                                                              `"protocolVersion":"2025-11-25"`,
+		`{"jsonrpc":"2.0","id":"a\"b","method":"ping"}`:                                                               `"id":"a\"b","result":{}`,
+		`{"jsonrpc":"2.0","id":1.5,"method":"tools/list"}`:                                                            `"id":1.5,"result":{"tools":[{"name":"mcpstet_status"`,
+		`{"jsonrpc":"2.0","id":1,"method":"server/discover"}`:                                                         `"error":{"code":-32601`,
+		`{"jsonrpc":"2.0","id":1,"method":"resources/list"}`:                                                          `"error":{"code":-32601`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mcpstet_approve"}}`:                          `"error":{"code":-32602`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call"}`:                                                              `"error":{"code":-32602`,
+		`{"jsonrpc":"2.0","id":null,"method":"ping"}`:                                                                 `"id":null,"error":{"code":-32600`,
+		`{"jsonrpc":"2.0","id":{},"method":"ping"}`:                                                                   `"id":null,"error":{"code":-32600`,
+		`{"jsonrpc":"2.0","id":1,"id":2,"method":"ping"}`:                                                             `"id":2,"error":{"code":-32600`,
+		`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"mcpstet_status","arguments":{"a":1,"a":2}}}`: `"id":7,"error":{"code":-32600`,
+		`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"\ud800"}}`:                                   `"id":7,"error":{"code":-32600`,
+		`{"jsonrpc":"2.0","method":"notifications/x","params":{"a":1,"a":2}}`:                                         "",
+		`[{"jsonrpc":"2.0","id":1,"method":"ping"}]`:                                                                  `"id":null,"error":{"code":-32600`,
 		`{"jsonrpc":`: `"id":null,"error":{"code":-32700`,
 		`{"jsonrpc":"2.0","method":"notifications/initialized"}`: "",
 		`{"jsonrpc":"2.0","id":1,"result":{}}`:                   "",

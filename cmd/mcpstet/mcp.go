@@ -36,6 +36,7 @@ func (facts) Servers() ([]agent.Server, []string, error) {
 			Unreadable: status.State == stateFrozen && status.Held == 0,
 			Waiting:    status.Held - status.Frozen, Frozen: status.Frozen,
 			Seen: status.SeenNotReviewed, Since: status.since,
+			Partly: status.Partly, Full: status.full, More: status.Reason != "",
 		})
 	}
 	var unread []string

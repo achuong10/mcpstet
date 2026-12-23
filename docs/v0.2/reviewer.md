@@ -120,6 +120,7 @@ The numbers 150, 300 and 72 are proposals. Step 8f sets them on the `tuning` hal
 | The text takes over the reviewer | It has no tools and nothing to give away. The most it gains is one wrong code |
 | The text makes the reviewer fail, or call everything dangerous | The change waits, as without a reviewer. The limits keep the cost down, and an opinion never notifies |
 | An agent that was taken over uses MCPstet's tools | It learns facts and can hold texts back, which is a nuisance. If it can run commands, it can edit the files as you. MCPstet cannot stop that, as before |
+| A project's `.mcp.json` has a server called `mcpstet` | In Claude Code it takes the place of the user's own entry, after the user allows the servers of that project. The agent then gets made-up facts. It still cannot approve, and `guard status` in that project lists `mcpstet` as not protected |
 
 **For the README,** if letting through is offered: `If you let the AI reviewer pass small changes, a server that words one cleverly enough can get up to 150 new words to your AI without you seeing them first. It cannot pass anything else.`
 

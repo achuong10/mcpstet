@@ -206,8 +206,9 @@ func (l leaf) instructions(found []risk.Finding, budget *words.Budget) Edit {
 	return e
 }
 
-// NewWords counts the words of an item that the approved version does not have.
-// It counts all values, not only the texts.
+// NewWords counts the words of an item that the approved version does not have
+// in the same place. It counts all values, not only the texts, but no names of
+// inputs. A word that only moved a little is not new.
 func (it Item) NewWords(budget *words.Budget) int {
 	before, after := it.source.before, it.source.after
 	if after == nil {
@@ -225,9 +226,22 @@ func (it Item) NewWords(budget *words.Budget) int {
 			if slices.Equal(f.leaf.path, []string{"name"}) {
 				continue
 			}
+			// A piece can hold words that did not change, because edits that are
+			// close together are shown as one.
+			gone := map[string]int{}
 			for _, p := range f.Pieces {
-				if p.Op == Added {
-					count += len(strings.Fields(p.Text))
+				for _, word := range strings.Fields(p.Text) {
+					switch {
+					case p.Op == Removed:
+						gone[word]++
+					case p.Op == Added && gone[word] > 0:
+						gone[word]--
+					case p.Op == Added:
+						count++
+					}
+				}
+				if p.Op != Removed {
+					clear(gone)
 				}
 			}
 		}

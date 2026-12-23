@@ -92,7 +92,7 @@ type Settings struct {
 	Agent   *Agent
 
 	cwd string
-	// ofProject marks a list that a project shares.
+	// ofProject marks a list that a project shares, or can share.
 	ofProject bool
 	// workspace is Cursor's current project, or "".
 	workspace string

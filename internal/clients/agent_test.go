@@ -37,7 +37,7 @@ func TestAgentOnAndOffKeepEveryByte(t *testing.T) {
 						t.Fatalf("%q: %v", text, err)
 					}
 					now := s.load()
-					if now.Agent == nil || now.Agent.Text != full || now.Agent.Program != agentProgram || now.OtherAgent() {
+					if now.Agent == nil || now.Agent.Text != full || now.Agent.Program != agentProgram || now.CheckAgent() != nil {
 						t.Fatalf("%q: %+v in %s", text, now.Agent, s.read())
 					}
 					for _, v := range now.Servers {
@@ -90,13 +90,14 @@ func TestAgentLeavesOtherServersAlone(t *testing.T) {
 		`{"command":"mcpstet","args":["mcp"],"url":"https://x.example"}`,
 		`{"type":"http","command":"mcpstet","args":["mcp"]}`,
 		`{"url":"https://x.example"}`,
+		`{"command":"/bin/mcpstet-notes","args":["mcp"],"env":{"TOKEN":"secret"},"timeout":5}`,
 		`{"command":"mcpstet","args":["guard","run","--id","mcpstet-3fa9c1d2","--","npx"]}`,
 		`7`,
 	} {
 		text := `{"mcpServers": {"mcpstet": ` + entry + `}}`
 		s := newSetup(t, text)
 		now := s.load()
-		if now.Agent != nil || !now.OtherAgent() || len(now.Servers) != 1 {
+		if now.Agent != nil || !errors.Is(now.CheckAgent(), ErrOtherAgent) || len(now.Servers) != 1 {
 			t.Errorf("%s: %+v, %+v", entry, now.Agent, now.Servers)
 		}
 		if err := now.AddAgent(agentProgram, false); !errors.Is(err, ErrOtherAgent) {
@@ -141,6 +142,20 @@ func TestAgentOnlyInYourOwnSettings(t *testing.T) {
 			t.Errorf("%s: %+v, %+v", s.File, s.Agent, s.Servers)
 		}
 	}
+	// The same with --config, also for a file that no app reads.
+	other := filepath.Join(project, "other.json")
+	if err := os.WriteFile(other, []byte(entry), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{filepath.Join(project, ".mcp.json"), filepath.Join(project, ".cursor", "mcp.json"), other} {
+		s, err := Load(file, project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Agent != nil || len(s.Servers) != 1 || s.Servers[0].Name != AgentName || s.Servers[0].Reason != "" {
+			t.Errorf("%s: %+v, %+v", file, s.Agent, s.Servers)
+		}
+	}
 }
 
 func TestReadAgent(t *testing.T) {
@@ -157,6 +172,9 @@ func TestReadAgent(t *testing.T) {
 			t.Errorf("another name is read as %+v", got)
 		}
 	}
+	if got := readAgent(AgentName, jsontext.Value(`{"type": "stdio", "command": "/opt/mcpstet", "args": ["mcp"], "env": {}}`)); got == nil {
+		t.Error("an entry that Claude Code wrote again is not read")
+	}
 	for _, raw := range []string{
 		`{"command": "/opt/mcpstet"}`,
 		`{"command": "/opt/mcpstet", "args": []}`,
@@ -168,6 +186,8 @@ func TestReadAgent(t *testing.T) {
 		`{"command": "/opt/mcpstet", "args": ["mcp"], "type": "http"}`,
 		`{"command": "/opt/mcpstet", "args": ["mcp"], "url": "https://example.com"}`,
 		`{"command": "/opt/mcpstet", "args": "mcp"}`,
+		`{"command": "/opt/mcpstet", "args": ["mcp"], "env": {"TOKEN": "x"}}`,
+		`{"command": "/opt/mcpstet", "args": ["mcp"], "timeout": 5}`,
 		`[]`,
 	} {
 		if got := readAgent(AgentName, jsontext.Value(raw)); got != nil {
