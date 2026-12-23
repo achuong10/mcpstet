@@ -36,23 +36,27 @@ const exportDocs = "https://github.com/achuong10/mcpstet/blob/main/docs/EXPORT.m
 
 const usage = `mcpstet shows what changed in an MCP server's tool list and instructions
 since you approved them. In a repository it compares saved lists. On your own
-computer, mcpstet guard watches Claude Code's local servers while you work.
+computer, mcpstet guard watches your apps' local servers while you work.
 
 Usage:
+  mcpstet demo
+  mcpstet guard    on | status | review | off
   mcpstet snapshot <export.json> --name <server> [--dir <project>]
   mcpstet verify   <export.json> --name <server> [--dir <project>] [--json]
   mcpstet diff     <export.json> --name <server> [--dir <project>] [--json]
   mcpstet approve  <export.json> --name <server> [--dir <project>]
-  mcpstet guard    on | status | review | off
   mcpstet --version
 
-Commands:
+On your computer:
+  demo       See how the guard works. Changes nothing.
+  guard      Hold back tools that change until you approve them.
+             Run mcpstet guard --help for its commands and options.
+
+In a repository and in CI:
   snapshot   Record the first approved list. Asks for confirmation.
   verify     Check a list against the baseline. Prints tool names only.
   diff       Show every change in full.
   approve    Review the changes and replace the baseline. Asks for confirmation.
-  guard      Hold back tools that change until you approve them.
-             Run mcpstet guard --help for its commands and options.
 
 Options:
   --name     Server name that selects the baseline (required)
@@ -60,7 +64,7 @@ Options:
   --json     Print one JSON object on standard output (verify and diff)
 
 verify and diff read standard input when the file is "-".
-A review taller than the terminal is shown a screen at a time.
+snapshot and approve show one screen, with every tool in full behind its number.
 Colors are used in a terminal unless NO_COLOR is set.
 
 The export:
@@ -73,7 +77,15 @@ Exit codes:
   1  the tool list or instructions changed
   2  invalid arguments, export or baseline
   3  missing file, I/O failure, conflicting write or no terminal to confirm
-  4  not approved: the answer was not the server name, or the review was stopped
+  4  not approved, or the review was stopped
+`
+
+// firstUse is for somebody who does not know the commands yet.
+const firstUse = `MCPstet holds back changes to your AI's tools until you approve them.
+
+  mcpstet demo       See it work. Changes nothing
+  mcpstet guard on   Protect the servers on this computer
+  mcpstet --help     Everything else, including checks for CI
 `
 
 // failure is an error with an exit code.
@@ -136,7 +148,9 @@ func (a app) run(args []string) int {
 
 func (a app) command(args []string) (int, error) {
 	if len(args) == 0 {
-		return 0, invalid(errors.New("no command given; run mcpstet --help"))
+		// Not 0, or a CI step with a missing command would pass.
+		io.WriteString(a.stderr, firstUse)
+		return exitInvalid, nil
 	}
 	name, rest := args[0], args[1:]
 	switch name {
@@ -145,6 +159,8 @@ func (a app) command(args []string) (int, error) {
 	case "version", "-v", "-version", "--version":
 		return a.print([]byte("mcpstet "+version()+"\n"), exitOK)
 	case "snapshot", "verify", "diff", "approve":
+	case "demo":
+		return a.demo(rest)
 	case "guard":
 		return a.guard(rest)
 	default:
@@ -192,9 +208,16 @@ func (a app) warnings(candidate *catalog.Catalog) {
 
 // compare implements verify and diff.
 func (a app) compare(store *baseline.Store, in input, candidate *catalog.Catalog, full bool) (int, error) {
-	c, _, err := load(store, in, candidate)
+	approved, _, err := load(store, in)
 	if err != nil {
 		return 0, err
+	}
+	c := display.Comparison{
+		Server:          in.server,
+		BaselineDigest:  approved.Digest(),
+		CandidateDigest: candidate.Digest(),
+		Result:          diff.Compare(approved, candidate),
+		Candidate:       candidate,
 	}
 	var out []byte
 	switch {
@@ -260,11 +283,15 @@ func (a app) snapshot(store *baseline.Store, in input, candidate *catalog.Catalo
 		return 0, failed(err)
 	}
 
-	review, err := display.Inventory(in.server, candidate)
+	notes := []display.Note{digestNote(candidate)}
+	if candidate.Instructions == nil && !candidate.HasServerResult {
+		notes = append(notes, display.Note{Label: "Instructions", Text: "not in the export, so they will not be checked"})
+	}
+	review, err := display.NewReview(in.server, nil, candidate, notes...)
 	if err != nil {
 		return 0, invalid(err)
 	}
-	if err := a.ask(review, in.server); err != nil {
+	if err := a.ask(review); err != nil {
 		return 0, err
 	}
 	err = store.Create(in.server, data)
@@ -278,11 +305,11 @@ func (a app) snapshot(store *baseline.Store, in input, candidate *catalog.Catalo
 }
 
 func (a app) approve(store *baseline.Store, in input, candidate *catalog.Catalog) (int, error) {
-	c, reviewed, err := load(store, in, candidate)
+	approved, reviewed, err := load(store, in)
 	if err != nil {
 		return 0, err
 	}
-	if c.Result.Match() {
+	if diff.Compare(approved, candidate).Match() {
 		return a.print([]byte(in.server+": match, nothing to approve\n"), exitOK)
 	}
 	// Encode the list that is about to be shown. The file is not read again.
@@ -294,11 +321,11 @@ func (a app) approve(store *baseline.Store, in input, candidate *catalog.Catalog
 		return 0, failed(err)
 	}
 
-	review, err := c.Approval()
+	review, err := display.NewReview(in.server, approved, candidate, digestNote(candidate))
 	if err != nil {
 		return 0, invalid(err)
 	}
-	if err := a.ask(review, in.server); err != nil {
+	if err := a.ask(review); err != nil {
 		return 0, err
 	}
 	if err := store.Replace(in.server, reviewed, data); err != nil {
@@ -307,49 +334,14 @@ func (a app) approve(store *baseline.Store, in input, candidate *catalog.Catalog
 	return a.print([]byte("Updated "+baselinePath(in)+"\nCommit it together with the export, so that CI passes.\n"), exitOK)
 }
 
-var errStopped = errors.New("the review was stopped; nothing was written")
-
-// ask shows a review and returns nil only if the reviewer accepts it.
-func (a app) ask(review display.Review, server string) error {
-	var paint func([]byte) []byte
-	if a.color {
-		paint = display.Colorize
-	}
-	err := a.confirm.show(a.stdout, review, paint)
-	if errors.Is(err, errInterrupted) || errors.Is(err, io.ErrUnexpectedEOF) {
-		return declined(errStopped)
-	}
-	if err != nil {
-		return failed(err)
-	}
-	if _, err := fmt.Fprintf(a.stdout, "\nType %s to approve this list: ", server); err != nil {
-		return failed(err)
-	}
-	answer, err := a.confirm.answer()
-	if err != nil {
-		// Closed input and Ctrl+C leave the cursor after the question.
-		fmt.Fprintln(a.stdout)
-	}
-	switch {
-	case errors.Is(err, errInterrupted):
-		return declined(errStopped)
-	case err != nil && err != io.EOF:
-		return failed(err)
-	case answer == server:
-		return nil
-	case answer == "":
-		return declined(errors.New("not approved; nothing was written"))
-	}
-	if r := []rune(answer); len(r) > 60 {
-		answer = string(r[:60]) + "..."
-	}
-	return declined(fmt.Errorf("not approved: the answer was %q, not %q; nothing was written", answer, server))
+// digestNote lets the reader compare the list under review with the one in CI.
+func digestNote(candidate *catalog.Catalog) display.Note {
+	return display.Note{Label: display.NoteCandidate, Text: candidate.Digest()}
 }
 
-// load reads a baseline and compares it with the candidate. It also returns the
-// raw baseline, so approve can tell if the file changes during the review.
-func load(store *baseline.Store, in input, candidate *catalog.Catalog) (display.Comparison, []byte, error) {
-	none := display.Comparison{}
+// load reads a baseline. It also returns it as it was in the file, so approve
+// can tell if that changes during the review.
+func load(store *baseline.Store, in input) (*catalog.Catalog, []byte, error) {
 	server := in.server
 	raw, err := store.Read(server)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -357,25 +349,19 @@ func load(store *baseline.Store, in input, candidate *catalog.Catalog) (display.
 		if in.file == "-" {
 			create = "save the export to a file and run " + create
 		}
-		return none, nil, failed(fmt.Errorf("no baseline at %s yet; create it with %s", baseline.Path(server), create))
+		return nil, nil, failed(fmt.Errorf("no baseline at %s yet; create it with %s", baseline.Path(server), create))
 	}
 	if errors.Is(err, baseline.ErrCorrupt) {
-		return none, nil, invalid(err)
+		return nil, nil, invalid(err)
 	}
 	if err != nil {
-		return none, nil, failed(err)
+		return nil, nil, failed(err)
 	}
 	approved, err := baseline.Decode(server, raw)
 	if err != nil {
-		return none, nil, invalid(fmt.Errorf("%s: %w", baseline.Path(server), err))
+		return nil, nil, invalid(fmt.Errorf("%s: %w", baseline.Path(server), err))
 	}
-	return display.Comparison{
-		Server:          server,
-		BaselineDigest:  approved.Digest(),
-		CandidateDigest: candidate.Digest(),
-		Result:          diff.Compare(approved, candidate),
-		Candidate:       candidate,
-	}, raw, nil
+	return approved, raw, nil
 }
 
 func (a app) readExport(path string) (*catalog.Catalog, error) {

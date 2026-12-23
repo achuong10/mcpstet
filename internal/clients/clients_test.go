@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,6 +12,15 @@ import (
 	"strings"
 	"testing"
 )
+
+// No test may see the settings of the apps on this computer.
+func TestMain(m *testing.M) {
+	none := filepath.Join(os.TempDir(), "mcpstet-no-such-folder")
+	for _, name := range []string{"HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR"} {
+		os.Setenv(name, none)
+	}
+	os.Exit(m.Run())
+}
 
 // setup makes a settings file and a project folder with .git.
 type setup struct {
@@ -48,7 +58,7 @@ func (s setup) read() string {
 
 func (s setup) load() *Settings {
 	s.t.Helper()
-	settings, err := Load("", s.project)
+	settings, err := Load(s.file, s.project)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -377,7 +387,7 @@ func TestProjectFolder(t *testing.T) {
 	if root, main := findProject(tree); root != filepath.ToSlash(tree) || main != s.project {
 		t.Error(root, main)
 	}
-	settings, err := Load("", tree)
+	settings, err := Load(s.file, tree)
 	if err != nil || len(settings.Servers) != 1 {
 		t.Fatal(err, settings)
 	}
@@ -388,7 +398,7 @@ func TestProjectFolder(t *testing.T) {
 	if err := s.load().Protect(s.server("shop", Shared), program, false); err != nil {
 		t.Fatal(err)
 	}
-	if settings, err = Load("", tree); err != nil || len(settings.Servers) != 1 || settings.Servers[0].Guard == nil {
+	if settings, err = Load(s.file, tree); err != nil || len(settings.Servers) != 1 || settings.Servers[0].Guard == nil {
 		t.Errorf("%v %+v", err, settings.Servers)
 	}
 }
@@ -447,11 +457,11 @@ func TestBadSettings(t *testing.T) {
 		}
 	}
 	s.write(s.file, `{"mcpServers":{},"mcpServers":{}}`)
-	if _, err := Load("", s.project); err == nil {
+	if _, err := Load(s.file, s.project); err == nil {
 		t.Error("two readers could take different servers from this")
 	}
 	os.Remove(s.file)
-	if _, err := Load("", s.project); err == nil || !strings.Contains(err.Error(), "start Claude Code once") {
+	if _, err := Load(s.file, s.project); !errors.Is(err, fs.ErrNotExist) {
 		t.Error(err)
 	}
 }

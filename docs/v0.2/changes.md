@@ -13,3 +13,59 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - Condition 4 also holds for a `$schema` inside the schema that changed or above it.
   - A text change that only moves blanks says `only blank text changed`.
   - `required` for a property that is new is said in its `new-input` line, without `must-send`.
+- Change 6, 2026-12-22: small gaps settled while building 1b, under change 3:
+  - `Item` keeps the names of its tools as they came from the server in `Names`, and what a new tool says about itself in `Hint`. `Title` holds only MCPstet's own name for an item, so escaping happens in one place. `Review` gets `Color`.
+  - An item shows its findings before its lines, as in the examples. Findings of one tool with the same meaning are one line that ends in `in <n> places`.
+  - The heading leaves out counts of zero. Without items above the groups it says `All <n> tools:`.
+  - A name with right-to-left letters is counted in `+<n>` in a row with several names. `list` shows it.
+  - `+<n>` after an excerpt counts the blank right before it too, as in the example with `+14`.
+  - The last column of the terminal stays empty, because some consoles start a new row once it is used.
+  - A first review whose export lacks the server's answer keeps the note of today: `Instructions: not in the export, so they will not be checked`.
+  - `all` has a last stop too, or the overview would push the end off the screen. A stop with more items after it says `Press Enter to go on.`
+  - At a page prompt, Enter and `more` go on. Anything else goes back to the question and does not count as opened.
+  - After `list` comes the question without the overview, which would push the names off the screen.
+  - With several unopened dangerous items the refusal says `Open [1] [5] first. They have dangerous findings.`
+- Change 7, 2026-12-22: small gaps settled while building 1c, under change 3:
+  - The note for a blocked server names the server: `mcpstet guard on <server>`. Without a name, `guard on` leaves out servers that are protected already, so the designed text led to `Nothing to do`.
+  - The heading counts tools from results on their own: `tickets: 2 the same; 1 changed, 1 new in its results`.
+  - In `guard on`, a changed tool that loads others gets its notice also if it did so before. One that did not change is no item, so only the note `Partly protected` names it.
+  - `Note` gets `Tools`, and `Item` gets `Via` and `Behind`, so that names from a server are quoted and cut in one place.
+  - How the server starts shows the command as the settings have it, with references such as `${KEY}` as they are. In full it says which environment variables are gone, new or have another value, never the value.
+  - What a review can hold is one type, `display.Subject`. `internal/demo` can use it without `internal/guard`.
+  - The blank rows of an overview are also left out if the tallest title would not fit else.
+- Change 8, 2026-12-22: small gaps settled while building 2b, under change 3:
+  - The search for Cursor's current project ends at the home folder. The design only said that the home folder is no project, so a folder above it could have been one.
+  - A third and later settings file of Claude Desktop is shown as `Claude Desktop, packaged app 2` and so on.
+  - An app whose servers are all protected says `nothing new to protect` in `guard on`. In `guard status` an app without servers says `no servers`, and one whose settings are damaged says `cannot be read`.
+  - `guard on` names the app where it starts a server: `Starting files (Claude Desktop) to read its tools...`. Under a name it says for a private or shared server of a project which project that is.
+  - After `guard review` the text names what the app of that server needs, not always `/mcp`.
+  - The advice for a shared Cursor server gives the path of its file from the current folder.
+  - `--config` with the current project's `.mcp.json` counts as Claude Code. With any other file, variables are filled in as Claude Code does, as before.
+  - `--app` with an app that is not there says `No settings of Cursor on this computer.`
+  - `guard off` does not print restart lines. It says that the change takes effect when the servers reconnect, as before.
+- Change 9, 2026-12-22: small gaps settled while building 3a, under change 3:
+  - The approved text ends in a full stop, `Read a ticket.`, so that the new text only adds sentences.
+  - `q` leaves the story at every step. It says that nothing was changed, and exits 0.
+  - Ctrl+C in the story says the same. In the review it counts as a refusal, as in a real one.
+  - Without an interactive terminal the item is shown in full before the overview, and the rows about commands are left out too.
+  - `demo --help` is an argument like any other: exit 2, and the message says that the demo takes none.
+  - `TestImportRules` also keeps files, settings and the guard out of `cmd/mcpstet/demo.go`.
+  - The note on a blocked server is made in one place, `display.BlockedNote`, for the guard and the demo.
+- Change 10, 2026-12-22: small gaps settled while building 3b, under change 3:
+  - The program is about 1.8 MB with gzip, not 1.5 MB. The texts on the page say so. The limit stays 2 MB.
+  - `check` counts Unicode characters, so a text that the field takes is never refused.
+  - A `width` that is not a number counts as 40, and a `description` that is not a text as `null`. An `id` that is not a text is an invalid one.
+  - An item's `title` also says its state, as on the screen: `"read_ticket", changed`.
+  - `example.json` holds the change and its result at two widths, 40 for a phone and 80. The release makes it with the program that it ships.
+  - Go's license for `wasm_exec.js` is `wasm_exec.LICENSE.txt` in the zip, next to MCPstet's own and the notices for the program.
+- Change 11, 2026-12-22: small gaps settled while building 4a, under change 3:
+  - The data has 1,919 changes of servers without a tool list before or after. They are not skipped data, because there is nothing to compare. They have their own count, and "the latest change" is the latest one with two lists.
+  - The validator is Google's `github.com/google/jsonschema-go` v0.4.4, approved by the user. It reads drafts 7 and 2020-12. A tool with a schema of another draft is published as not checked.
+  - Lines about texts do not keep a tool out of the check of `accepts-less`.
+  - New or gone `properties` have no line of their own. They are covered if every input in them has one.
+  - An attack counts as named if a finding in the overview warns about it. The results also say which ones the overview shows whole.
+  - The shares count only changes that have something to review. A reordered list has nothing.
+  - Rows are counted at 80 columns with one column for each character, and the overview over all its pages.
+  - The rows of v0.1 are what `mcpstet diff` prints for a change, and every item in full for a first review.
+  - `-half`, `-seed` and `-only` are extra flags. A sample has a second folder with the blocked changes for the verdicts.
+  - `TestImportRules` checks the released program only, so it skips `eval`, which starts `git`.

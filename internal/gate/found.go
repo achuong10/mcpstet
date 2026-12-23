@@ -143,24 +143,6 @@ func (s State) Waiting() []Definition {
 	return waiting
 }
 
-// DefinitionFindings checks the held definitions against the risk rules. They
-// never block the server: one result can hold tools of many authors.
-func (s State) DefinitionFindings() []risk.Finding {
-	var found []risk.Finding
-	for _, d := range s.Held.Definitions {
-		found = append(found, s.findings(d)...)
-	}
-	return found
-}
-
-func (s State) findings(d Definition) []risk.Finding {
-	if old := Lookup(s.Found, d); old != nil {
-		before := old.tool()
-		return risk.Tool(d.tool(), &before)
-	}
-	return risk.Tool(d.tool(), nil)
-}
-
 // LoadsTools reports whether the server has a tool that finds or runs others,
 // so its results can hold definitions.
 func (s State) LoadsTools() bool { return slices.ContainsFunc(s.Approved.Tools, risk.LoadsTools) }

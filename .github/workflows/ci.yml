@@ -37,6 +37,7 @@ jobs:
       - name: Formatting
         run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
       - run: go mod tidy -diff
+      - run: GOOS=js GOARCH=wasm go vet ./cmd/demo-wasm
       - name: Windows resources match winres.json
         run: |
           go generate ./cmd/mcpstet
@@ -49,9 +50,30 @@ jobs:
       - run: go test ./internal/ability -run '^$' -fuzz '^FuzzEveryChangeHasALine$' -fuzztime 20s
       - run: go test ./internal/ability -run '^$' -fuzz '^FuzzAnyDefinition$' -fuzztime 20s
       - run: go test ./internal/ability -run '^$' -fuzz '^FuzzAcceptsLessIsTrue$' -fuzztime 20s
+      - run: go test ./internal/display -run '^$' -fuzz '^FuzzReviewRows$' -fuzztime 20s -fuzzminimizetime 20x
+      - run: go test ./internal/display -run '^$' -fuzz '^FuzzBreakRows$' -fuzztime 20s
       - run: go test ./internal/gate -run '^$' -fuzz '^FuzzList$' -fuzztime 20s
       - run: go test ./internal/gate -run '^$' -fuzz '^FuzzResult$' -fuzztime 20s
       - run: go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
+
+  # The evaluation is a module of its own. It runs on made-up data here.
+  eval:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: eval
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: eval/go.mod
+          cache-dependency-path: eval/go.sum
+      - run: go mod tidy -diff
+      - run: go mod verify
+      - run: go vet ./...
+      - run: go test -race ./...
 
   # Runs the action in action.yml the way the README shows it.
   action:
@@ -142,3 +164,12 @@ jobs:
           distribution: goreleaser
           version: v2.20.6
           args: release --snapshot --clean
+      - name: The demo for the project page is complete
+        run: |
+          cd dist
+          zip="$(echo mcpstet-demo_*.zip)"
+          printf '%s\n' LICENSE THIRD-PARTY-NOTICES.txt example.json mcpstet-demo.wasm wasm_exec.LICENSE.txt wasm_exec.js | LC_ALL=C sort >want.txt
+          unzip -Z1 "$zip" | LC_ALL=C sort | diff want.txt -
+          grep "  $zip\$" checksums.txt
+          unzip -p "$zip" example.json | jq -e '.change.id == "attack" and (.results | map(.state) == ["blocked", "blocked"])'
+          test "$(ls mcpstet_*.tar.gz mcpstet_*.zip | wc -l)" = 6

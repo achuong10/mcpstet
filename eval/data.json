@@ -1,0 +1,8 @@
+{
+  "snapshot": "HISTOR, https://histor.modelmarket.dev, snapshot 2026-10-20",
+  "files": {
+    "changes.jsonl.gz": "8df3d75824a2505014422c63583f1b2d987c21509e218a662c4ece26e6147a6f",
+    "servers.jsonl.gz": "7e96f47212faac4a25dcdeb13a2920c20d548ae0f5b2df823f604117cf5b8b0b",
+    "toolsets.jsonl.gz": "9d5f8493910741c084a4e8315375d6bba918d5a0fad8d7bbc02f1e216773e2a2"
+  }
+}

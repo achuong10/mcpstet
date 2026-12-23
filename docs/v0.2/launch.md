@@ -28,7 +28,7 @@ This is what stands between a working guard and a stranger who uses it: installi
 
 A protected server whose program is gone gets the new path when `guard on` reviews it again, as built.
 
-## The first minute (designed)
+## The first minute (built)
 
 `mcpstet` without a command prints this to stderr. It still exits 2, so that a CI step with a missing command does not pass:
 
@@ -47,7 +47,7 @@ MCPstet holds back changes to your AI's tools until you approve them.
 In this order:
 
 1. One sentence: "MCP servers can change what they tell your AI after you approved them. MCPstet stops the change, shows you what is new on one screen, and asks."
-2. A picture of the [overview](review.md#the-overview-designed) with a blocked change, and a link to the browser demo.
+2. A picture of the [overview](review.md#the-overview-built) with a blocked change, and a link to the browser demo.
 3. Install, `mcpstet demo`, `mcpstet guard on`. Three commands for each system.
 4. What it does with a change: passes, held, blocked. One table.
 5. How well it works: four numbers from [Publishing](evaluation.md#publishing-designed), one of them a miss.

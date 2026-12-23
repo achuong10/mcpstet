@@ -277,9 +277,9 @@ func quoteFrom(l *Line, text string, stretches []stretch, start, end int) {
 		found = true
 		end = max(end, s.end)
 		if s.start < start {
-			before := text[s.start:start]
-			l.Hidden += length(before)
-			l.Lead = lead(before)
+			// With the blank between the two, if there is one.
+			l.Hidden += length(text[s.start:end]) - length(text[start:end])
+			l.Lead = lead(text[s.start:start])
 		}
 	}
 	l.Detail = single(text[start:end])

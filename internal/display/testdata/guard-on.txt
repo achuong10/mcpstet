@@ -1,0 +1,21 @@
+chrome-devtools: first review, 33 tools
+
+Notices: 3, in [1] [2] [3]
+
+[1] how it starts  "npx" "-y" "chrome-devtools-mcp@latest"
+      notice: always runs the newest version, so its code can change without
+      any tool changing
+[2] "fill_form"  new, does not rule out deleting
+      notice: mentions passwords or keys
+[3] "take_snapshot"  new, does not rule out deleting
+      notice: orders the model to do something
+
+The other 31 tools:
+Does not rule out deleting  23  [4] "click" [5] "close_page" [6] "drag" +20
+Says it only reads           8  [27] "get_console_message" +7
+
+Not opened yet: 34 of 34
+
+Type a number to read an item in full, list for all names, all for everything,
+q to stop.
+Type chrome-devtools to approve this list: 

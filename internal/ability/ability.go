@@ -134,9 +134,9 @@ func (c *comparison) add(kind Kind, paths []jsontext.Pointer, what string, names
 	c.lines = append(c.lines, line{Line: Line{Kind: kind, Tool: c.tool, Paths: paths, What: what, Names: names}})
 }
 
-// Tool describes a new or changed tool. approved is nil for a new one.
-func Tool(t catalog.Tool, approved *catalog.Tool, b *words.Budget) []Line {
-	found := risk.Tool(t, approved)
+// Tool describes a new or changed tool. approved is nil for a new one, and
+// found is what [risk.Tool] says about the two.
+func Tool(t catalog.Tool, approved *catalog.Tool, found []risk.Finding, b *words.Budget) []Line {
 	c := newComparison(t.Name, found, b)
 	if approved == nil {
 		kind, what := says(t.Definition)
@@ -173,12 +173,13 @@ func Tool(t catalog.Tool, approved *catalog.Tool, b *words.Budget) []Line {
 }
 
 // Instructions describes new, changed or removed server instructions. Both are
-// encoded strings, or nil for none.
-func Instructions(text, approved jsontext.Value, b *words.Budget) []Line {
+// encoded strings, or nil for none. found is what [risk.Instructions] says
+// about the two.
+func Instructions(text, approved jsontext.Value, found []risk.Finding, b *words.Budget) []Line {
 	if bytes.Equal(text, approved) && (text == nil) == (approved == nil) {
 		return nil
 	}
-	c := newComparison("", risk.Instructions(text, approved), b)
+	c := newComparison("", found, b)
 	p := place{listed: true}
 	if approved != nil {
 		p.before = catalog.Text(approved)

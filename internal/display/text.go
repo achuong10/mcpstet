@@ -78,31 +78,37 @@ func Line(s string) string {
 func escape(s string, quoted bool) string {
 	var out strings.Builder
 	for i, r := range s {
-		switch {
-		case quoted && (r == '"' || r == '\\'):
-			out.WriteByte('\\')
-			out.WriteRune(r)
-		case startsCommand(s[:i], r):
-			out.WriteString(`\u{5b}`)
-		case r == '\n':
-			out.WriteString(`\n`)
-		case r == '\r':
-			out.WriteString(`\r`)
-		case r == '\t':
-			out.WriteString(`\t`)
-		case Hidden(r):
-			fmt.Fprintf(&out, `\u{%x}`, r)
-		default:
-			out.WriteRune(r)
-		}
+		out.WriteString(escapeRune(s[:i], r, quoted))
 	}
 	return out.String()
 }
 
+// escapeRune returns r as it is shown after the text before.
+func escapeRune(before string, r rune, quoted bool) string {
+	switch {
+	case quoted && (r == '"' || r == '\\'):
+		return `\` + string(r)
+	case startsCommand(before, r):
+		return `\u{5b}`
+	case r == '\n':
+		return `\n`
+	case r == '\r':
+		return `\r`
+	case r == '\t':
+		return `\t`
+	case Hidden(r):
+		return escapeCode(r)
+	}
+	return string(r)
+}
+
+func escapeCode(r rune) string { return fmt.Sprintf(`\u{%x}`, r) }
+
 // quoteLines quotes s for review. Text breaks after each line break, long
 // lines wrap, and long blank runs become a count outside the quotes. A quoted
-// piece that does not end in \n continues on the next line.
-func quoteLines(s string) []string {
+// piece that does not end in \n continues on the next line. limit is the longest
+// piece in characters, or 0 for no limit.
+func quoteLines(s string, limit int) []string {
 	var lines []string
 	for part := range splitBlankRuns(s) {
 		if label := blankLabel(part); label != "" {
@@ -110,7 +116,7 @@ func quoteLines(s string) []string {
 			continue
 		}
 		for line := range strings.SplitAfterSeq(part, "\n") {
-			for _, piece := range wrap(line) {
+			for _, piece := range wrap(line, limit) {
 				if piece != "" {
 					lines = append(lines, Quote(piece))
 				}
@@ -127,19 +133,19 @@ func quoteLines(s string) []string {
 // fit a terminal instead of wrapping past their indentation.
 const wrapRunes = 80
 
-// wrap splits a line into pieces of at most wrapRunes characters, not
+// wrap splits a line into pieces of at most limit characters, not
 // counting a final line break. It breaks after a blank when there is one in
 // the last quarter of a piece.
-func wrap(line string) []string {
+func wrap(line string, limit int) []string {
 	text, end := strings.CutSuffix(line, "\n")
-	if utf8.RuneCountInString(text) <= wrapRunes {
+	if limit == 0 || utf8.RuneCountInString(text) <= limit {
 		return []string{line}
 	}
 	runes := []rune(text)
 	var pieces []string
-	for len(runes) > wrapRunes {
-		cut := wrapRunes
-		for i := wrapRunes; i > wrapRunes*3/4; i-- {
+	for len(runes) > limit {
+		cut := limit
+		for i := limit; i > limit*3/4; i-- {
 			if isBlank(runes[i-1]) {
 				cut = i
 				break

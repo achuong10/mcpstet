@@ -1,0 +1,24 @@
+chrome-devtools: 4 changed, 29 the same
+
+No known risks found.
+
+[1] "get_css_styles"  changed
+      new text "computed styles," +562
+      removed text "Rules are ordered from" +42
+      new input "computedProperties", array, optional "Additional CSS pro" +136
+      and 1 more value
+[2] "list_console_messages"  changed
+      removed text "Filter messages by the service worker ID shown by list" +14
+      accepts less: no longer takes "serviceWorkerId"
+[3] "resize_page"  changed
+      new text "Requests the specified page dimensions. Chrome may enforce" +94
+      removed text "Resizes the page's window so that the page has specifi" +12
+[4] "take_screenshot"  changed
+      new input "omitBackground", boolean, optional "Hide the default whi" +112
+
+Candidate:
+      sha256:5798e1fdad8d4766d06ba1edd66c9b1989ccc453115fab3835f5816fc96c55c8
+Not opened yet: 4 of 4
+
+Type a number to read an item in full, all for everything, q to stop.
+Type chrome-devtools to approve this list: 

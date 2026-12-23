@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json/jsontext"
 	"errors"
 	"flag"
 	"fmt"
@@ -17,7 +16,6 @@ import (
 	"github.com/achuong10/mcpstet/internal/baseline"
 	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/clients"
-	"github.com/achuong10/mcpstet/internal/diff"
 	"github.com/achuong10/mcpstet/internal/display"
 	"github.com/achuong10/mcpstet/internal/gate"
 	"github.com/achuong10/mcpstet/internal/guard"
@@ -27,7 +25,7 @@ import (
 // defaultTimeout allows for a server that is downloaded at its first start.
 const defaultTimeout = 120
 
-const guardUsage = `mcpstet guard sits between Claude Code and your local MCP servers. Tools you
+const guardUsage = `mcpstet guard sits between your apps and your local MCP servers. Tools you
 approved work as before. New and changed ones are held back until you review
 them. If a change looks dangerous, the server is stopped.
 
@@ -38,6 +36,8 @@ Usage:
   mcpstet guard off <server...>  Take the guard away (--all for every server)
 
 Options:
+  --app <name>         Only claude-code, claude-desktop or cursor (on, off,
+                       status)
   --config <file>      Use another settings file with mcpServers (on, off, status)
   --timeout <seconds>  How long to wait for a server to list its tools (on;
                        default 120)
@@ -47,8 +47,9 @@ Options:
   --all                Every protected server (off)
   --json               Print one JSON object on standard output (status)
 
-guard on finds the servers in Claude Code's settings and in the .mcp.json of the
-current project. It starts each one to read its tools, but never calls a tool.
+guard on finds the servers in the settings of Claude Code, Claude Desktop and
+Cursor, and in the .mcp.json of the current project. It starts each one to read
+its tools, but never calls a tool.
 For a protected server that you name, it reads the tools again. That is the way
 out when a blocked server has been fixed.
 A project's .mcp.json is not changed: you get a private entry that replaces the
@@ -73,6 +74,7 @@ Exit codes:
 type guardInput struct {
 	servers []string
 	config  string
+	app     string
 	timeout int
 	quiet   bool
 	all     bool
@@ -104,21 +106,17 @@ func (a app) guard(args []string) (int, error) {
 	if command == "review" {
 		return a.guardReview(in)
 	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return 0, failed(err)
-	}
-	settings, err := clients.Load(in.config, cwd)
+	c, err := look(in)
 	if err != nil {
 		return 0, failed(err)
 	}
 	switch command {
 	case "on":
-		return a.guardOn(settings, in)
+		return a.guardOn(c, in)
 	case "off":
-		return a.guardOff(settings, in)
+		return a.guardOff(c, in)
 	}
-	return a.guardStatus(settings, in)
+	return a.guardStatus(c, in)
 }
 
 func parseGuard(command string, args []string) (guardInput, error) {
@@ -127,6 +125,7 @@ func parseGuard(command string, args []string) (guardInput, error) {
 	flags.SetOutput(io.Discard)
 	if command != "review" {
 		flags.StringVar(&in.config, "config", "", "")
+		flags.StringVar(&in.app, "app", "", "")
 	}
 	switch command {
 	case "on":
@@ -163,7 +162,7 @@ func parseGuard(command string, args []string) (guardInput, error) {
 	case in.seen && len(in.servers) == 0:
 		return in, errors.New("--seen needs the name of a server")
 	}
-	return in, nil
+	return in, checkApp(in)
 }
 
 // guardRun is what the client starts instead of the server. Standard output
@@ -189,7 +188,7 @@ func (a app) guardRun(args []string) (int, error) {
 	return code, nil
 }
 
-func (a app) guardOn(settings *clients.Settings, in guardInput) (int, error) {
+func (a app) guardOn(c computer, in guardInput) (int, error) {
 	if err := a.confirm.ready(); err != nil {
 		return 0, failed(err)
 	}
@@ -197,13 +196,17 @@ func (a app) guardOn(settings *clients.Settings, in guardInput) (int, error) {
 	if err != nil {
 		return 0, failed(err)
 	}
-	var chosen, left []clients.Server
+	code := a.unreadable(c.problems)
+	if a.noneFound(c) {
+		return code, nil
+	}
+	var chosen, left []configured
 	if len(in.servers) > 0 {
-		if chosen, err = pick(settings, in.servers, clients.Server.CanProtect); err != nil {
+		if chosen, err = pick(c.servers(), in.servers, clients.Server.CanProtect); err != nil {
 			return 0, invalid(err)
 		}
 	} else {
-		for _, s := range settings.Servers {
+		for _, s := range c.servers() {
 			switch {
 			case s.CanProtect() && (s.Guard == nil || s.Reason != "" || !exists(s.Guard.Program)):
 				chosen = append(chosen, s)
@@ -215,26 +218,27 @@ func (a app) guardOn(settings *clients.Settings, in guardInput) (int, error) {
 	if len(chosen) == 0 {
 		a.say("Nothing to do: no server that MCPstet can protect from this folder still needs the guard.\n")
 		a.notCovered(left)
-		return exitOK, nil
+		return code, nil
 	}
 
-	if err := settings.Writable(); err != nil {
-		return 0, failed(err)
+	for _, settings := range c.settings {
+		in := func(s configured) bool { return s.from == settings }
+		if !slices.ContainsFunc(chosen, in) {
+			continue
+		}
+		if err := settings.Writable(); err != nil {
+			code = a.unreadable([]clients.Problem{{App: settings.App, File: settings.File, Err: err}})
+			chosen = slices.DeleteFunc(chosen, in)
+		}
+	}
+	if len(chosen) == 0 {
+		return code, nil
 	}
 	a.say("MCPstet found %s to review:\n\n", plural(len(chosen), "local server"))
-	for _, s := range chosen {
-		a.say("  %s  (%s)\n      %s\n", display.Line(s.Name), place(settings, s), words(append([]string{s.Command}, s.Args...)))
-		if len(s.Env) > 0 {
-			// They can make a harmless command run something else.
-			a.say("      with the environment variables %s\n", display.Line(strings.Join(slices.Sorted(maps.Keys(s.Env)), ", ")))
-		}
-		if s.Old != nil {
-			a.say("%s\n", restarted(s))
-		}
-	}
+	a.sayServers(c, chosen, len(in.servers) > 0)
 	a.notCovered(left)
-	a.say("\nIt starts each server once to read its tools, and never calls a tool. You then\nreview the tools and decide. MCPstet checks what a server says about its tools,\nnot what its code does.\n\nContinue? [y/N]: ")
-	answer, err := a.confirm.answer()
+	a.say("\nIt starts each server once to read its tools, and never calls a tool. You then\nreview the tools and decide. MCPstet checks what a server says about its tools,\nnot what its code does.\n\n")
+	answer, err := a.prompt("Continue? [y/N]: ")
 	if err != nil {
 		a.say("\n")
 	}
@@ -245,11 +249,13 @@ func (a app) guardOn(settings *clients.Settings, in guardInput) (int, error) {
 		return 0, declined(errors.New("stopped; no server was started"))
 	}
 
-	code, done := exitOK, 0
+	var changed []clients.App
 	for _, s := range chosen {
-		err := a.protect(settings, s, program, in)
+		err := a.protect(s, program, in)
 		if err == nil {
-			done++
+			if !slices.Contains(changed, s.from.App) {
+				changed = append(changed, s.from.App)
+			}
 			continue
 		}
 		code = a.oneFailed(s.Name, err, code)
@@ -257,12 +263,11 @@ func (a app) guardOn(settings *clients.Settings, in guardInput) (int, error) {
 			break
 		}
 	}
-	if done > 0 {
-		if in.config == "" {
-			a.say("\nTo use it, reconnect with /mcp in Claude Code, or restart Claude Code.\n")
-		} else {
-			a.say("\nTo use it, restart the program that reads this settings file.\n")
-		}
+	if len(changed) > 0 {
+		a.say("\n")
+	}
+	for _, app := range changed {
+		a.say("To use it, %s\n", restart(app))
 	}
 	return code, nil
 }
@@ -279,8 +284,15 @@ func (a app) oneFailed(name string, err error, code int) int {
 }
 
 // protect reads one server, asks for a review and puts the guard in front.
-func (a app) protect(settings *clients.Settings, s clients.Server, program string, in guardInput) error {
-	a.say("\nStarting %s to read its tools...\n", display.Line(s.Name))
+func (a app) protect(s configured, program string, in guardInput) error {
+	from := ""
+	if s.from.App != clients.OtherFile {
+		from = " (" + s.from.App.String() + ")"
+	}
+	a.say("\nStarting %s%s to read its tools...\n", display.Line(s.Name), from)
+	if s.EnvFile != "" {
+		a.say("This server also loads %s, which MCPstet did not read. If it fails or lists\nfewer tools, set those variables in this terminal and run mcpstet guard on again.\n", display.Line(s.EnvFile))
+	}
 	command, env, dir, err := s.Launch()
 	if err != nil {
 		return failed(err)
@@ -315,22 +327,28 @@ func (a app) protect(settings *clients.Settings, s clients.Server, program strin
 	if err != nil {
 		return failed(err)
 	}
-	label := s.Name
-	if !typeable.MatchString(label) {
-		label = s.ID
+	label := labelOf(s.Server)
+	loaders := risk.Loaders(list)
+	var notes []display.Note
+	if approved == nil && raw != nil {
+		notes = append(notes, display.Note{Text: "The saved approvals could not be read, so everything is shown as new."})
 	}
-	var review display.Review
-	if approved == nil {
-		review, err = display.Inventory(label, list)
-	} else {
-		review, err = comparison(label, approved, list).Approval()
+	if approved == nil && raw == nil {
+		notes = append(notes, sameList(s.Server, list)...)
 	}
+	notes = append(notes, partlyNote(loaders)...)
+	if s.Scope == clients.Shared {
+		notes = append(notes, display.Note{Text: "Your approval takes the place of Claude Code's own question."})
+	}
+	start := startOf(s.Server)
+	// The command itself, since it can hold what the settings only refer to.
+	start.Package = risk.Package(command)
+	review, err := display.Subject{Server: label, Approved: approved, List: list, Start: &start, Notes: notes}.Review()
 	if err != nil {
 		return invalid(err)
 	}
-	review.Summary = append(review.Summary, advice(s, command, approved, list)...)
 	a.say("\n")
-	if err := a.ask(review, label); err != nil {
+	if err := a.ask(review); err != nil {
 		return err
 	}
 	store, err := guard.Create(s.ID)
@@ -348,11 +366,11 @@ func (a app) protect(settings *clients.Settings, s clients.Server, program strin
 	if err := store.ClearFound(); err != nil {
 		return failed(err)
 	}
-	if err := settings.Protect(s, program, in.quiet); err != nil {
+	if err := s.from.Protect(s.Server, program, in.quiet); err != nil {
 		return failed(fmt.Errorf("the tools are approved, but the guard is not in front yet: %w; run mcpstet guard on again", err))
 	}
-	if risk.Loaders(list) != nil {
-		a.say("Approved. %s is partly protected.\n", label)
+	if loaders != nil {
+		a.say("Approved. %s is partly protected.\n%s", label, partlyProtected)
 	} else {
 		a.say("Approved. %s is protected.\n", label)
 	}
@@ -361,7 +379,7 @@ func (a app) protect(settings *clients.Settings, s clients.Server, program strin
 	}
 	if s.Scope == clients.Shared {
 		// Its advice would remove the guard or the project's own entry.
-		a.say("Claude Code may now warn that %s is defined in two scopes. That is expected.\nDo not remove either one. To undo this, run mcpstet guard off %s.\n", label, label)
+		a.say("The project shares this server. Your approval here took the place of Claude Code's\nown question about it.\nClaude Code may now warn that %s is defined in two scopes. That is expected.\nDo not remove either one. To undo this, run mcpstet guard off %s.\n", label, label)
 	}
 	return nil
 }
@@ -402,58 +420,43 @@ func approvedBefore(id string) (approved *catalog.Catalog, raw []byte, err error
 	return approved, raw, nil
 }
 
-func comparison(label string, approved, list *catalog.Catalog) display.Comparison {
-	return display.Comparison{
-		Server:          label,
-		BaselineDigest:  approved.Digest(),
-		CandidateDigest: list.Digest(),
-		Result:          diff.Compare(approved, list),
-		Candidate:       list,
+// partlyProtected explains the note after an approval.
+const partlyProtected = `It has tools that can offer others, which MCPstet cannot list. If you always allow
+such a tool, you allow every tool behind it, so let Claude Code ask you before each
+call. MCPstet only holds back the hidden tools that it recognizes in results, and
+only when they change or look dangerous.
+`
+
+// partlyNote names the tools that load others, if there are any.
+func partlyNote(loaders []risk.Finding) []display.Note {
+	if len(loaders) == 0 {
+		return nil
 	}
+	n := display.Note{Label: "Partly protected", Text: "can offer tools that MCPstet cannot list"}
+	for _, f := range loaders {
+		n.Tools = append(n.Tools, f.Tool)
+	}
+	return []display.Note{n}
 }
 
-// advice is what a reviewer should know about a server besides its tools.
-func advice(s clients.Server, command []string, approved, list *catalog.Catalog) []byte {
-	if approved == nil {
-		approved = &catalog.Catalog{}
+// startOf describes how a server starts, and how it did when its entry was
+// approved if that changed since.
+func startOf(s clients.Server) display.Start {
+	start := display.Start{
+		Command: append([]string{s.Command}, s.Args...),
+		Env:     slices.Sorted(maps.Keys(s.Env)),
 	}
-	// Everything new or changed is judged the way a held change is.
-	state := gate.State{Approved: approved}
-	old := map[string]string{}
-	for _, t := range approved.Tools {
-		old[t.Name] = t.Fingerprint
+	if s.Old == nil {
+		return start
 	}
-	for _, t := range list.Tools {
-		if old[t.Name] != t.Fingerprint {
-			state.Held.Tools = append(state.Held.Tools, t)
+	start.Before = &display.Start{Command: s.Old, Env: slices.Sorted(maps.Keys(s.OldEnv))}
+	for _, name := range start.Env {
+		if old, ok := s.OldEnv[name]; ok && old != s.Env[name] {
+			start.NewValues = append(start.NewValues, name)
 		}
 	}
-	if string(approved.Instructions) != string(list.Instructions) {
-		state.Held.Instructions = &gate.Instructions{Text: list.Instructions}
-	}
-	// Every one is shown, not just new ones: the person decides about the whole
-	// server.
-	loaders := risk.Loaders(list)
-	var found []display.Finding
-	if name := risk.Package(command); name != "" {
-		found = append(found, display.Finding{Where: "the command", What: risk.Meaning("unpinned-package"), Match: name})
-	}
-	found = append(found, findings(append(loaders, state.Findings()...))...)
-
-	out := findingsText(found)
-	if len(loaders) > 0 {
-		out = append(out, partlyProtected...)
-	}
-	if s.Old != nil {
-		out = append(out, restarted(s)...)
-	}
-	if s.Scope == clients.Shared {
-		out = append(out, "\n  The project shares this server. Your approval here takes the place of Claude\n  Code's own question about it.\n"...)
-	}
-	return out
+	return start
 }
-
-const partlyProtected = "\n  Partly protected: this server can offer tools that MCPstet cannot list. If you\n  always allow the tools marked above, you allow every tool behind them. Let\n  Claude Code ask you before each of those calls. MCPstet only holds back the\n  hidden tools that it recognizes in results, and only when they change or look\n  dangerous.\n"
 
 // restarted says what changed in the settings of a shared server. The values
 // of environment variables can be secrets, so only their names are shown.
@@ -495,57 +498,29 @@ func newLoaders(state gate.State) []risk.Finding {
 	return slices.DeleteFunc(risk.Loaders(&catalog.Catalog{Tools: state.Held.Tools}), func(f risk.Finding) bool { return before[f.Tool] })
 }
 
-func findings(found []risk.Finding) []display.Finding {
-	out := make([]display.Finding, len(found))
-	for i, f := range found {
-		out[i] = display.Finding{High: f.High, Tool: f.Tool, Path: f.Path, What: risk.Meaning(f.Rule), Match: f.Match}
-		if f.Tool == "" {
-			out[i].Where = "the instructions"
-		}
-		if f.Rule == "loads-tools" {
-			// The match is the name, which is there already.
-			out[i].Match = ""
-		}
-	}
-	return out
-}
-
-// findingsText lists findings, dangerous ones first.
-func findingsText(found []display.Finding) []byte {
-	slices.SortStableFunc(found, func(a, b display.Finding) int {
-		switch {
-		case a.High == b.High:
-			return 0
-		case a.High:
-			return -1
-		}
-		return 1
-	})
-	return display.Findings(found)
-}
-
-func (a app) guardOff(settings *clients.Settings, in guardInput) (int, error) {
+func (a app) guardOff(c computer, in guardInput) (int, error) {
+	code := a.unreadable(c.problems)
 	protected := func(s clients.Server) bool { return s.Guard != nil || s.Copied }
-	var chosen []clients.Server
+	var chosen []configured
 	if in.all {
-		for _, s := range settings.Servers {
-			if protected(s) {
+		for _, s := range c.servers() {
+			if protected(s.Server) {
 				chosen = append(chosen, s)
 			}
 		}
 		if len(chosen) == 0 {
 			a.say("Nothing to do: the guard is not in front of any server.\n")
-			return exitOK, nil
+			return code, nil
 		}
 	} else {
 		var err error
-		if chosen, err = pick(settings, in.servers, protected); err != nil {
+		if chosen, err = pick(c.servers(), in.servers, protected); err != nil {
 			return 0, invalid(err)
 		}
 	}
-	code, done := exitOK, 0
+	done := 0
 	for _, s := range chosen {
-		if err := settings.Unprotect(s); err != nil {
+		if err := s.from.Unprotect(s.Server); err != nil {
 			code = a.oneFailed(s.Name, failed(err), code)
 			continue
 		}
@@ -643,31 +618,19 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 		return true, invalid(err)
 	}
 	listed := len(held.Tools) > 0 || held.Instructions != nil
-	var review display.Review
-	if listed {
-		if review, err = comparison(label, approved, candidate).Approval(); err != nil {
-			return true, invalid(err)
-		}
-	}
-	if len(held.Definitions) > 0 {
-		more, err := definitions(label+": changed in its results", recorded, held.Definitions)
-		if err != nil {
-			return true, invalid(err)
-		}
-		review.Body = append(review.Body, more.Body...)
-		review.Summary = append(review.Summary, more.Summary...)
-	}
-	found := state.Findings()
 	loaders := newLoaders(state)
-	shown := slices.Concat(loaders, found, state.DefinitionFindings())
-	review.Summary = append(review.Summary, findingsText(findings(shown))...)
-	if len(loaders) > 0 {
-		review.Summary = append(review.Summary, partlyProtected...)
+	notes := partlyNote(loaders)
+	if state.Blocked() {
+		notes = append(notes, display.BlockedNote(label))
 	}
-	if risk.High(found) {
-		review.Summary = append(review.Summary, "\n  Blocked: this server does not start until you approve this list. If you do not\n  trust it, or it has been fixed since, do not approve. To read a fixed server\n  again, run mcpstet guard on "+label+".\n"...)
+	review, err := display.Subject{
+		Server: label, Approved: approved, List: candidate,
+		Results: definitions(recorded, held.Definitions), Notes: notes,
+	}.Review()
+	if err != nil {
+		return true, invalid(err)
 	}
-	if err := a.ask(review, label); err != nil {
+	if err := a.ask(review); err != nil {
 		return true, err
 	}
 	// The approvals come last. If this is interrupted, everything is still
@@ -692,7 +655,10 @@ func (a app) reviewHeld(id, label string) (bool, error) {
 	if err != nil {
 		return true, failed(err)
 	}
-	a.say("Approved. Reconnect %s with /mcp in Claude Code to use it.\n", label)
+	a.say("Approved. %s\n", useReviewed(id, label))
+	if len(loaders) > 0 {
+		a.say("%s is now partly protected.\n%s", label, partlyProtected)
+	}
 	if !dropped {
 		a.say("It changed again while you were reading. Run mcpstet guard review %s for the rest.\n", label)
 	}
@@ -716,13 +682,13 @@ func (a app) reviewSeen(id, label string) (bool, error) {
 	if len(seen) == 0 {
 		return false, nil
 	}
-	review, err := definitions(label+": seen in its results, not reviewed", nil, seen)
+	// Nothing on its own list is new, so this is not a first review.
+	none := &catalog.Catalog{}
+	review, err := display.Subject{Server: label, Approved: none, List: none, Results: definitions(nil, seen)}.Review()
 	if err != nil {
 		return true, invalid(err)
 	}
-	found := gate.State{Held: gate.Held{Definitions: seen}}.DefinitionFindings()
-	review.Summary = append(review.Summary, findingsText(findings(found))...)
-	if err := a.ask(review, label); err != nil {
+	if err := a.ask(review); err != nil {
 		return true, err
 	}
 	if err := store.ApproveFound(recorded, seen); err != nil {
@@ -736,43 +702,26 @@ func notReviewed(recorded []gate.Definition) []gate.Definition {
 	return slices.DeleteFunc(slices.Clone(recorded), func(d gate.Definition) bool { return d.Reviewed })
 }
 
-// definitions shows a title and compares definitions with the recorded ones, in one section for
-// each tool that returned them and each server behind it. Both are in order.
-func definitions(title string, recorded, list []gate.Definition) (display.Review, error) {
-	var sections []display.Section
-	for len(list) > 0 {
-		first := list[0]
-		var before, after []jsontext.Value
-		for _, d := range list[:min(len(list), catalog.MaxTools)] {
-			if d.Via != first.Via || d.Server != first.Server {
-				break
-			}
-			after = append(after, d.Content)
-			if old := gate.Lookup(recorded, d); old != nil {
-				before = append(before, old.Content)
-			}
+// definitions puts next to each definition the one that was recorded before.
+func definitions(recorded, list []gate.Definition) []display.Definition {
+	out := make([]display.Definition, len(list))
+	for i, d := range list {
+		out[i] = display.Definition{Via: d.Via, Server: d.Server, Content: d.Content}
+		if old := gate.Lookup(recorded, d); old != nil {
+			out[i].Approved = old.Content
 		}
-		list = list[len(after):]
-		old, err := catalog.New(before)
-		if err != nil {
-			return display.Review{}, err
-		}
-		new, err := catalog.New(after)
-		if err != nil {
-			return display.Review{}, err
-		}
-		sections = append(sections, display.Section{Via: first.Via, Server: first.Server, Result: diff.Compare(old, new), After: new})
 	}
-	return display.Definitions(title, sections)
+	return out
 }
 
 // serverStatus is one server in guard status.
 type serverStatus struct {
-	ID     string `json:"id,omitzero"`
-	Name   string `json:"name"`
-	State  string `json:"state"`
-	Partly bool   `json:"partly"`
-	Held   int    `json:"held"`
+	App    clients.App `json:"app"`
+	ID     string      `json:"id,omitzero"`
+	Name   string      `json:"name"`
+	State  string      `json:"state"`
+	Partly bool        `json:"partly"`
+	Held   int         `json:"held"`
 	// SeenNotReviewed counts tools that passed when they were first seen in a
 	// result.
 	SeenNotReviewed int    `json:"seenNotReviewed"`
@@ -791,17 +740,21 @@ const (
 	stateOpen      = "not protected"
 )
 
-func (a app) guardStatus(settings *clients.Settings, in guardInput) (int, error) {
-	code := exitOK
-	list := []serverStatus{}
-	for _, s := range settings.Servers {
-		status := statusOf(settings, s)
-		if status.State == stateHolding || status.State == stateBlocked {
-			code = exitChanged
+func (a app) guardStatus(c computer, in guardInput) (int, error) {
+	code := a.unreadable(c.problems)
+	statuses := func(servers []configured) []serverStatus {
+		list := []serverStatus{}
+		for _, s := range servers {
+			status := statusOf(s)
+			if code == exitOK && (status.State == stateHolding || status.State == stateBlocked) {
+				code = exitChanged
+			}
+			list = append(list, status)
 		}
-		list = append(list, status)
+		return list
 	}
 	if in.json {
+		list := statuses(c.servers())
 		out, err := display.MarshalIndent(struct {
 			FormatVersion int            `json:"formatVersion"`
 			Servers       []serverStatus `json:"servers"`
@@ -811,21 +764,36 @@ func (a app) guardStatus(settings *clients.Settings, in guardInput) (int, error)
 		}
 		return a.print(out, code)
 	}
-	if len(list) == 0 {
-		a.say("No MCP servers in %s or in this project.\n", display.Line(settings.File))
+	if a.noneFound(c) {
+		return code, nil
 	}
-	for _, s := range list {
-		state := s.State
-		if s.Partly && state == stateProtected {
-			state = "partly protected"
+	for _, g := range c.groups() {
+		a.say("%s\n", display.Line(g.title))
+		switch {
+		case g.broken:
+			a.say("  cannot be read\n")
+		case !g.found:
+			a.say("  not found\n")
+		case len(g.servers) == 0:
+			a.say("  no servers\n")
 		}
-		a.say("%-16s  %s  (%s)\n", state, display.Line(s.Name), s.place)
-		for _, line := range s.details() {
-			a.say("%18s%s\n", "", display.Line(line))
+		for _, s := range statuses(g.servers) {
+			state := s.State
+			if s.Partly && state == stateProtected {
+				state = "partly protected"
+			}
+			where := "  (" + s.place + ")"
+			if s.place == display.Line(g.title) {
+				where = ""
+			}
+			a.say("  %-16s  %s%s\n", state, display.Line(s.Name), where)
+			for _, line := range s.details() {
+				a.say("%20s%s\n", "", display.Line(line))
+			}
 		}
 	}
-	if in.config == "" {
-		a.say("\nNot checked: plugin servers, claude.ai connectors and other apps.\n")
+	if !c.config {
+		a.say("\nNot checked: plugin servers, claude.ai connectors, Claude Desktop extensions and other apps.\n")
 	}
 	return code, nil
 }
@@ -858,8 +826,8 @@ func (s serverStatus) details() []string {
 	return lines
 }
 
-func statusOf(settings *clients.Settings, s clients.Server) serverStatus {
-	status := serverStatus{Name: s.Name, State: stateOpen, Reason: s.Reason, place: place(settings, s)}
+func statusOf(s configured) serverStatus {
+	status := serverStatus{App: s.from.App, Name: s.Name, State: stateOpen, Reason: s.Reason, place: place(s)}
 	if s.Guard == nil {
 		if status.Reason == "" {
 			status.Reason = "run mcpstet guard on to protect it"
@@ -913,15 +881,15 @@ func stateOf(id string) (gate.State, error) {
 
 // pick finds the servers a person named. can says which ones the command works
 // on.
-func pick(settings *clients.Settings, names []string, can func(clients.Server) bool) ([]clients.Server, error) {
-	var chosen []clients.Server
+func pick(servers []configured, names []string, can func(clients.Server) bool) ([]configured, error) {
+	var chosen []configured
 	for _, name := range names {
-		var usable, others []clients.Server
-		for _, s := range settings.Servers {
+		var usable, others []configured
+		for _, s := range servers {
 			if name != s.Name && name != s.ID && name != baseline.SafeName(s.Name) {
 				continue
 			}
-			if can(s) {
+			if can(s.Server) {
 				usable = append(usable, s)
 			} else {
 				others = append(others, s)
@@ -929,13 +897,13 @@ func pick(settings *clients.Settings, names []string, can func(clients.Server) b
 		}
 		switch {
 		case len(usable) == 1:
-			if !slices.ContainsFunc(chosen, func(s clients.Server) bool { return s.ID == usable[0].ID }) {
+			if !slices.ContainsFunc(chosen, usable[0].is) {
 				chosen = append(chosen, usable[0])
 			}
 		case len(usable) > 1:
 			var ids []string
 			for _, s := range usable {
-				ids = append(ids, s.ID+" ("+place(settings, s)+")")
+				ids = append(ids, s.ID+" ("+withApp(s)+place(s)+")")
 			}
 			return nil, fmt.Errorf("%d servers are named %s; use one of these instead: %s", len(usable), name, strings.Join(ids, ", "))
 		case len(others) > 0 && others[0].Reason != "":
@@ -949,18 +917,26 @@ func pick(settings *clients.Settings, names []string, can func(clients.Server) b
 	return chosen, nil
 }
 
-func (a app) notCovered(servers []clients.Server) {
+func (a app) notCovered(servers []configured) {
 	if len(servers) == 0 {
 		return
 	}
 	a.say("\nNot covered:\n")
 	for _, s := range servers {
-		a.say("  %s: %s\n", display.Line(s.Name), display.Line(s.Reason))
+		a.say("  %s%s: %s\n", withApp(s), display.Line(s.Name), display.Line(s.Reason))
 	}
 }
 
+// withApp starts a text about a server with its app, if it is known.
+func withApp(s configured) string {
+	if s.from.App == clients.OtherFile {
+		return ""
+	}
+	return s.from.Title + ", "
+}
+
 // place says where a server is configured.
-func place(settings *clients.Settings, s clients.Server) string {
+func place(s configured) string {
 	switch s.Scope {
 	case clients.User:
 		return "all your projects"
@@ -969,7 +945,7 @@ func place(settings *clients.Settings, s clients.Server) string {
 	case clients.Shared:
 		return "shared by the project " + display.Line(s.Project)
 	}
-	return display.Line(settings.File)
+	return display.Line(s.from.File)
 }
 
 // shortName is an id without the part that tells apart servers with the same

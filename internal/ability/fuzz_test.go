@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/achuong10/mcpstet/internal/catalog"
+	"github.com/achuong10/mcpstet/internal/risk"
 )
 
 // source makes choices from the bytes of a fuzz input. Zeros follow its end.
@@ -229,7 +230,7 @@ func FuzzEveryChangeHasALine(f *testing.F) {
 		change(t, before, after)
 		for _, version := range []string{before, after} {
 			added := tool(t, version)
-			check(t, nil, added.Definition, Tool(added, nil, budget()))
+			check(t, nil, added.Definition, Tool(added, nil, risk.Tool(added, nil), budget()))
 		}
 	})
 }

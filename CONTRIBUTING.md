@@ -14,7 +14,7 @@ are all welcome.
   file. Some things are out of scope on purpose: only `mcpstet guard` starts servers,
   and there is no flag that skips the confirmation. The guard has its own
   [design](docs/DESIGN-GUARD.md), and so does the [next version](docs/v0.2/README.md).
-  Its `eval` folder will be a separate Go module.
+  [`eval`](eval/README.md) measures it and is a separate Go module.
 
 ## Development
 
@@ -40,10 +40,15 @@ go test ./internal/risk -run '^$' -fuzz '^FuzzFindingPlaces$' -fuzztime 20s
 go test ./internal/ability -run '^$' -fuzz '^FuzzEveryChangeHasALine$' -fuzztime 20s
 go test ./internal/ability -run '^$' -fuzz '^FuzzAnyDefinition$' -fuzztime 20s
 go test ./internal/ability -run '^$' -fuzz '^FuzzAcceptsLessIsTrue$' -fuzztime 20s
+go test ./internal/display -run '^$' -fuzz '^FuzzReviewRows$' -fuzztime 20s -fuzzminimizetime 20x
+go test ./internal/display -run '^$' -fuzz '^FuzzBreakRows$' -fuzztime 20s
 go test ./internal/gate -run '^$' -fuzz '^FuzzList$' -fuzztime 20s
 go test ./internal/gate -run '^$' -fuzz '^FuzzResult$' -fuzztime 20s
 go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
 ```
+
+If you change `eval` or a package that it imports, also run `go vet ./...` and
+`go test ./...` in `eval`.
 
 | Package | Job |
 | --- | --- |
@@ -52,14 +57,17 @@ go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
 | `internal/baseline` | Baseline format and safe storage |
 | `internal/diff` | Pure comparison, no I/O |
 | `internal/display` | Escaping, the review screen and the JSON report |
+| `internal/demo` | The made-up server and its changes, for `mcpstet demo` and the project page. No I/O |
+| `cmd/demo-wasm` | The same demo as a program for a web page |
 | `internal/words` | Word by word comparison of two texts. No I/O |
 | `internal/gate` | What passes, is held or is blocked. No I/O |
 | `internal/risk` | Fixed patterns for dangerous text |
 | `internal/ability` | What a new or changed tool can newly do, by fixed rules. No I/O |
 | `internal/guard` | Starts servers, passes messages and stores approvals |
-| `internal/clients` | Claude Code's settings |
+| `internal/clients` | The settings of Claude Code, Claude Desktop and Cursor |
 | `internal/jsonedit` | Changes one JSON value and keeps every other byte |
 | `internal/files` | Replaces files that other programs have open |
+| `eval` | Measures the review on recorded changes. A module of its own, not in the program |
 
 ## Rules that matter here
 

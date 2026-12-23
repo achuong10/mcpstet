@@ -152,10 +152,7 @@ func check(tool string, v, approved jsontext.Value) []Finding {
 	if v == nil {
 		return nil
 	}
-	c := collector{tool: tool, seen: matches{map[string]int{}}, count: map[string]int{}}
-	if approved != nil {
-		scan(approved, func(f Finding, _ []string) { c.seen.count[key(f)]++ })
-	}
+	c := collector{tool: tool, approved: approved, count: map[string]int{}}
 	scan(v, c.add)
 	slices.SortStableFunc(c.found, func(a, b Finding) int {
 		switch {
@@ -201,13 +198,22 @@ const maxPerRule = 100
 
 // collector gathers the findings that the approved version does not have.
 type collector struct {
-	tool  string
-	seen  matches
-	count map[string]int
-	found []Finding
+	tool     string
+	approved jsontext.Value
+	seen     matches
+	count    map[string]int
+	found    []Finding
 }
 
 func (c *collector) add(f Finding, path []string) {
+	if c.seen.count == nil {
+		// Only now, because most definitions have no match at all, and a scan
+		// takes time.
+		c.seen.count = map[string]int{}
+		if c.approved != nil {
+			scan(c.approved, func(f Finding, _ []string) { c.seen.count[key(f)]++ })
+		}
+	}
 	if c.seen.take(f) || c.count[f.Rule] == maxPerRule {
 		return
 	}

@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,7 +14,8 @@ import (
 	"github.com/achuong10/mcpstet/internal/display"
 )
 
-// reviewer answers a confirmation in place of a person at a terminal.
+// reviewer answers every question in the same way, in place of a person at a
+// terminal of 80 by 24. One who says nothing closes the input.
 type reviewer struct {
 	says   string
 	absent bool
@@ -30,17 +30,21 @@ func (r reviewer) ready() error {
 	return nil
 }
 
-func (r reviewer) show(w io.Writer, review display.Review, _ func([]byte) []byte) error {
-	_, err := w.Write(append(review.Body, review.Summary...))
-	return err
-}
-
 func (r reviewer) answer() (string, error) {
 	if r.during != nil {
 		r.during()
 	}
+	if r.says == "" {
+		return "", io.EOF
+	}
 	return r.says, nil
 }
+
+func (r reviewer) begin() {}
+
+func (r reviewer) size() (width, height int) { return 80, 24 }
+
+func (r reviewer) discard() error { return nil }
 
 func (r reviewer) stopped() <-chan os.Signal { return nil }
 
@@ -435,11 +439,11 @@ func TestWritesSayWhatToCommit(t *testing.T) {
 func TestDeclineSaysWhy(t *testing.T) {
 	p := newProject(t)
 	got := p.expect(4, p.run(reviewer{says: "Tickets"}, "", "snapshot", "before.json"))
-	if !strings.Contains(got.stderr, `not approved: the answer was "Tickets", not "tickets"; nothing was written`) {
-		t.Errorf("got %s", got.stderr)
+	if strings.Count(got.stdout, `No item or command "Tickets".`) != 3 || !strings.Contains(got.stderr, "mcpstet: not approved; nothing was written\n") {
+		t.Errorf("got %s%s", got.stdout, got.stderr)
 	}
 	got = p.expect(4, p.run(reviewer{}, "", "snapshot", "before.json"))
-	if !strings.Contains(got.stderr, "mcpstet: not approved; nothing was written\n") {
+	if !strings.Contains(got.stderr, "mcpstet: the review was stopped; nothing was written\n") {
 		t.Errorf("got %s", got.stderr)
 	}
 }
@@ -492,93 +496,3 @@ func TestShellWord(t *testing.T) {
 }
 
 // screen numbers lines, so a test can see which ones were written.
-func numbered(n int) []byte {
-	var b strings.Builder
-	for i := 1; i <= n; i++ {
-		fmt.Fprintf(&b, "line %d\n", i)
-	}
-	return []byte(b.String())
-}
-
-func TestPage(t *testing.T) {
-	review := display.Review{Body: numbered(25), Summary: []byte("\nSummary\n  tools  1\n")}
-	answers := func(says ...string) func() (string, error) {
-		return func() (string, error) {
-			if len(says) == 0 {
-				return "", io.EOF
-			}
-			next := says[0]
-			says = says[1:]
-			return next, nil
-		}
-	}
-
-	// It fits: everything at once, no questions.
-	var b bytes.Buffer
-	if err := page(&b, review, nil, 80, 40, answers()); err != nil || b.String() != string(review.Body)+string(review.Summary) {
-		t.Errorf("fits: %v\n%s", err, b.String())
-	}
-
-	// Ten rows: nine lines, then a question, and so on to the end.
-	b.Reset()
-	if err := page(&b, review, nil, 80, 10, answers("", "", "")); err != nil {
-		t.Fatal(err)
-	}
-	out := b.String()
-	for _, want := range []string{
-		"line 9\n-- line 9 of 28: Enter for more, q to skip to the summary --line 10\n",
-		"line 18\n-- line 18 of 28: Enter for more, q to skip to the summary --line 19\n",
-		"line 25\n-- line 25 of 28: Enter for more --\nSummary\n  tools  1\n",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("missing %q in\n%s", want, out)
-		}
-	}
-
-	// q skips to the summary, which is always shown.
-	b.Reset()
-	if err := page(&b, review, nil, 80, 10, answers("q")); err != nil {
-		t.Fatal(err)
-	}
-	if out := b.String(); !strings.Contains(out, "--  [lines 10 to 25 of the review skipped]\n\nSummary\n  tools  1\n") || strings.Contains(out, "line 10\n") {
-		t.Errorf("skip:\n%s", out)
-	}
-
-	// Closed input stops the review and ends the prompt line.
-	b.Reset()
-	if err := page(&b, review, nil, 80, 10, answers()); !errors.Is(err, io.ErrUnexpectedEOF) || !strings.HasSuffix(b.String(), "summary --\n") {
-		t.Errorf("closed input: got %v\n%q", err, b.String())
-	}
-
-	// In color, Enter removes the prompt from the line above. Closed input
-	// or Ctrl+C left the cursor on the prompt line, so it is cleared there,
-	// and the review line above it stays.
-	b.Reset()
-	same := func(text []byte) []byte { return text }
-	stopped := func() func() (string, error) {
-		calls := 0
-		return func() (string, error) {
-			if calls++; calls == 1 {
-				return "", nil
-			}
-			return "", errInterrupted
-		}
-	}
-	if err := page(&b, review, same, 80, 10, stopped()); !errors.Is(err, errInterrupted) {
-		t.Errorf("interrupted: got %v", err)
-	}
-	out = b.String()
-	if !strings.Contains(out, "summary --\x1b[0m\x1b[1A\x1b[2K\rline 10\n") || !strings.HasSuffix(out, "line 18\n\x1b[2m-- line 18 of 28: Enter for more, q to skip to the summary --\x1b[0m\r\x1b[2K") {
-		t.Errorf("interrupted in color:\n%q", out)
-	}
-
-	// Long lines take more than one row.
-	b.Reset()
-	wide := display.Review{Body: []byte(strings.Repeat(strings.Repeat("x", 100)+"\n", 6)), Summary: []byte("s\n")}
-	if err := page(&b, wide, nil, 40, 10, answers("", "")); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(b.String(), strings.Repeat(strings.Repeat("x", 100)+"\n", 3)+"-- line 3 of 7") {
-		t.Errorf("wide lines:\n%s", b.String())
-	}
-}

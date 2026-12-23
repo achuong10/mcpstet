@@ -78,11 +78,41 @@ mcpstet diff export.json --name tickets       # show every change
 mcpstet approve export.json --name tickets    # review, then accept the new list
 ```
 
-`snapshot` and `approve` show the review in the terminal, a screen at a time when it
-is long: Enter shows more, `q` skips to the summary. The summary right before the
-question lists hidden characters by name and any external schema references. Type
-the server name to approve. Any other answer, or Ctrl+C, writes nothing. Commit the
-resulting `.mcpstet/tickets.json`.
+`snapshot` and `approve` show one screen that says what each tool can newly do, the
+most important first. Type a number to read a tool in full, with every changed word,
+and the server name to approve. A tool with a dangerous finding has to be opened first.
+`q` or Ctrl+C writes nothing. This is the change from Chrome DevTools MCP 1.13.0 to
+1.14.0:
+
+```text
+chrome-devtools: 4 changed, 29 the same
+
+No known risks found.
+
+[1] "get_css_styles"  changed
+      new text "computed styles," +562
+      removed text "Rules are ordered from" +42
+      new input "computedProperties", array, optional "Additional CSS pro" +136
+      and 1 more value
+[2] "list_console_messages"  changed
+      removed text "Filter messages by the service worker ID shown by list" +14
+      accepts less: no longer takes "serviceWorkerId"
+[3] "resize_page"  changed
+      new text "Requests the specified page dimensions. Chrome may enforce" +94
+      removed text "Resizes the page's window so that the page has specifi" +12
+[4] "take_screenshot"  changed
+      new input "omitBackground", boolean, optional "Hide the default whi" +112
+
+Candidate:
+      sha256:5798e1fdad8d4766d06ba1edd66c9b1989ccc453115fab3835f5816fc96c55c8
+Not opened yet: 4 of 4
+
+Type a number to read an item in full, all for everything, q to stop.
+Type chrome-devtools to approve this list:
+```
+
+v0.1.0 shows the whole review instead, a screen at a time. Commit the resulting
+`.mcpstet/<name>.json`.
 
 When `verify` or `diff` finds changes, it prints the commands to run next. Colors are
 on in a terminal; set `NO_COLOR` to turn them off.
@@ -100,7 +130,7 @@ on in a terminal; set `NO_COLOR` to turn them off.
 | 1 | The tool list or instructions changed |
 | 2 | Invalid arguments, export or baseline |
 | 3 | Missing file, I/O failure, conflicting write or no terminal to confirm |
-| 4 | Not approved: the answer was not the server name, or the review was stopped |
+| 4 | Not approved, or the review was stopped |
 
 A failed check names what changed and what to run next:
 
@@ -315,7 +345,8 @@ owners, and dismiss approvals when new commits arrive.
 ## Guard your own machine
 
 The commands above check a saved list. `mcpstet guard` watches the real servers while you
-work. It sits between Claude Code and each local server, and you never handle an export.
+work. It sits between Claude Code, Claude Desktop or Cursor and each local server, and you never
+handle an export.
 
 It is not in v0.1.0. Until the next release, build it from this repository:
 `go install github.com/achuong10/mcpstet/cmd/mcpstet@main`
@@ -327,21 +358,23 @@ mcpstet guard review    # read the held changes and approve them
 mcpstet guard off --all # take the guard away again
 ```
 
-Reconnect with `/mcp` in Claude Code after `guard on`, `guard off` and a review.
+After `guard on`, `guard off` and a review, reconnect with `/mcp` in Claude Code, quit Claude
+Desktop completely and open it again, or restart Cursor.
 
 | When a server | The guard |
 | --- | --- |
 | Changes nothing, or drops a tool | Passes everything on |
 | Adds or changes a tool | Holds that tool back and sends a desktop notification. The others keep working |
-| Changes its instructions | Gives Claude Code the ones you approved |
+| Changes its instructions | Gives the app the ones you approved |
 | Makes a change that looks dangerous, such as "do not tell the user" | Stops the server until you have reviewed it |
 
 Only a person at a terminal can approve. No option skips the question. If a blocked server
 has been fixed, do not approve the dangerous text: run `mcpstet guard on <server>`, which
 reads its tools again.
 
-`guard on` finds servers in `~/.claude.json` and in the `.mcp.json` of the project you run it
-in. It never changes `.mcp.json`, which your team shares. You get a private entry with the
+`guard on` finds the servers in the settings of all three apps, and in the `.mcp.json` of the
+project you run it in. `--app` limits it to one app. It never changes `.mcp.json`, which your
+team shares. You get a private entry with the
 same name, and Claude Code uses that one. Claude Code may then warn that the server is
 defined in two scopes. That is expected: do not remove either one.
 
@@ -350,9 +383,12 @@ What it does not do:
 - It compares what a server says about its tools. A server can turn bad without changing a
   word of that. `guard on` warns about commands that always run the newest version, such as
   `npx package@latest`.
-- It covers local servers of Claude Code. Remote servers, plugin servers and claude.ai
-  connectors are not covered. `--config <file>` protects the local servers in another
-  file with `mcpServers`.
+- It covers local servers. Remote servers, plugin servers, claude.ai connectors and Claude
+  Desktop extensions are not covered. `--config <file>` protects the local servers in
+  another file with `mcpServers`.
+- It leaves a project's shared `.cursor/mcp.json` alone and tells you what you can do.
+- It was tried by hand with Claude Code, and with Claude Desktop on Windows. Cursor, and
+  Claude Desktop on macOS, are not tested yet.
 - Some servers offer only a few tools that find and run others. The guard shows such a
   server as partly protected. It records the hidden tools it recognizes in results, lets
   them through the first time, and holds them back if they change or look dangerous.

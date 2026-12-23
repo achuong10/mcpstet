@@ -1,6 +1,6 @@
 # Review
 
-Status: designed
+Status: built
 Owns: decisions 1, 3 and 5 to 10; code: `internal/ability`, `internal/words`, `internal/display/overview.go`, `cmd/mcpstet/ask.go`, `cmd/mcpstet/confirm.go`
 Uses: [the risk rules](../DESIGN-GUARD.md#risk-rules-built), [the comparison rules](../DESIGN.md#input-and-comparison-rules), [the display rules](../DESIGN.md#display-rules)
 
@@ -8,7 +8,7 @@ A review starts with one screen that says what each new or changed tool can newl
 
 The overview never replaces the full text. It says what was not shown and how to see it. All text from a server is hostile until a person has read it.
 
-## The overview (designed)
+## The overview (built)
 
 `mcpstet approve after.json --name tickets`, for a made-up change with one attack, at 80 columns:
 
@@ -157,7 +157,7 @@ The word `says` stays in, because a server can lie about this. So a new tool als
 
 Take every leaf of the two versions of a changed tool: each string, number, boolean, null, empty object and empty array. If a leaf is in only one version, or differs, its path is at or below a path of at least one line. Paths into arrays that changed count as the array. What no other rule covers becomes `other`, or `unclear` under `inputSchema`.
 
-## Order and space (designed)
+## Order and space (built)
 
 **Rank.** An item takes the rank of its strongest line or finding:
 
@@ -195,9 +195,9 @@ The help names `more` only when there is another page, and `list` only when ther
 | Hidden characters | `Hidden characters: <n>, in [1] [4]` |
 | Outside references in schemas | `External references: <n>, in [2]` |
 | Partly protected | `Partly protected: "<tool>" +<n> can offer tools that MCPstet cannot list` |
-| Blocked | `Blocked until you approve. To read a fixed server again: mcpstet guard on` |
+| Blocked | `Blocked until you approve. To read a fixed server again: mcpstet guard on <server>` |
 | Shared by the project | `Your approval takes the place of Claude Code's own question.` |
-| Same list elsewhere | [As in apps](apps.md#the-same-server-in-several-apps-designed) |
+| Same list elsewhere | [As in apps](apps.md#the-same-server-in-several-apps-built) |
 | Candidate, in `snapshot` and `approve` | The digest in two rows, so that the reader can compare it with CI |
 | Not opened yet | `Not opened yet: <n> of <n>` |
 
@@ -216,7 +216,7 @@ The longer explanations of today for `Partly protected` and shared servers are p
 
 **Small or unknown screens.** Under 60 columns or 20 rows, the overview shows all its lines and is paged like any long text. If the size is unknown, or under 3 rows, every item is printed in full, then the overview at 80 columns with all its lines, then the question. Nothing counts as opened by that.
 
-## Commands at the prompt (designed)
+## Commands at the prompt (built)
 
 Input is one line, read as today. Commands ignore case. The server's name does not. What was typed or pasted before a question appears is thrown away, so it cannot answer it. For that, MCPstet starts to read only after it has drawn the question. Today a read is always waiting, and would already hold the first letters.
 
@@ -227,7 +227,7 @@ Input is one line, read as today. Commands ignore case. The server's name does n
 | `more` | Shows the next page, if there is one. After the last one it starts over |
 | `list` | Shows the number, name and state of every item |
 | `all` | Shows every item in full, in rank order |
-| The server's name | Approves, unless [a dangerous item was not opened](#approving-designed) |
+| The server's name | Approves, unless [a dangerous item was not opened](#approving-built) |
 | `q`, `n`, `no`, Ctrl+C or end of input | Stops. Nothing is written, exit 4 |
 | Anything else | `No item or command "<input>".` and the question again. The third one in a row stops the review as `q` does. Any other input in the table starts the count again |
 
@@ -239,7 +239,7 @@ Input is one line, read as today. Commands ignore case. The server's name does n
 - Ctrl+C is caught from before the first row is drawn.
 - **Names that are also commands.** If the server's name is only digits, or is `more`, `list`, `all`, `q`, `n` or `no` in any case, the question asks for `approve <name>`, and only that approves.
 
-## Approving (designed)
+## Approving (built)
 
 - The name approves the whole list, also with items that were not opened. The row `Not opened yet` says how many, right above the help.
 - **A dangerous item has to be opened first.** Until every item with a high finding is opened, the name is refused: `Open [1] first. It has a dangerous finding.` This does not count as a wrong input, and the review goes on.
@@ -247,7 +247,7 @@ Input is one line, read as today. Commands ignore case. The server's name does n
 - What is written, when, and how a change during the review is noticed stay as they are in [Writing and confirmation](../DESIGN.md#writing-and-confirmation) and in [Reviewing](../DESIGN-GUARD.md#reviewing-built). The items, the overview and the approval all use the copy that was loaded once at the start.
 - `snapshot` and `approve` now show risk findings too. `verify` and `diff` still do not, and their exit codes stay the same.
 
-## Rules and limits (designed)
+## Rules and limits (built)
 
 | Limit | Value | Past it |
 | --- | --- | --- |
@@ -260,7 +260,7 @@ Input is one line, read as today. Commands ignore case. The server's name does n
 | Wrong inputs in a row | 3 | The review stops, exit 4 |
 | Time from the loaded list to the overview, 2,000 tools | 1 second target | A finding to fix, not a runtime rule |
 
-## Interfaces (designed)
+## Interfaces (built)
 
 ```go
 package words
@@ -328,8 +328,23 @@ type Review struct {
 	Counts diff.Counts
 }
 
-// Note is one entry under the items. Text is escaped.
-type Note struct{ Label, Text string }
+// Note is one entry under the items. Tools are untrusted names.
+type Note struct {
+	Label string
+	Tools []string
+	Text  string
+}
+
+// Subject is what a person decides about in one review.
+type Subject struct {
+	Server         string
+	Approved, List *catalog.Catalog // Approved is nil for a first review
+	Start          *Start           // nil in a review that starts nothing
+	Results        []Definition     // found in results
+	Notes          []Note
+}
+
+func (s Subject) Review() (Review, error)
 
 // Overview draws page 0, 1, ... of the first screen without the question, and
 // reports whether there is another one. opened has one entry for each item.
@@ -341,7 +356,7 @@ func (r Review) Overview(width, height, page int, opened []bool) (screen []byte,
 - `confirmer` gets `size() (width, height int)` and `discard()`, which throws away input that is waiting. `feed` no longer reads ahead: it reads one line for each request. The loop that handles the commands is `app.ask` and works through `confirmer`, so tests can play a reviewer with a list of inputs.
 - The JSON reports do not change.
 
-## Failure handling (designed)
+## Failure handling (built)
 
 | Failure | What the user sees | State left |
 | --- | --- | --- |
@@ -351,7 +366,7 @@ func (r Review) Overview(width, height, page int, opened []bool) (screen []byte,
 | The terminal is resized | The next overview uses the new size and starts at the first page | The numbers and opened items stay |
 | The approvals changed in another terminal during the review | The message of today, exit 3 | Nothing written |
 
-## Tests (designed)
+## Tests (built)
 
 | Case | Expected |
 | --- | --- |

@@ -8,6 +8,8 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -25,6 +27,7 @@ type entry struct {
 	Command string            `json:"command"`
 	Args    []string          `json:"args"`
 	Env     map[string]string `json:"env"`
+	EnvFile jsontext.Value    `json:"envFile"`
 }
 
 // Guarded is what an entry says when it runs mcpstet guard run.
@@ -220,6 +223,39 @@ func expand(s string, lookup func(string) (string, bool)) (string, error) {
 			return match
 		}
 		return parts[2][2:]
+	})
+	return s, missing
+}
+
+var cursorVariable = regexp.MustCompile(`\$\{([^}]*)\}`)
+
+// expandCursor fills in the variables that Cursor knows. workspace is the
+// current project, or "".
+func expandCursor(s, workspace string, lookup func(string) (string, bool)) (string, error) {
+	var missing error
+	s = cursorVariable.ReplaceAllStringFunc(s, func(match string) string {
+		name := match[2 : len(match)-1]
+		value, ok := "", false
+		if variable, isEnv := strings.CutPrefix(name, "env:"); isEnv {
+			value, ok = lookup(variable)
+		} else {
+			switch name {
+			case "userHome":
+				home, err := os.UserHomeDir()
+				value, ok = home, err == nil
+			case "workspaceFolder":
+				value, ok = workspace, workspace != ""
+			case "workspaceFolderBasename":
+				value, ok = filepath.Base(workspace), workspace != ""
+			case "pathSeparator", "/":
+				value, ok = string(filepath.Separator), true
+			}
+		}
+		if !ok {
+			missing = errors.Join(missing, fmt.Errorf("its settings use %s, which is not set here", match))
+			return match
+		}
+		return value
 	})
 	return s, missing
 }
