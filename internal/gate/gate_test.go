@@ -54,7 +54,10 @@ func heldNames(h Held) []string {
 func TestHoldChangedAndNewTools(t *testing.T) {
 	s := approve(t, "", def("a", "one"), def("b", "two"), def("c", "three"))
 	out, s := s.must(t, list(def("a", "one"), def("b", "changed"), def("d", "new"), def("c", "three")))
-	if want := string(list(def("a", "one"), def("c", "three"))); strings.ReplaceAll(string(out.Message), ",{", ", {") != want {
+	// The changed one keeps its place with the approved text, and the new one
+	// is not there at all.
+	approved := `{"description":"two","inputSchema":{"type":"object"},"name":"b"}`
+	if want := string(list(def("a", "one"), approved, def("c", "three"))); strings.ReplaceAll(string(out.Message), ",{", ", {") != want {
 		t.Errorf("got  %s\nwant %s", out.Message, want)
 	}
 	if out.New != 2 || out.Blocked || !slices.Equal(heldNames(out.Held), []string{"b", "d"}) {
@@ -63,6 +66,11 @@ func TestHoldChangedAndNewTools(t *testing.T) {
 	for name, want := range map[string]bool{"a": true, "b": false, "c": true, "d": false, "e": false} {
 		if s.Allowed(name) != want {
 			t.Errorf("Allowed(%s) is not %v", name, want)
+		}
+	}
+	for name, want := range map[string][2]bool{"a": {}, "b": {true, true}, "d": {true, false}, "e": {}} {
+		if held, changed := s.Waits(name); [2]bool{held, changed} != want {
+			t.Errorf("Waits(%s) is %v, %v", name, held, changed)
 		}
 	}
 
@@ -107,10 +115,52 @@ func TestApprovalEndsTheHold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Approved = c
+	before := s.Approved
+	if s.Allowed("a") {
+		t.Error("a held tool may be called")
+	}
+	if s.Approved = c; !s.Allowed("a") {
+		t.Error("the approved version may not be called")
+	}
+	if SameTools(before, c) || !SameTools(c, c) {
+		t.Error("the lists are compared wrongly")
+	}
+	// Another version than the held one was approved.
+	if other := (State{Approved: approve(t, "", def("a", "three")).Approved, Held: s.Held}); other.Allowed("a") {
+		t.Error("a held tool may be called after another version was approved")
+	}
 	out, _ := s.must(t, list(def("other", "page")))
 	if !slices.Equal(heldNames(out.Held), []string{"other"}) {
 		t.Errorf("held %v", heldNames(out.Held))
+	}
+}
+
+func TestAnnounce(t *testing.T) {
+	answer := func(capabilities string) string {
+		return `{"id":1, "result":{"capabilities":` + capabilities + `,"serverInfo":{}}}`
+	}
+	for capabilities, want := range map[string]string{
+		`{"tools":{}}`:                      `{"tools":{"listChanged": true}}`,
+		`{"x":{}, "tools":{"a":1}}`:         `{"x":{}, "tools":{"a":1,"listChanged": true}}`,
+		`{"tools":{"listChanged":false}}`:   `{"tools":{"listChanged":true}}`,
+		`{"tools":{ "listChanged" : true}}`: `{"tools":{ "listChanged" : true}}`,
+		// Nothing is made up for a server without tools.
+		`{}`:             "",
+		`{"tools":null}`: "",
+		`{"tools":true}`: "",
+		`[]`:             "",
+	} {
+		got, ok := Announce([]byte(answer(capabilities)))
+		if want == "" {
+			if ok || string(got) != answer(capabilities) {
+				t.Errorf("%s became %s, %v", capabilities, got, ok)
+			}
+		} else if !ok || string(got) != answer(want) {
+			t.Errorf("%s became %s, %v", capabilities, got, ok)
+		}
+	}
+	if got, ok := Announce([]byte(`{"id":1,"result":{}}`)); ok || string(got) != `{"id":1,"result":{}}` {
+		t.Errorf("%s, %v", got, ok)
 	}
 }
 

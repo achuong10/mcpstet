@@ -320,20 +320,23 @@ type overview struct {
 func (o overview) heading() []line {
 	f := newFlow(o.width, 0)
 	f.put(o.Server+":", 0)
-	n := o.Counts
-	if o.First {
-		f.words("first review, "+plural(n.Added, "tool"), 1)
-		return styled(styleBold, f.done())
+	f.words(o.CountText(), 1)
+	return styled(styleBold, f.done())
+}
+
+// CountText says how many tools are new, changed, gone and the same.
+func (r Review) CountText() string {
+	if r.First {
+		return "first review, " + plural(r.Counts.Added, "tool")
 	}
-	text := counted(n)
-	if found := counted(o.Results); found != "" {
+	text := counted(r.Counts)
+	if found := counted(r.Results); found != "" {
 		if text != "" {
 			text += "; "
 		}
 		text += found + " in its results"
 	}
-	f.words(cmp.Or(text, "no tools"), 1)
-	return styled(styleBold, f.done())
+	return cmp.Or(text, "no tools")
 }
 
 // counted lists the counts that are not zero.

@@ -17,6 +17,11 @@ command line or the report format; the baseline format changes only with a new
 - The guard also checks tool definitions inside the results of servers that load tools on
   demand. It records them when first seen, and holds them when they change or look
   dangerous. `guard review <server> --seen` reviews the recorded ones.
+- Reviews open as a page in your browser: `guard on`, `guard review`, `snapshot` and `approve`.
+  Each change is shown inside its sentence, and `Approve` works once every change was on your
+  screen. If one looks dangerous, you also type the server's name. The page is served to your
+  computer only. `--terminal` keeps the review in the terminal, and so do SSH and a computer
+  without a browser.
 - `mcpstet demo` plays a change by a made-up server through the real checks. It changes
   nothing. `mcpstet` without a command says how to start.
 - Risk findings in the guard's reviews, for hidden text, orders to keep something from the
@@ -24,7 +29,7 @@ command line or the report format; the baseline format changes only with a new
 
 ### Changed
 
-- `snapshot`, `approve` and the guard ask on one screen. It says what each tool can newly do, such as
+- In the terminal, `snapshot`, `approve` and the guard ask on one screen. It says what each tool can newly do, such as
   new inputs and looser rules, lists risk findings first, and opens a tool in full when
   you type its number. Tools with exactly the same change are listed together. A tool
   with a dangerous finding has to be opened before you can approve.

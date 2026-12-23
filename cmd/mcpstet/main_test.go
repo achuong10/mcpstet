@@ -40,6 +40,12 @@ func (r reviewer) answer() (string, error) {
 	return r.says, nil
 }
 
+// answerUntil is the terminal while the page is open: nobody types there.
+func (r reviewer) answerUntil(done <-chan struct{}) (string, error) {
+	<-done
+	return "", errElsewhere
+}
+
 func (r reviewer) begin() {}
 
 func (r reviewer) size() (width, height int) { return 80, 24 }
@@ -296,7 +302,7 @@ func TestArguments(t *testing.T) {
 		"--json --name a --dir d -- x.json",
 	} {
 		in, err := parse("verify", strings.Fields(args))
-		if want := (input{"x.json", "a", "d", true}); err != nil || in != want {
+		if want := (input{"x.json", "a", "d", true, false}); err != nil || in != want {
 			t.Errorf("%q: got %+v, %v", args, in, err)
 		}
 	}

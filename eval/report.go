@@ -18,7 +18,10 @@ const (
 	resultsFile  = "results.json"
 	labelsFile   = "labels.jsonl"
 	verdictsFile = "verdicts.jsonl"
-	reportFile   = "../docs/EVALUATION.md"
+	// earlierFile holds the answers about the terminal review. They are few,
+	// because it was replaced by the page before all were given.
+	earlierFile = "first-readings.jsonl"
+	reportFile  = "../docs/EVALUATION.md"
 )
 
 //go:embed report.md
@@ -84,6 +87,17 @@ func makeReport(resultsFile, labelsFile, verdictsFile string) ([]byte, error) {
 		return nil, err
 	}
 
+	earlier, err := readLabels(earlierFile)
+	if err != nil {
+		return nil, err
+	}
+	enough := 0
+	for _, l := range earlier {
+		if l.Answer == yes {
+			enough++
+		}
+	}
+
 	parts := func(changes string) (list []part) {
 		for _, group := range everyGroup {
 			for _, p := range r.Results {
@@ -145,7 +159,7 @@ func makeReport(resultsFile, labelsFile, verdictsFile string) ([]byte, error) {
 			Parts []part
 		}{{"The latest change of each server", latest}, {"All changes", all}},
 		"All": all[2], "First": r.First[:len(everyGroup)], "Missed": m,
-		"Read": read, "Judged": judged, "Attacks": attacks, "NotHeld": notHeld, "Met": met,
+		"Read": read, "Judged": judged, "Earlier": len(earlier), "Enough": enough, "Attacks": attacks, "NotHeld": notHeld, "Met": met,
 		"NoFirst": total(r.Skipped.FirstLists),
 	})
 	return out.Bytes(), err

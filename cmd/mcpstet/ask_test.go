@@ -10,6 +10,7 @@ import (
 
 	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/achuong10/mcpstet/internal/page"
 )
 
 // player plays a reviewer who types each input in turn, and then ends with the
@@ -78,7 +79,7 @@ func play(r display.Review, p *player) (code int, shown string, err error) {
 	}
 	var out bytes.Buffer
 	a := app{stdout: &out, stderr: io.Discard, confirm: p}
-	if err = a.ask(r); err == nil {
+	if err = a.ask(r, page.About{}); err == nil {
 		return exitOK, out.String(), nil
 	}
 	f, ok := errors.AsType[failure](err)
@@ -280,7 +281,7 @@ func TestPagesFitTheScreen(t *testing.T) {
 				p.inputs = []string{"3"}
 			}
 		}}
-		app{stdout: &out, stderr: io.Discard, confirm: p}.ask(changes(t, "tickets"))
+		app{stdout: &out, stderr: io.Discard, confirm: p}.ask(changes(t, "tickets"), page.About{})
 		if text := out.String(); pages < 2 || !strings.Contains(text, "End of [3]") || !strings.Contains(text, "Not opened yet: 2 of 3") {
 			t.Errorf("%v: %d pages\n%s", size, pages, text)
 		}
@@ -335,7 +336,7 @@ func (p *typedAhead) answer() (string, error) {
 func TestInputBeforeTheQuestionIsThrownAway(t *testing.T) {
 	ask := func(p *typedAhead) (string, error) {
 		var out bytes.Buffer
-		err := app{stdout: &out, stderr: io.Discard, confirm: p}.ask(changes(t, "tickets"))
+		err := app{stdout: &out, stderr: io.Discard, confirm: p}.ask(changes(t, "tickets"), page.About{})
 		return out.String(), err
 	}
 	shown, err := ask(&typedAhead{waiting: "1\n\ntickets\n"})
@@ -365,7 +366,7 @@ func (b *broken) Write(p []byte) (int, error) {
 
 func TestOutputFails(t *testing.T) {
 	for _, left := range []int{0, 900, 1500, 3000} {
-		err := app{stdout: &broken{left}, stderr: io.Discard, confirm: reviewer{says: "3"}}.ask(changes(t, "tickets"))
+		err := app{stdout: &broken{left}, stderr: io.Discard, confirm: reviewer{says: "3"}}.ask(changes(t, "tickets"), page.About{})
 		if f, ok := errors.AsType[failure](err); !ok || f.code != exitFailed || !strings.Contains(err.Error(), "disk is full") {
 			t.Errorf("after %d bytes: %v", left, err)
 		}

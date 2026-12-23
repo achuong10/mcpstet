@@ -57,6 +57,7 @@ If you change `eval` or a package that it imports, also run `go vet ./...` and
 | `internal/baseline` | Baseline format and safe storage |
 | `internal/diff` | Pure comparison, no I/O |
 | `internal/display` | Escaping, the review screen and the JSON report |
+| `internal/page` | The review in the browser, served to this computer only. The only package that uses the network |
 | `internal/demo` | The made-up server and its changes, for `mcpstet demo` and the project page. No I/O |
 | `cmd/demo-wasm` | The same demo as a program for a web page |
 | `internal/words` | Word by word comparison of two texts. No I/O |
@@ -79,10 +80,11 @@ If you change `eval` or a package that it imports, also run `go vet ./...` and
   `formatVersion`. The golden vectors in the design and the tests pin them.
 - Add a test for every bug fix, and a fixture under `testdata` when the bug needs a
   real export.
-- Only `internal/guard` may start programs, only `cmd/mcpstet/guard.go` may import it, and
-  nothing may import `net` or `net/http`. `internal/ability` may import only
+- Only `internal/guard` may start programs, and `internal/page/browser.go` the browser. Only
+  `cmd/mcpstet/guard.go` may import `internal/guard`. Only `internal/page/page.go` may import
+  `net` and `net/http`, to serve the review to this computer, never as a client. `internal/ability` may import only
   `internal/catalog`, `internal/diff`, `internal/risk`, `internal/words` and the standard
-  library, but not `os`. `TestImportRules` checks this.
+  library, but not `os`. `TestImportRules` and `TestPageOnlyServes` check this.
 - New dependencies need a strong reason. Today there are two, both from `golang.org/x`.
   A new one also needs its license in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt),
   which ships with the binaries.

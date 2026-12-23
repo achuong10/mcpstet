@@ -95,3 +95,50 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - Until the release, the one way to install is `go install` with `@main`, because the archives of v0.1.0 have no guard. The archives are under Checks for CI.
   - Claude Desktop on Windows is listed with what was tried: servers start through the guard. Holding a change there is `not tested yet`.
   - The checklists, the log form and the draft of the notes for 5c are in `release.md`. `scripts/practice-server.mjs` is a harmless server for the checks by hand.
+- Change 17, 2026-12-22: `eval -read` opens a page in the browser instead of asking in the terminal. The user asked for it after 5 answers, because reading differences there was too slow. The questions and the files stay the same. Small gaps settled with it:
+  - The full difference shows an edit that several tools share once, with the names of the tools. A test checks that nothing is left out, and the raw text is there too.
+  - The reader can mark a part instead of typing what they want to know, or say that nothing matters to them. The overview still comes only after that.
+  - For a verdict, the page shows the text that made MCPstet block the change first. Before, the reader had to find it.
+  - A `no` can use one of four ready reasons. They are general and quote nothing.
+  - The page is served to this computer only, refuses requests from other websites, and shows the texts of tools as text only.
+- Change 18, 2026-12-22: the review opens as a page in the browser, and two changes to the guard help people get to it and back to work. Approved by the user, after an adversarial review of the design. [page.md](page.md) has the design, decisions 27 to 33 are new, and steps 7a to 7e are added. v0.2.0 waits for them.
+- Change 19, 2026-12-22: small gaps in the cards, decided while building step 7a:
+  - A text counts as rewritten if it is over 160 bytes, had words removed and added, and over half of the old and new text together changed. Different spaces do not count.
+  - Changed spaces and line breaks get a sentence instead of marks. A run of over 20 is still written as a count and found by its rule.
+  - The first 100 or so characters of a folded text stay, because they say what the tool is for.
+  - Types and keywords get plain words, such as `text` for `string`, with the keyword next to them.
+  - Whether an input is required is said at the input, so a list of required inputs is on a card only if it says more. An empty list and `"type": "object"` of a new tool are only in the technical details.
+  - The rules for all inputs of a new tool come after its inputs.
+  - What a tool sends back has no question, because the user does not give anything away with it. A text in it that is new still raises the question about texts.
+  - The trial takes the last change of 10 `tuning` servers, asks whether the reader can tell what changed and whether they would approve it, and needs no role.
+- Change 20, 2026-12-22: small gaps in the page, decided while building step 7b:
+  - `Page` also has `Wait`, `Reopen` and `Close`, which the design describes but its interface did not list.
+  - A place counts as shown only if it was on screen without a jump over a part, so the End key does not count. Nothing counts while the tab is in the background.
+  - Long texts and lists on a card have no scroll box of their own, because a part hidden in one would not have been on screen.
+  - If the program answers nothing for 2 seconds at the end, it stops without waiting for the last page.
+  - A key that was replaced before it was used is only refused. It does not stop the review, because the first tab may only have been slow.
+  - For `guard on` without a finding in the changes of a server that was approved before, the title says that it changed since then.
+  - An empty list of inputs of a new tool is only in the technical details.
+  - The policy also allows images inside the page itself, for an empty icon. Without it, Firefox reports a fault.
+- Change 21, 2026-12-22: small gaps in how the commands use the page, decided while building step 7c:
+  - The first line in the terminal is `<server> is ready for its first review.` or `<server> has tools to review.` where `has changes` would be wrong.
+  - Anything else that is typed while the page is open repeats what can be typed. `q` does not refuse there, because the page has a button for it.
+  - What the terminal says outside of the review is also on the page: links in an export to schemas elsewhere, and a file with variables that MCPstet did not read.
+  - The last page also lists servers that could not be started, also those from before the first review.
+  - `guard on` reads the next server ahead with `--terminal` too. What it has to say about it comes when it is its turn. The same server in two apps is not read ahead, because the first review can change what is held for it.
+  - `guard off` says how many changes were waiting, and that the app now gets them without a review.
+  - The end of a command does not wait for a page whose tab was closed.
+- Change 22, 2026-12-22: small gaps in decisions 32 and 33, decided while building step 7d:
+  - The refusal says `this tool changed since the user approved it` for a changed tool, and `this tool is not approved` for a new one.
+  - A held tool can be called right after its approval, also if the app does not read the list again. The guard looks at the approvals once more before it refuses.
+  - An open session looks once a second whether the approvals changed. It announces only other tools, not other instructions, because an app reads those only at the start.
+  - The guard says in the server's answer to `initialize` that the tool list can change. Otherwise apps may ignore the announcement. It does not say so for a server that names no tools.
+  - With MCP 2026-07-28, an app hears about it only if it subscribed and the server agreed. The guard does not offer a subscription that the server does not have.
+  - Tools that MCPstet recognized in results are still taken out while they are held, as guard decision 26 says.
+- Change 23, 2026-12-22: small gaps in the readings and the texts, decided while building step 7e:
+  - The reader sees MCPstet's page below their own marks, not next to them, so that it has the width it has for users.
+  - The program that shows the readings sends the review only after the first question, so it cannot be seen before.
+  - The first 12 answers are in `eval/first-readings.jsonl` as they were given. The results say that they led to the page.
+  - The README's picture is drawn from the page's own words and styles, and follows the light or dark mode of the reader. `go test ./internal/page -run TestReadmePicture -update` draws it again. It replaces the picture of change 16.
+  - `mcpstet demo` and the live demo still show the terminal review.
+  - The README, `SECURITY.md` and the design no longer say that only a person can approve. They say that no option does it for you, and that an AI agent that controls your browser can press the button.

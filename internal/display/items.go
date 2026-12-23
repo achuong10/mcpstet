@@ -46,6 +46,8 @@ type Item struct {
 	twin int
 	// hidden counts hidden characters, and refs schemas that are elsewhere.
 	hidden, refs int
+	// source is what [Review.Cards] makes a card from.
+	source source
 }
 
 // Ranks of what is not a line, see [ability.Kind.Rank].
@@ -312,6 +314,7 @@ func (b *builder) instructions(c Comparison) {
 	}
 	found := risk.Instructions(change.After, change.Before)
 	it := Item{
+		source:   source{before: change.Before, after: change.After, found: found},
 		Title:    labelInstructions,
 		Lines:    ability.Instructions(change.After, change.Before, found, b.budget),
 		Findings: FromRisk(found),
@@ -335,9 +338,11 @@ func (b *builder) instructions(c Comparison) {
 
 func (b *builder) tool(c toolChange) {
 	t, old, changes, found := c.tool, c.old, c.changes, c.found
-	it := Item{Names: []string{t.Name}, Via: c.via, Behind: c.behind, State: "changed"}
+	it := Item{Names: []string{t.Name}, Via: c.via, Behind: c.behind, State: "changed", source: source{after: t.Definition, found: found}}
 	if old == nil {
 		it.State = "new"
+	} else {
+		it.source.before = old.Definition
 	}
 	for _, l := range ability.Tool(t, old, found, b.budget) {
 		switch l.Kind {

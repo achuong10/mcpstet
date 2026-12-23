@@ -9,4 +9,6 @@ require (
 	github.com/google/jsonschema-go v0.4.4
 )
 
+require golang.org/x/sys v0.51.0 // indirect
+
 replace github.com/achuong10/mcpstet => ../

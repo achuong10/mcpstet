@@ -184,8 +184,9 @@ func (c *client) call(tool string) string {
 	return c.ask("tools/call", fmt.Sprintf(`{"name":%q}`, tool))
 }
 
-// The main promise: a changed tool is gone and cannot be called until a
-// person approves it.
+// The main promise: nothing of a changed or new tool reaches the client, and
+// neither can be called, until a person approves it. The changed one stays in
+// the list as it was approved.
 func TestChangedToolIsHeld(t *testing.T) {
 	notes := home(t)
 	approve(t, "", def("a", "one"), def("b", "two"))
@@ -203,19 +204,20 @@ func TestChangedToolIsHeld(t *testing.T) {
 		t.Fatal(code, err, c.logs)
 	}
 
-	rewrite(t, scenario{Pages: [][]string{{def("a", "one"), def("b", "changed")}}, Calls: calls})
+	rewrite(t, scenario{Pages: [][]string{{def("a", "one"), def("b", "changed"), def("n", "new")}}, Calls: calls})
 	for session := range 2 {
 		c = connect(t, command)
 		if session > 0 {
 			// It stays held even before the first list.
-			if got := c.call("b"); !strings.Contains(got, "not approved") {
+			if got := c.call("n"); !strings.Contains(got, "not approved") {
 				t.Fatal(got)
 			}
 		}
-		if got := c.ask("tools/list", "{}"); strings.Contains(got, "changed") || !strings.Contains(got, def("a", "one")) {
+		if got := c.ask("tools/list", "{}"); strings.Contains(got, "changed") || strings.Contains(got, "new") ||
+			!strings.Contains(got, def("a", "one")) || !strings.Contains(got, `{"description":"two","inputSchema":{},"name":"b"}`) {
 			t.Fatal(got)
 		}
-		if got := c.call("b"); !strings.Contains(got, `"error"`) || !strings.Contains(got, id) {
+		if got := c.call("b"); !strings.Contains(got, `"error"`) || !strings.Contains(got, "changed since the user approved it") || !strings.Contains(got, "mcpstet guard review "+id) {
 			t.Fatal(got)
 		}
 		if got := c.call("a"); !strings.Contains(got, "done") {
@@ -223,11 +225,11 @@ func TestChangedToolIsHeld(t *testing.T) {
 		}
 		c.close()
 	}
-	if notes.count() != 1 || !strings.Contains(notes.texts[0], "holding 1 change from "+id) {
+	if notes.count() != 1 || !strings.Contains(notes.texts[0], "holding 2 changes from "+id) {
 		t.Errorf("notifications %q", notes.texts)
 	}
 
-	approve(t, "", def("a", "one"), def("b", "changed"))
+	approve(t, "", def("a", "one"), def("b", "changed"), def("n", "new"))
 	c = connect(t, command)
 	if got := c.ask("tools/list", "{}"); !strings.Contains(got, "changed") {
 		t.Fatal(got)
@@ -266,6 +268,105 @@ func TestApprovalReachesRunningSession(t *testing.T) {
 	}
 }
 
+const news = `{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}`
+
+// An approval is announced in an open session, and calls work from then on.
+func TestApprovalIsAnnounced(t *testing.T) {
+	home(t)
+	approve(t, `"old"`, def("a", "one"))
+	c := connect(t, play(t, scenario{Capabilities: `{"tools":{}}`, Instructions: `"new"`, Pages: [][]string{{def("a", "changed"), def("b", "new")}}}))
+	if got := c.ask("initialize", "{}"); !strings.Contains(got, `"tools":{"listChanged": true}`) {
+		t.Fatal(got)
+	}
+	// Before the client asked for any tools, there is nothing to announce.
+	approve(t, `"old"`, def("a", "two"))
+	time.Sleep(5 * approvalCheck)
+	if got := c.ask("tools/list", "{}"); !strings.Contains(got, `"two"`) || strings.Contains(got, "changed") {
+		t.Fatal(got)
+	}
+	if got := c.call("a"); !strings.Contains(got, "changed since the user approved it") {
+		t.Fatal(got)
+	}
+	// The client knows the instructions already, and other files do not count.
+	approve(t, `"new"`, def("a", "two"))
+	time.Sleep(5 * approvalCheck)
+	if got := c.ask("ping", "{}"); !strings.Contains(got, "Method not found") {
+		t.Fatal(got)
+	}
+	approve(t, `"new"`, def("a", "changed"))
+	if got := c.read(); got != news {
+		t.Fatal(got)
+	}
+	// The client may use the tool without another list.
+	if got := c.call("a"); !strings.Contains(got, "done") {
+		t.Fatal(got)
+	}
+	if got := c.call("b"); !strings.Contains(got, "not approved") {
+		t.Fatal(got)
+	}
+	if got := c.ask("tools/list", "{}"); !strings.Contains(got, "changed") || strings.Contains(got, `"b"`) {
+		t.Fatal(got)
+	}
+	// It is said once.
+	time.Sleep(5 * approvalCheck)
+	if got := c.ask("ping", "{}"); !strings.Contains(got, "Method not found") {
+		t.Fatal(got)
+	}
+}
+
+// A call right after a review does not have to wait for the announcement.
+func TestCallRightAfterReview(t *testing.T) {
+	home(t)
+	old := approvalCheck
+	approvalCheck = time.Hour
+	defer func() { approvalCheck = old }()
+	approve(t, "", def("a", "one"))
+	c := connect(t, play(t, scenario{Pages: [][]string{{def("a", "changed")}}}))
+	c.ask("tools/list", "{}")
+	if got := c.call("a"); !strings.Contains(got, "changed since") {
+		t.Fatal(got)
+	}
+	approve(t, "", def("a", "changed"))
+	if got := c.call("a"); !strings.Contains(got, "done") {
+		t.Fatal(got)
+	}
+	c.close()
+}
+
+// A client is only told what it can expect: after initialize if the server has
+// tools, and otherwise on the subscriptions that the server agreed to.
+func TestWhoHearsAboutApprovals(t *testing.T) {
+	home(t)
+	approve(t, "", def("a", "one"))
+	command := play(t, scenario{Modern: true, Pages: [][]string{{def("a", "changed")}}})
+	c := connect(t, command)
+	c.ask("initialize", "{}")
+	c.ask("tools/list", "{}")
+	approve(t, "", def("a", "changed"))
+	time.Sleep(5 * approvalCheck)
+	if got := c.ask("ping", "{}"); !strings.Contains(got, "Method not found") {
+		t.Fatal(got)
+	}
+	c.close()
+
+	approve(t, "", def("a", "one"))
+	c = connect(t, command)
+	for _, filter := range []string{`{"promptsListChanged":true}`, `{"toolsListChanged":true}`, `{"toolsListChanged":true}`} {
+		if got := c.ask("subscriptions/listen", `{"notifications":`+filter+`}`); !strings.Contains(got, "acknowledged") {
+			t.Fatal(got)
+		}
+	}
+	c.write(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3}}`)
+	c.ask("tools/list", "{}")
+	approve(t, "", def("a", "changed"))
+	if got, want := c.read(), strings.Replace(news, "}", `,"params":{"_meta":{"io.modelcontextprotocol/subscriptionId":2}}}`, 1); got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	if got := c.ask("ping", "{}"); !strings.Contains(got, "Method not found") {
+		t.Fatal(got)
+	}
+}
+
 // A client can end a session before its notification is out.
 func TestMissedNotification(t *testing.T) {
 	for change, want := range map[string]string{"changed": "holding 1 change", "do not tell the user": "blocked"} {
@@ -279,7 +380,13 @@ func TestMissedNotification(t *testing.T) {
 				c.ask("tools/list", "{}")
 			}
 			c.close()
-			if got := notes.count(); got != max(0, min(1, session-1)) {
+			// The server is missing each time while it is blocked, so that is
+			// said each time.
+			expected := max(0, session-1)
+			if want != "blocked" {
+				expected = min(1, expected)
+			}
+			if got := notes.count(); got != expected {
 				t.Fatalf("%s: %d notifications after session %d", change, got, session)
 			}
 		}

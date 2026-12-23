@@ -57,7 +57,7 @@ func evaluate(t *testing.T, from source, args ...string) (code int, out, errs st
 	t.Helper()
 	out = filepath.Join(t.TempDir(), "out")
 	var stderr bytes.Buffer
-	code = run(append(args, "-out", out), from, nil, nil, &stderr)
+	code = run(append(args, "-out", out), from, nil, &stderr)
 	return code, out, stderr.String()
 }
 
@@ -125,7 +125,7 @@ func TestArguments(t *testing.T) {
 	folder, from := madeUp(t, nil)
 	for _, args := range [][]string{{}, {"-data", folder}, {"-out", "x"}, {"-data", folder, "-out", "x", "y"}, {"-data", folder, "-out", "x", "-sample", "-1"}, {"-data", folder, "-out", "x", "-half", "other"}, {"-other"}} {
 		var stderr bytes.Buffer
-		if code := run(args, from, nil, nil, &stderr); code != exitInvalid || stderr.Len() == 0 {
+		if code := run(args, from, nil, &stderr); code != exitInvalid || stderr.Len() == 0 {
 			t.Errorf("%q: exit %d", args, code)
 		}
 	}

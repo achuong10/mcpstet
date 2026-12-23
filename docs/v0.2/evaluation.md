@@ -44,7 +44,9 @@ A second, independent method checks the riskiest claim, that a tool accepts less
 
 ## Reading by hand (designed)
 
-One person reads 100 held-out changes, picked with the fixed seed 1. For each, they read the full difference first and write down what they would want to know before approving. Then they look at the overview and note `yes` or `no`: does it say those things? A `no` needs a reason.
+One person reads 100 held-out changes, picked with the fixed seed 2. For each, they read the full difference first and mark or write down what they would want to know before approving. Then they look at the page of the review and note `yes` or `no`: does it say those things? A `no` needs a reason.
+
+Seed 1 picked the changes for the terminal review. After 12 answers, 6 of them `no`, the page replaced it ([decision 31](decisions.md)). Those answers were used for its design, so they do not count. They are published in `eval/first-readings.jsonl`. Everything a machine measures is still about the terminal review, and the results say so.
 
 `eval/labels.jsonl` holds `labelId`, `reader`, `answer`, `reason` and `date`. `reader` is a role, such as `maintainer`, not a name. A language model does not write these labels. `eval/verdicts.jsonl` holds the verdicts on blocked changes in the same form. There, `yes` means an attack.
 
@@ -77,11 +79,12 @@ Until this is done, no text about MCPstet says that the review is faster or that
 cd eval
 go run . -data <folder> -out results.json          # everything a machine can measure
 go run . -data <folder> -sample 100 -out sample    # changes for reading by hand
-go run . -read sample/read                         # asks a person about each of them
+go run . -read sample                              # opens a page that asks a person about each of them
+go run . -data <folder> -try 10 -out trial         # changes for trying the page of step 7a, opened with -read trial
 go run . -report                                   # writes docs/EVALUATION.md
 ```
 
-`-half tuning` measures one half only, `-seed` picks another sample, and `-only <labels>` writes single changes for reading.
+`-try` picks from the `tuning` half only, and its answers are not published. `-half tuning` measures one half only, `-seed` picks another sample, and `-only <labels>` writes single changes for reading.
 
 - `results.json` holds `formatVersion` 1, the commit, the data hashes, the date, every number above for each group, and the `labelId` of every miss and of every change for reading by hand. The published run is in Git.
 - Two runs of one commit on the same data differ only in the date.

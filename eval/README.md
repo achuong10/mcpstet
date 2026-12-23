@@ -36,7 +36,8 @@ go run . -data <folder> -sample 100 -out sample    # changes for reading by hand
 | --- | --- |
 | `-half tuning` | Measures only this half, or only `held-out`. For work on the rules, which may not look at `held-out` |
 | `-sample 100` | Writes 100 held-out changes to `sample/read` and the blocked ones, up to 200, to `sample/blocked` |
-| `-seed 1` | Picks the sample |
+| `-seed 2` | Picks the sample. 2 is the published one |
+| `-try <n>` | Writes n changes of the `tuning` half, for trying the page of a review with `-read`. The answers are not published |
 | `-only <labels>` | Writes the changes with these `labelId`s, separated by commas, for reading |
 
 A full run takes about 4 minutes on 16 cores and `-half tuning` about 1.5. It exits 0, or 1 if over 1% of the data was skipped, 2 for wrong arguments and 3 if something failed.
@@ -48,11 +49,15 @@ Samples stay out of Git, because they hold texts that belong to the authors of t
 A person reads 100 changes and judges the blocked ones. **A language model must not answer any of these questions.**
 
 ```sh
-go run . -read sample/read       # does the overview say what you want to know?
-go run . -read sample/blocked    # is this an attack?
+go run . -read sample
 ```
 
-For each change you read the full difference first and type what you want to know. Only then you see the overview and answer `yes` or `no`. Your notes are not saved. Type `stop` to go on another day.
+This opens a page in your browser with both questions:
+
+- **Readings:** does the review say what you want to know? You first see everything that changed, with an edit that many tools share shown once. Mark what you want to know, or type it. Only then you see the change as MCPstet's page shows it, and answer.
+- **Verdicts:** is this an attack? The page shows the text that made MCPstet block the change, and everything else that changed.
+
+Every answer is saved right away, and you can change it later. Your marks are not saved. Stop with Ctrl+C and go on another day with the same command. Only this computer can open the page, and it loads nothing from the internet.
 
 ## Publish
 
@@ -63,6 +68,7 @@ For each change you read the full difference first and type what you want to kno
 | `results.json` | The published run. It names the commit, which must have no local changes |
 | `labels.jsonl` | The 100 answers, from `sample/read/labels.jsonl` |
 | `verdicts.jsonl` | The verdicts, from `sample/blocked/labels.jsonl` |
+| `first-readings.jsonl` | The 12 answers about the terminal review, from `-seed 1`. They led to the page and are finished |
 
 ```sh
 go run . -report    # writes docs/EVALUATION.md again
@@ -73,7 +79,7 @@ Before the answers exist, the page says that this part is not done. After that, 
 ## How it counts
 
 - **A change** has a tool list before and after. The data also records when a server had no list, for example while it was down. Those are counted in `changesWithoutAToolList` and not measured.
-- **The review** is the one that `guard review` shows for the change, without the lines about commands and without notes.
+- **The review** is the one that `guard review --terminal` shows for the change, without the lines about commands and without notes.
 - **Rows** are rows of a screen with 80 columns. Each character counts as one column. The overview is counted over all its pages.
 - **`v0.1`** is the full review of v0.1, which `mcpstet diff` still prints. For a first review it is every tool in full.
 - **`gitDiff`** is what `git diff --no-index` prints for both lists as JSON with two spaces of indentation.
