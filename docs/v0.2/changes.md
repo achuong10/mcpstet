@@ -197,3 +197,15 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - `approved.json` has the version as `serverVersion` and keeps its format number. A file without one is read as before, and written with the same bytes.
   - `guard status --json` has `approvedVersion` and `waitingVersion`. The text of `guard status` has no version.
   - The version numbers do not count as fixed words, like names. With them, 9 of 10 changes would have up to 82.
+- Change 30, 2026-12-23: the tools for the user's agent, decided while building step 8g:
+  - The entry is `{"command": "<path>", "args": ["mcp"]}`, with `--text` if that is on. If the settings had no list of servers, the entry also has `--new-list`, so that `guard agent off` knows to take the list out again.
+  - It goes only into the user's own settings, never into the list that a project shares, because others would get it too. It takes no `--config`: the tools report on the apps that MCPstet finds, and not on another file.
+  - Servers are named by their id, as in `guard status --json`, because the name in the settings can be anything.
+  - A name that is not of the allowed form is `new tool 2` or `changed tool 3`, also for a tool that was approved. A tool behind another one with such a name is in the results of `another tool`.
+  - The version that a server says it has is not in any answer, because the server writes it.
+  - One answer lists at most 100 changes and says how many it left out. An answer over 1 MiB is refused with a fixed text. Nothing is cut without a word.
+  - The answers say that only the user can approve, and give the command. `mcpstet_text` takes the id and the number of a change, and says before the texts that the server wrote them.
+  - It speaks the MCP versions from 2024-11-05 to 2025-11-25. A client with 2026-07-28 asks `server/discover` first, gets the error that this method does not exist, and goes on with `initialize`, as the MCP rules for stdio describe. Not tried with such a client.
+  - `guard status` has a line for the tools, and says so if they give texts or if the program is gone. `--json` does not have them, because it lists servers that the guard can protect.
+  - `guard off --all` leaves them and says how to remove them. `guard agent off` does not ask, like `guard off`.
+  - An app gets the change when it is started again. Whether Claude Code also takes it with `/mcp` was not tried.

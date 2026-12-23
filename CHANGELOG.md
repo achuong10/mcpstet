@@ -28,6 +28,10 @@ command line or the report format; the baseline format changes only with a new
 - `mcpstet guard review` without a server shows one list of everything that waits, the most
   urgent first. `Approve all` approves the changes in which nothing unusual was found. A frozen
   tool is decided on its own, so it does not hold up the other changes of its server.
+- `mcpstet guard agent on` adds a small MCP server to Claude Code, Claude Desktop and Cursor,
+  after asking. Your AI can then tell you what waits or is frozen, what a change can newly do
+  and which command reviews it. It cannot approve anything, and gets no new text of a server
+  unless you add `--text`. `guard agent off` removes it.
 - `mcpstet demo` plays a change by a made-up server through the real checks. It changes
   nothing. `mcpstet` without a command says how to start.
 - Risk findings in the guard's reviews, for hidden text, orders to keep something from the

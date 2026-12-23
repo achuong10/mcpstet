@@ -86,7 +86,7 @@ const (
 func (r Review) Summary() Summary {
 	s := Summary{Version: r.version()}
 	for _, it := range r.Items {
-		if l := it.level(); l.above() > s.Level.above() {
+		if l := it.Level(); l.above() > s.Level.above() {
 			s.Level = l
 		}
 	}
@@ -127,8 +127,8 @@ func (r Review) version() string {
 	return "The server says version " + r.Version + ". You approved " + r.Approved + "."
 }
 
-// level is how much one item needs a person.
-func (it Item) level() Level {
+// Level is how much one item needs a person.
+func (it Item) Level() Level {
 	switch {
 	case it.High():
 		return LevelHigh
@@ -228,7 +228,7 @@ func (r Review) facts() []fact {
 	var out []fact
 	seen := map[fact]bool{}
 	for i, it := range r.Items {
-		f := fact{item: i, first: it.level() == LevelHigh}
+		f := fact{item: i, first: it.Level() == LevelHigh}
 		add := func(about subject, input, note string) {
 			f.subject, f.input, f.note = about, input, note
 			// A new wording can have one line for what came and one for what

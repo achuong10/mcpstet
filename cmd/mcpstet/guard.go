@@ -38,11 +38,13 @@ Usage:
   mcpstet guard status           Show what is protected and what is waiting
   mcpstet guard review [server]  Review and approve what is waiting
   mcpstet guard off <server...>  Take the guard away (--all for every server)
+  mcpstet guard agent on         Let your AI ask what is waiting and why
+  mcpstet guard agent off        Take that away again
 
 Options:
   --terminal           Review in the terminal, not in the browser (on, review)
   --app <name>         Only claude-code, claude-desktop or cursor (on, off,
-                       status)
+                       status, agent)
   --config <file>      Use another settings file with mcpServers (on, off, status)
   --timeout <seconds>  How long to wait for a server to list its tools (on;
                        default 120)
@@ -51,6 +53,8 @@ Options:
                        results (review)
   --all                Every protected server (off)
   --json               Print one JSON object on standard output (status)
+  --text               Also let your AI read new texts in full before you have
+                       approved them, which is a risk (agent on)
 
 guard on finds the servers in the settings of Claude Code, Claude Desktop and
 Cursor, and in the .mcp.json of the current project. It starts each one to read
@@ -63,6 +67,9 @@ shared one for you only.
 Some servers list only a few tools that find and run others. The guard records
 the others when it first recognizes them in results, and holds them when they
 change.
+
+guard agent on adds a small server called mcpstet to the settings of your apps.
+Your AI gets facts from it in fixed words, and cannot approve anything.
 
 The guard compares what servers say about their tools. It does not check what
 their code does, and it does not cover remote servers.
@@ -87,23 +94,37 @@ type guardInput struct {
 	seen    bool
 	// terminal keeps the reviews out of the browser.
 	terminal bool
+	// text lets the agent read texts that nobody approved.
+	text bool
 }
 
 func (a app) guard(args []string) (int, error) {
 	if len(args) == 0 {
-		return 0, invalid(errors.New("guard needs on, off, review or status; run mcpstet guard --help"))
+		return 0, invalid(errors.New("guard needs on, off, review, status or agent; run mcpstet guard --help"))
 	}
-	command := args[0]
+	command, rest := args[0], args[1:]
 	switch command {
 	case "help", "-h", "-help", "--help":
 		return a.print([]byte(guardUsage), exitOK)
 	case "run":
-		return a.guardRun(args[1:])
+		return a.guardRun(rest)
 	case "on", "off", "review", "status":
+	case "agent":
+		if len(rest) == 0 {
+			return 0, invalid(errors.New("guard agent needs on or off; run mcpstet guard --help"))
+		}
+		command, rest = agentCommand+rest[0], rest[1:]
+		switch command {
+		case agentOn, agentOff:
+		case agentCommand + "help", agentCommand + "-h", agentCommand + "-help", agentCommand + "--help":
+			return a.print([]byte(guardUsage), exitOK)
+		default:
+			return 0, invalid(fmt.Errorf("unknown command %q; run mcpstet guard --help", "guard "+command))
+		}
 	default:
 		return 0, invalid(fmt.Errorf("unknown command %q; run mcpstet guard --help", "guard "+command))
 	}
-	in, err := parseGuard(command, args[1:])
+	in, err := parseGuard(command, rest)
 	if errors.Is(err, flag.ErrHelp) {
 		return a.print([]byte(guardUsage), exitOK)
 	}
@@ -125,6 +146,10 @@ func (a app) guard(args []string) (int, error) {
 		return a.guardOn(c, in)
 	case "off":
 		return a.guardOff(c, in)
+	case agentOn:
+		return a.agentOn(c, in)
+	case agentOff:
+		return a.agentOff(c)
 	}
 	return a.guardStatus(c, in)
 }
@@ -134,8 +159,11 @@ func parseGuard(command string, args []string) (guardInput, error) {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	if command != "review" {
-		flags.StringVar(&in.config, "config", "", "")
 		flags.StringVar(&in.app, "app", "", "")
+		if command != agentOn && command != agentOff {
+			// The agent is told about the servers of the apps, not of a file.
+			flags.StringVar(&in.config, "config", "", "")
+		}
 	}
 	if command == "on" || command == "review" {
 		flags.BoolVar(&in.terminal, "terminal", false, "")
@@ -150,6 +178,8 @@ func parseGuard(command string, args []string) (guardInput, error) {
 		flags.BoolVar(&in.json, "json", false, "")
 	case "review":
 		flags.BoolVar(&in.seen, "seen", false, "")
+	case agentOn:
+		flags.BoolVar(&in.text, "text", false, "")
 	}
 	var known []string
 	flags.VisitAll(func(f *flag.Flag) { known = append(known, f.Name) })
@@ -168,8 +198,8 @@ func parseGuard(command string, args []string) (guardInput, error) {
 		return in, errors.New("--timeout must be between 1 and 3600 seconds")
 	case command == "off" && in.all == (len(in.servers) > 0):
 		return in, errors.New("guard off needs the names of the servers, or --all")
-	case command == "status" && len(in.servers) > 0:
-		return in, errors.New("guard status takes no server name")
+	case slices.Contains([]string{"status", agentOn, agentOff}, command) && len(in.servers) > 0:
+		return in, fmt.Errorf("guard %s takes no server name", command)
 	case command == "review" && len(in.servers) > 1:
 		return in, errors.New("guard review takes one server, or none for all of them")
 	case in.seen && len(in.servers) == 0:
@@ -199,12 +229,16 @@ func (a app) guardRun(args []string) (int, error) {
 	return code, nil
 }
 
-func (a app) guardOn(c computer, in guardInput) (int, error) {
-	find := a.program
-	if find == nil {
-		find = guard.Program
+// lasting returns the path of this program for the settings of an app.
+func (a app) lasting() (string, error) {
+	if a.program != nil {
+		return a.program()
 	}
-	program, err := find()
+	return guard.Program()
+}
+
+func (a app) guardOn(c computer, in guardInput) (int, error) {
+	program, err := a.lasting()
 	if err != nil {
 		return 0, failed(err)
 	}
@@ -253,15 +287,8 @@ func (a app) guardOn(c computer, in guardInput) (int, error) {
 	a.sayServers(c, chosen, len(in.servers) > 0)
 	a.notCovered(left)
 	a.say("\nIt starts each server once to read its tools, and never calls a tool. You then\nreview the tools and decide. MCPstet checks what a server says about its tools,\nnot what its code does.\n\n")
-	answer, err := a.prompt("Continue? [y/N]: ")
-	if err != nil {
-		a.say("\n")
-	}
-	if err != nil && err != io.EOF && !errors.Is(err, errInterrupted) {
-		return 0, failed(err)
-	}
-	if err != nil || !strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes") {
-		return 0, declined(errors.New("stopped; no server was started"))
+	if err := a.goOn("stopped; no server was started"); err != nil {
+		return 0, err
 	}
 
 	var changed []clients.App
@@ -305,6 +332,22 @@ func (a app) guardOn(c computer, in guardInput) (int, error) {
 		a.say("To use it, %s\n", restart(app))
 	}
 	return code, nil
+}
+
+// goOn asks whether to continue. Without a yes it returns an error that says
+// what did not happen.
+func (a app) goOn(stopped string) error {
+	answer, err := a.prompt("Continue? [y/N]: ")
+	if err != nil {
+		a.say("\n")
+	}
+	if err != nil && err != io.EOF && !errors.Is(err, errInterrupted) {
+		return failed(err)
+	}
+	if err != nil || !strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes") {
+		return declined(errors.New(stopped))
+	}
+	return nil
 }
 
 // oneFailed reports a problem with one of several servers. It returns the exit
@@ -642,6 +685,9 @@ func newLoaders(state gate.State) []risk.Finding {
 
 func (a app) guardOff(c computer, in guardInput) (int, error) {
 	code := a.unreadable(c.problems)
+	if in.all && slices.ContainsFunc(c.settings, func(s *clients.Settings) bool { return s.Agent != nil }) {
+		defer a.say("The tools for your AI stay. To remove them too, run mcpstet guard agent off.\n")
+	}
 	protected := func(s clients.Server) bool { return s.Guard != nil || s.Copied }
 	var chosen []configured
 	if in.all {
@@ -760,6 +806,8 @@ type serverStatus struct {
 
 	place string
 	tools int
+	// since is when the oldest of the held changes was first seen, or zero.
+	since time.Time
 	// full means that later tools in results are not recorded.
 	full bool
 }
@@ -822,6 +870,9 @@ func (a app) guardStatus(c computer, in guardInput) (int, error) {
 				a.say("%20s%s\n", "", display.Line(line))
 			}
 		}
+		for _, agent := range g.agents {
+			a.sayAgent(agent)
+		}
 	}
 	if !c.config {
 		a.say("\nNot checked: plugin servers, claude.ai connectors, Claude Desktop extensions and other apps.\n")
@@ -877,14 +928,14 @@ func statusOf(s configured) serverStatus {
 		status.Reason = "it cannot start, because " + s.Guard.Program + " is gone; run mcpstet guard on"
 		return status
 	}
-	state, waiting, err := stateOf(s.ID)
+	state, held, err := stateOf(s.ID)
 	if err != nil {
 		status.State = stateFrozen
 		status.Reason = "what you approved cannot be read, so it does not start; run mcpstet guard on " + s.ID
 		return status
 	}
 	status.tools, status.Held, status.Frozen = len(state.Approved.Tools), state.Held.Count(), state.Dangerous().Count()
-	status.ApprovedVersion, status.WaitingVersion = state.Approved.Version, waiting
+	status.ApprovedVersion, status.WaitingVersion, status.since = state.Approved.Version, held.Version(), held.Since()
 	status.Partly = risk.Loaders(state.Approved) != nil
 	status.SeenNotReviewed, status.full = len(notReviewed(state.Found)), gate.Full(state.Found)
 	switch {
@@ -898,25 +949,24 @@ func statusOf(s configured) serverStatus {
 	return status
 }
 
-// stateOf returns what is approved and held for a server, and the version of
-// what is held.
-func stateOf(id string) (state gate.State, waiting string, err error) {
+// stateOf returns what is approved and held for a server, and what the file
+// with the held changes says about them.
+func stateOf(id string) (state gate.State, held guard.Held, err error) {
 	store, err := guard.Open(id)
 	if err != nil {
-		return state, "", err
+		return state, held, err
 	}
 	defer store.Close()
 	if state.Approved, _, err = store.Approved(); err != nil {
-		return state, "", err
+		return state, held, err
 	}
-	held, err := store.Held()
-	if err != nil {
-		return state, "", err
+	if held, err = store.Held(); err != nil {
+		return state, held, err
 	}
 	state.Held = held.Held
 	state.Found, err = store.Found()
 	state.Held.Definitions = state.Waiting()
-	return state, held.Version(), err
+	return state, held, err
 }
 
 // pick finds the servers a person named. can says which ones the command works

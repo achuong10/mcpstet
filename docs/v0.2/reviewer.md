@@ -93,15 +93,15 @@ Your AI already uses these, after an AI review
 
 The numbers 150, 300 and 72 are proposals. Step 8f sets them on the `tuning` half before anything is measured on the other one. With them, and if the reviewer always said `own_use`, 23% of the [488 recorded changes](quiet.md#when-a-person-is-interrupted-built) would need nobody at all, and 37% would need someone for only a part.
 
-## Tools for the user's agent
+## Tools for the user's agent (built without the verdict and `mcpstet_hold`)
 
-`mcpstet guard agent on` adds an MCP server called `mcpstet` to the apps it finds, after asking. It runs `mcpstet mcp` on this computer. `guard agent off` removes it. `guard on` leaves it alone.
+`mcpstet guard agent on` adds an MCP server called `mcpstet` to the apps it finds, after asking. It runs `mcpstet mcp` on this computer. `guard agent off` removes it. `guard on` leaves it alone. [Change 30](changes.md) has the details.
 
 | Tool | What it returns or does |
 | --- | --- |
 | `mcpstet_status` | The servers, their state, what waits or is frozen, and since when |
-| `mcpstet_changes` | For one server: each item with its level, the kinds of [lines](review.md#what-a-tool-can-newly-do-built), findings, word counts, the verdict and its codes, all as fixed words and numbers. And the command that the user has to run |
-| `mcpstet_hold` | Takes back a version that the reviewer let through, or keeps a waiting one from being let through |
+| `mcpstet_changes` | For one server: each item with its level, the kinds of [lines](review.md#what-a-tool-can-newly-do-built), findings, word counts, the verdict and its codes (designed), all as fixed words and numbers. And the command that the user has to run |
+| `mcpstet_hold` (designed) | Takes back a version that the reviewer let through, or keeps a waiting one from being let through |
 | `mcpstet_text` | The approved and the new version in full, as JSON strings marked as untrusted. Only there after `guard agent on --text` |
 
 - **Built before the reviewer** ([decision 45](decisions.md)). Step 8g builds `mcpstet_status`, `mcpstet_changes` without a verdict, and `mcpstet_text`. The verdict comes with step 8d and `mcpstet_hold` with step 8e, because nothing is let through before that.

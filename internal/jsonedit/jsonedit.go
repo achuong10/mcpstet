@@ -165,7 +165,7 @@ func Cut(items []Span, drop func(i int) bool) []Edit {
 }
 
 // Set replaces a member of the object at a span, or adds it at the end with
-// the spacing the other members have.
+// the spacing the other members have. [Remove] undoes adding, byte for byte.
 func Set(data []byte, at Span, name string, value []byte) ([]byte, error) {
 	members, err := Object(data, at)
 	if err != nil {
@@ -180,7 +180,7 @@ func Set(data []byte, at Span, name string, value []byte) ([]byte, error) {
 	}
 	member := slices.Concat(quoted, []byte(": "), value)
 	if len(members) == 0 {
-		return Replace(data, at, slices.Concat([]byte("{"), member, []byte("}"))), nil
+		return slices.Concat(data[:at.Start+1], member, data[at.Start+1:]), nil
 	}
 	end := members[len(members)-1].Value.End
 	spacing := data[at.Start+1 : members[0].Start]
@@ -197,6 +197,9 @@ func Remove(data []byte, at Span, name string) ([]byte, error) {
 	switch {
 	case i < 0:
 		return data, nil
+	case len(members) == 1 && members[0].Start == at.Start+1:
+		// What is after it was there before Set added it.
+		return slices.Concat(data[:members[0].Start], data[members[0].Value.End:]), nil
 	case len(members) == 1:
 		return Replace(data, at, []byte("{}")), nil
 	case i == len(members)-1:

@@ -60,8 +60,13 @@ mcpstet guard off --all # take the guard away again
 - **If a server with a frozen tool has been fixed,** do not approve the dangerous text. Run
   `mcpstet guard on <server>`, which reads its tools again.
 - **Nothing leaves your computer.** Approvals are kept in `~/.mcpstet/guard`.
+- **Your AI can tell you what waits,** if you want that. `mcpstet guard agent on` adds a small
+  MCP server to your apps, after asking. Your AI can then say which server changed, what the
+  change can newly do and which command opens the review. It cannot approve anything, and it gets
+  no new text of a server. `mcpstet guard agent off` removes it.
 - **Before you move or delete `mcpstet`,** run `mcpstet guard off --all`, or the servers
-  cannot start. If you used `--config <file>`, run it once more with that option.
+  cannot start. If you used `--config <file>`, run it once more with that option. If you used
+  `guard agent on`, also run `mcpstet guard agent off`.
 
 *Stet* is the proofreader's mark for "let it stand". That is what approving does.
 
