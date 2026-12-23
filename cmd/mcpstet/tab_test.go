@@ -183,7 +183,7 @@ func TestGuardOnThePage(t *testing.T) {
 	yes := &browser{yes: []bool{true}}
 	d.expect(0, d.guardOnPage(yes, newKeys("y"), "on"), "The review is open in your browser.", "Approved. tickets is protected.", "To use it, reconnect")
 	yes.shows("tickets is protected", "reconnect with /mcp in Claude Code")
-	if len(yes.reviews) != 1 || !strings.Contains(yes.reviews[0], "Review tickets to protect it") {
+	if len(yes.reviews) != 1 || !strings.Contains(yes.reviews[0], `"title":"tickets: 2 tools"`) {
 		t.Error(yes.reviews)
 	}
 
@@ -205,11 +205,30 @@ func TestGuardOnThePage(t *testing.T) {
 	keep := &browser{yes: []bool{false}}
 	d.expect(4, d.guardOnPage(keep, newKeys(), "review"))
 	keep.shows("A part of tickets stays frozen", "The rest keeps working as you approved it.", "report the text to its maker")
-	if !strings.Contains(keep.reviews[0], "MCPstet froze a part of it") || !strings.Contains(keep.reviews[0], `"needsName":true`) {
+	if !strings.Contains(keep.reviews[0], `"title":"tickets: 1 tool is frozen until you decide"`) || !strings.Contains(keep.reviews[0], `"needsName":true`) {
 		t.Error(keep.reviews[0])
 	}
 	d.expect(1, d.guard(nil, "status"), "frozen")
 	d.expect(0, d.guard(nil, "off", "tickets"), "1 change was waiting for your review. The app now gets it without one.")
+}
+
+// A tool that no longer says it only reads is frozen, and guard on asks for the
+// name as guard review does.
+func TestGuardOnAsksAboutWhatIsFrozen(t *testing.T) {
+	const reads = `{"name":"search","description":"Find tickets","inputSchema":{},"annotations":{"readOnlyHint":true}}`
+	d := newDesk(t)
+	d.offer(reads)
+	d.expect(0, d.guard([]string{"y", "tickets"}, "on"))
+	d.offer(tool("search", "Find tickets"))
+	d.expect(0, d.connect("tickets", listing))
+	d.expect(1, d.guard(nil, "status"), "frozen")
+	b := &browser{yes: []bool{false}}
+	d.expect(4, d.guardOnPage(b, newKeys("y"), "on", "tickets"))
+	if !strings.Contains(b.reviews[0], `"title":"tickets: 1 tool is frozen until you decide"`) || !strings.Contains(b.reviews[0], `"needsName":true`) {
+		t.Error(b.reviews[0])
+	}
+	// In the terminal it has to be opened first.
+	d.expect(4, d.guard([]string{"tickets", ""}, "review", "tickets"), "Open [1] first.", "DANGER: 1 finding. Open [1] before you approve.")
 }
 
 func TestRefusingADangerousServer(t *testing.T) {

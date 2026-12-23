@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/achuong10/mcpstet/internal/display"
 )
@@ -29,9 +27,6 @@ type About struct {
 	App string
 	// Number of Of servers is this one.
 	Number, Of int
-	// Frozen means that a change can be dangerous, so what changed may not be
-	// used until a person decides.
-	Frozen bool
 	// Notes are what the terminal says outside of the review.
 	Notes []display.Note
 }
@@ -40,25 +35,52 @@ type About struct {
 type content struct {
 	Server string `json:"server"`
 	Step   string `json:"step"`
-	Title  string `json:"title"`
-	Lead   string `json:"lead"`
-	Counts string `json:"counts"`
-	Notes  []note `json:"notes"`
-	// Digest is the one to compare with CI, or "".
+	// Level is of the whole review, and Label says it in words.
+	Level display.Level `json:"level"`
+	Label string        `json:"label"`
+	Title string        `json:"title"`
+	Lead  sentence      `json:"lead"`
+	Notes []note        `json:"notes"`
+	// Answers is the summary.
+	Answers []answer       `json:"answers"`
+	Cards   []display.Card `json:"cards"`
+	// Later are the notes under the cards, and Digest the one to compare with
+	// CI, or "".
+	Later     []note                 `json:"later"`
 	Digest    string                 `json:"digest"`
-	Cards     []display.Card         `json:"cards"`
 	Questions map[display.Ask]string `json:"questions"`
-	// Found has what the rules found, for the bar.
-	Found []found `json:"found"`
-	// Sum ends the bar.
-	Sum string `json:"sum"`
-	Yes string `json:"yes"`
-	No  string `json:"no"`
-	// Unit is what the button counts until everything was on screen.
-	Unit      string `json:"unit"`
+	Yes       string                 `json:"yes"`
+	No        string                 `json:"no"`
+	// Show opens the details, or is "" if there are none.
+	Show string `json:"show"`
+	// Main is the button to suggest: "yes", "no" or "show".
+	Main      string `json:"main"`
 	NeedsName bool   `json:"needsName"`
 	// All is what the typed name approves.
 	All string `json:"all"`
+}
+
+// answer is what the summary says to one question.
+type answer struct {
+	Question string     `json:"question"`
+	Lines    []sentence `json:"lines"`
+	// More is a line that opens the details, or "".
+	More string `json:"more"`
+}
+
+// sentence is fixed text with a %q for each name. The names are untrusted.
+type sentence struct {
+	Text  string        `json:"text"`
+	Names []string      `json:"names"`
+	Level display.Level `json:"level"`
+}
+
+func sentences(list ...display.Sentence) []sentence {
+	out := make([]sentence, len(list))
+	for i, s := range list {
+		out[i] = sentence{s.Text, s.Shown(), s.Level}
+	}
+	return out
 }
 
 // note is one of the terminal review. The names of its tools are untrusted.
@@ -68,22 +90,13 @@ type note struct {
 	Text  string   `json:"text"`
 }
 
-// found names the items with a finding of one level.
-type found struct {
-	Label string   `json:"label"`
-	High  bool     `json:"high"`
-	Names []string `json:"names"`
-	More  int      `json:"more"`
-}
-
-// maxNamed is how many items the bar names.
-const maxNamed = 3
-
 // describe puts a review into words. None of them says that something is safe,
 // and none says that something is an attack.
 func describe(r display.Review, about About) content {
+	s := about.Summary(r)
 	c := content{
-		Server: r.Server, Counts: capital(r.CountText()), Cards: r.Cards(),
+		Server: r.Server, Level: s.Level, Label: s.Level.Title(), Title: r.Server + ": " + s.Title, Lead: sentences(s.Lead)[0],
+		Notes: []note{}, Later: []note{}, Cards: r.Cards(), NeedsName: s.Level == display.LevelHigh,
 		Questions: map[display.Ask]string{
 			display.AskText:  display.AskText.Question(),
 			display.AskInput: display.AskInput.Question(),
@@ -93,110 +106,103 @@ func describe(r display.Review, about About) content {
 	if about.Of > 1 {
 		c.Step = strings.TrimPrefix(fmt.Sprintf("%s, server %d of %d", about.App, about.Number, about.Of), ", ")
 	}
+	can := answer{Question: s.Question(r.First), Lines: sentences(s.Can...)}
+	if s.More > 0 {
+		can.More = "and " + plural(s.More, "smaller change")
+	}
+	risks := answer{Question: display.QuestionRisk, Lines: sentences(s.Risks...)}
+	if s.MoreRisks > 0 {
+		risks.More = "and " + plural(s.MoreRisks, "more notice")
+	}
+	c.Answers = []answer{can, risks, {Question: display.QuestionToDo, Lines: sentences(display.Sentence{Text: s.ToDo})}}
 	for _, n := range slices.Concat(r.Notes, about.Notes) {
 		if n.Label == display.NoteCandidate {
 			c.Digest = n.Text
 			continue
 		}
-		out := note{Label: n.Label, Text: n.Text}
+		out := note{Label: n.Label, Tools: []string{}, Text: n.Text}
 		for _, name := range n.Tools {
 			out.Tools = append(out.Tools, display.Clean(name))
 		}
-		c.Notes = append(c.Notes, out)
+		if n.Detail {
+			c.Later = append(c.Later, out)
+		} else {
+			c.Notes = append(c.Notes, out)
+		}
 	}
-	high, notices := found{Label: "May be dangerous", High: true}, found{Label: "Notices"}
+	if !r.First {
+		// The button goes to the first card, so what is marked comes first.
+		slices.SortStableFunc(c.Cards, func(a, b display.Card) int { return place(a) - place(b) })
+	}
 	count := 0
 	for _, card := range c.Cards {
-		count += max(len(card.Tools), 1)
-	}
-	for _, it := range r.Items {
-		switch {
-		case it.High():
-			high.add(it)
-		case len(it.Findings) > 0:
-			notices.add(it)
+		// How it starts has a card also if it is the same.
+		if card.State != "" || len(card.Tools) > 0 {
+			count += max(len(card.Tools), 1)
 		}
-	}
-	dangerous := len(high.Names) > 0
-	for _, f := range []found{high, notices} {
-		if len(f.Names) > 0 {
-			c.Found = append(c.Found, f)
-		}
-	}
-	switch {
-	case len(r.Items) == 0:
-		c.Sum = "Nothing changed."
-	case len(c.Found) == 0:
-		c.Sum = "No known risky wording. Only you can tell if the " + map[bool]string{true: "tools", false: "changes"}[r.First] + " fit."
-	}
-	c.NeedsName = dangerous || about.Frozen
-	if !r.First {
-		c.Unit = "change"
 	}
 	c.All = "all " + plural(count, "change")
 	if count == 1 {
 		c.All = "the change"
 	}
-	if r.First {
+	if r.First || count == 0 {
 		c.All = "the whole list"
 	}
 
-	c.Yes, c.No = "Approve "+plural(count, "change"), "Do not approve"
-	if len(r.Items) == 0 || about.Command == GuardSeen || r.First {
+	c.Yes, c.No, c.Show = "Approve "+plural(count, "change"), "Do not approve", "Show the "+plural(count, "change")
+	switch {
+	case len(c.Cards)+len(c.Later) == 0 && c.Digest == "":
+		c.Show = ""
+	case s.Level == display.LevelHigh:
+		c.Show = "Show the marked text"
+	case r.First && r.Counts.Added == 1:
+		c.Show = "Show the tool"
+	case r.First && r.Counts.Added > 1:
+		c.Show = "Show the " + plural(r.Counts.Added, "tool")
+	case r.First || s.Nothing:
+		c.Show = "Show the details"
+	case s.Level == display.LevelLook:
+		c.Show = "Show the marked parts"
+	case count == 1:
+		c.Show = "Show the change"
+	}
+	if r.First || about.Command == GuardSeen || s.Nothing {
 		c.Yes = "Approve"
 	}
 	switch about.Command {
 	case GuardOn:
-		c.Title, c.Lead = r.Server+" changed since you approved it", "MCPstet started this server once to read its tools. It called none of them."
 		if r.First {
-			c.Title = "Review " + r.Server + " to protect it"
-			c.Sum = strings.TrimSpace(c.Sum + " Later changes will wait for you.")
 			c.Yes = "Approve and protect"
-			if !dangerous {
+			if !c.NeedsName {
 				c.No = "Do not protect it"
 			}
-		} else if len(r.Items) == 0 {
-			c.Title = r.Server + " did not change since you approved it"
 		}
-		if dangerous {
-			c.Lead = "Something in it may be dangerous. " + c.Lead
-		}
-	case GuardReview:
-		c.Title, c.No = r.Server+" changed", "Not now"
-		c.Lead = "Your AI does not get these changes until you approve them. Until then, the tools on its list work as you approved them."
-		if r.Results.Modified+r.Results.Added > 0 {
-			c.Lead += " The changed ones in its results cannot be used."
-		}
-		if about.Frozen {
-			c.Title, c.No = r.Server+" changed, and MCPstet froze a part of it", "Keep it frozen"
-			c.Lead = "A change may be dangerous, so that part cannot be used until you decide. The rest keeps working as you approved it. Nothing below has reached your AI. MCPstet only knows the wording: read it and decide."
-		}
-	case GuardSeen:
-		c.Title, c.No = "Tools in the results of "+r.Server, "Not now"
-		c.Lead = "MCPstet saw these tools for the first time in results and let them pass, so your AI can already use them. Approve them if they are fine."
-	case Snapshot:
-		c.Title = "Review " + r.Server + " to save its tools"
-		c.Lead = "Every later export is checked against the list that you approve."
-	case Approve:
-		c.Title = r.Server + " changed"
-		c.Lead = "If you approve this list, every later export is checked against it."
+	case GuardReview, GuardSeen:
+		c.No = "Not now"
 	}
-	if c.NeedsName {
-		c.Yes = "Approve…"
+	if slices.ContainsFunc(r.Items, display.Item.Frozen) {
+		c.No = "Keep it frozen"
+	}
+	switch {
+	case c.NeedsName:
+		c.Yes, c.Main = "Approve…", "no"
+	case s.Level == display.LevelLook && !r.First:
+		c.Main = "show"
+	default:
+		c.Main = "yes"
 	}
 	return c
 }
 
-func (f *found) add(it display.Item) {
-	if len(f.Names) == maxNamed {
-		f.More++
-		return
+// place is lower for a card that matters more.
+func place(c display.Card) int {
+	switch {
+	case c.High:
+		return 0
+	case c.Look:
+		return 1
 	}
-	name := it.Title
-	if name == "" {
-		name = display.Clean(it.Names[0])
-	}
-	f.Names = append(f.Names, name)
+	return 2
 }
 
 func plural(n int, one string) string {
@@ -204,9 +210,4 @@ func plural(n int, one string) string {
 		return "1 " + one
 	}
 	return fmt.Sprintf("%d %ss", n, one)
-}
-
-func capital(s string) string {
-	r, size := utf8.DecodeRuneInString(s)
-	return string(unicode.ToUpper(r)) + s[size:]
 }

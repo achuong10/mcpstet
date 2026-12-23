@@ -569,11 +569,11 @@ func Meaning(rule string) string {
 	case "hidden-text":
 		return "invisible characters that can hide text from you"
 	case "conceal":
-		return "tells the model to keep something from you"
+		return "tells the AI to keep something from you"
 	case "withhold":
-		return "may tell the model not to show or tell you something"
+		return "may tell the AI not to show or tell you something"
 	case "override":
-		return "tells the model to ignore other instructions"
+		return "tells the AI to ignore other instructions"
 	case "secret-files":
 		return "names a file that holds private keys or sign-ins"
 	case "blank-run":
@@ -581,7 +581,7 @@ func Meaning(rule string) string {
 	case "credentials":
 		return "mentions passwords or keys"
 	case "orders-model":
-		return "orders the model to do something"
+		return "orders the AI to do something"
 	case "new-link":
 		return "links to a site"
 	case permissionHint:

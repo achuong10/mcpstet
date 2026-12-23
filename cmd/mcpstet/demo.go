@@ -55,7 +55,7 @@ func (a app) demo(args []string) (int, error) {
 		out.WriteString("\n" + protectYourOwn)
 		return a.print(out.Bytes(), exitOK)
 	}
-	err = a.ask(r, page.About{})
+	err = a.ask(r, page.About{Command: page.GuardReview})
 	var f failure
 	if err != nil && (!errors.As(err, &f) || f.code != exitDeclined) {
 		return 0, err
@@ -71,8 +71,8 @@ const (
 	wasApproved = `You approved the change. The guard would now save this list as the approved one,
 and your app would get the new text. This was a demo, so nothing was saved.
 `
-	notApproved = `You did not approve. The guard would save nothing, and the server would stay
-stopped with the change held. This was a demo, so nothing was saved.
+	notApproved = `You did not approve. The guard would save nothing, and the tool would stay
+frozen until you decide. This was a demo, so nothing was saved.
 `
 	protectYourOwn = "Protect your own servers: mcpstet guard on\n"
 )

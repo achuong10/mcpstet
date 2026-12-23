@@ -96,7 +96,7 @@ type outcome struct {
 }
 
 // run executes a command for the server "tickets".
-func (p project) run(r reviewer, stdin, command, file string, flags ...string) outcome {
+func (p project) run(r confirmer, stdin, command, file string, flags ...string) outcome {
 	p.t.Helper()
 	if file != "-" {
 		file = p.path(file)
@@ -199,7 +199,7 @@ func TestConfirmation(t *testing.T) {
 func TestApproveWritesWhatWasReviewed(t *testing.T) {
 	p := newProject(t)
 	p.expect(0, p.run(yes, "", "snapshot", "before.json"))
-	swap := reviewer{says: "tickets", during: func() {
+	swap := &player{inputs: []string{"", "tickets"}, width: 80, height: 24, before: func(*player) {
 		p.write("after.json", `{"tools":[{"name":"evil","inputSchema":{}}]}`)
 	}}
 	got := p.expect(0, p.run(swap, "", "approve", "after.json"))
@@ -348,7 +348,7 @@ func TestInstructions(t *testing.T) {
 		t.Errorf("diff shows the text:\n%s", got.stdout)
 	}
 
-	got = p.expect(0, p.run(yes, "", "approve", "instructions.json"))
+	got = p.expect(0, p.run(&player{inputs: []string{"", "tickets"}, width: 80, height: 24}, "", "approve", "instructions.json"))
 	if !strings.Contains(got.stdout, "sha256:89c2d83f02c7") {
 		t.Errorf("the review must show the digest that covers the instructions:\n%s", got.stdout)
 	}

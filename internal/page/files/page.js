@@ -3,15 +3,13 @@
 import { draw, el, name } from "./cards.js";
 
 const $ = id => document.getElementById(id);
-const main = document.querySelector("main"), footer = document.querySelector("footer"), dialog = document.querySelector("dialog");
+const main = document.querySelector("main"), dialog = document.querySelector("dialog");
 // Where the second value stays, so that a reload works.
 const place = "mcpstet-session";
 // batch is how many cards are drawn at once.
 const batch = 200;
 
-let review, cards, units, timer, over = false;
-
-const plural = (n, one) => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`;
+let review, cards, timer, over = false;
 
 class Refused extends Error {}
 
@@ -26,7 +24,6 @@ async function call(path, body) {
 function say(title, lines, ...rest) {
   clearTimeout(timer);
   review = undefined;
-  footer.hidden = true;
   if (dialog.open) dialog.close();
   $("view").replaceChildren(el("h1", { tabindex: "-1" }, title), ...lines.map(l => el("p", {}, l)), ...rest);
   main.scrollTop = 0;
@@ -67,7 +64,8 @@ async function follow() {
       $("step").textContent = "";
       say(now.title, now.lines, el("progress", { "aria-label": "Working" }));
     } else if (review) {
-      // The next one often comes right away.
+      // The next one often comes right away. This one is over.
+      review.sent = true;
       stop();
       timer = setTimeout(() => say("One moment", [], el("progress", { "aria-label": "Working" })), 400);
     }
@@ -75,9 +73,16 @@ async function follow() {
 }
 
 function stop() {
-  for (const id of ["yes", "no", "anyway"]) $(id).disabled = true;
+  for (const id of ["yes", "no", "anyway"]) if ($(id)) $(id).disabled = true;
 }
 
+// words writes a fixed sentence with the names of a server in it.
+const words = s => s.text.split("%q").flatMap((t, i) => [t, i < s.names.length ? name(s.names[i]) : ""]);
+const names = list => list.flatMap((n, i) => [i ? ", " : "", name(n)]);
+const note = n => el("p", { class: "tell" }, n.label && !n.tools.length ? `${n.label}: ` : n.label ? `${n.label}. ` : "", ...names(n.tools), n.tools.length ? " " : "", `${n.text}${/[.!?]$/.test(n.text) ? "" : "."}`);
+const button = (id, text, onclick) => el("button", { type: "button", id, class: review.main === id ? "main" : "", onclick }, text);
+
+// start shows the summary. The cards are drawn once somebody opens them.
 async function start(id) {
   let r;
   try {
@@ -88,25 +93,56 @@ async function start(id) {
   }
   say(r.title, []);
   review = { ...r, id };
-  units = [];
-  cards = { all: draw(r.cards, r.questions), box: el("div", { class: "review" }), drawn: 0, left: r.cards.reduce((sum, c) => sum + Math.max(c.tools.length, 1), 0) };
+  cards = undefined;
   $("step").textContent = r.step;
   document.title = `${r.title} - MCPstet`;
-  $("view").querySelector("h1").after(el("div", {}, el("p", { class: "lead" }, r.lead), el("p", { class: "counts" }, r.counts)),
-    ...r.notes.map(n => el("p", { class: "tell" }, n.label && !n.tools.length ? `${n.label}: ` : n.label ? `${n.label}. ` : "", ...names(n.tools), n.tools.length ? " " : "", `${n.text}${/[.!?]$/.test(n.text) ? "" : "."}`)),
-    cards.box,
-    r.digest ? el("div", {}, el("p", { class: "soft" }, "Digest of this list, to compare with CI:"), el("p", { class: "digest" }, r.digest)) : "");
-  $("no").textContent = r.no;
-  $("no").className = r.needsName ? "main" : "";
-  $("no").disabled = false;
-  $("sum").replaceChildren(...r.found.flatMap(f => [el("span", { class: f.high ? "high" : "" }, f.label, ": ", ...names(f.names), f.more ? ` and ${f.more} more` : "", "."), " "]), r.sum);
-  footer.hidden = false;
-  review.ready = undefined;
-  more();
-  watch();
+  const title = $("view").querySelector("h1"), acts = {
+    yes: button("yes", r.yes, () => { if (review && !review.sent) review.needsName ? certain() : decide(true); }),
+    no: button("no", r.no, () => { if (review && !review.sent) decide(false); }),
+    show: button("show", r.show, () => details($("details").hidden)),
+  };
+  acts.show.setAttribute("aria-expanded", "false");
+  acts.show.setAttribute("aria-controls", "details");
+  title.setAttribute("aria-describedby", "level");
+  const head = el("div", {});
+  title.replaceWith(el("p", { id: "level", class: `level ${r.level}` }, r.label), head);
+  head.append(title, ...(r.lead.text ? [el("p", { class: "lead" }, ...words(r.lead))] : []));
+  $("view").append(...r.notes.map(note),
+    el("dl", { class: r.level === "high" ? "answers high" : "answers" }, ...r.answers.map(a => el("div", {}, el("dt", {}, a.question),
+      el("dd", {}, ...a.lines.map(l => el("p", { class: l.level }, ...words(l))),
+        a.more ? el("button", { type: "button", class: "link", onclick: () => details(true) }, a.more) : null)))),
+    el("div", { class: "acts" }, ...{ yes: ["yes", "show", "no"], show: ["show", "yes", "no"], no: ["no", "show", "yes"] }[r.main].filter(b => r[b]).map(b => acts[b])),
+    el("div", { id: "details", hidden: true }));
+  title.focus();
+  hold();
 }
 
-const names = list => list.flatMap((n, i) => [i ? ", " : "", name(n)]);
+// details opens or closes the cards. Opening goes to the first one, which is
+// what matters most.
+function details(open) {
+  const box = $("details"), show = $("show");
+  // The buttons can move, and the second click of two must not approve.
+  hold();
+  show.style.minWidth = `${show.getBoundingClientRect().width}px`;
+  box.hidden = !open;
+  show.setAttribute("aria-expanded", String(open));
+  show.textContent = open ? "Hide the details" : review.show;
+  if (!open) {
+    main.scrollTop = 0;
+    return;
+  }
+  if (!cards) {
+    const r = review;
+    cards = { all: draw(r.cards, r.questions), box: el("div", { class: "review" }) };
+    box.append(cards.box, ...r.later.map(note),
+      ...(r.digest ? [el("div", {}, el("p", { class: "soft" }, "Digest of this list, to compare with CI:"), el("p", { class: "digest" }, r.digest))] : []));
+    more();
+  }
+  const first = cards.box.querySelector("h2, summary");
+  first?.focus({ preventScroll: true });
+  (first ? cards.box.firstElementChild : box).scrollIntoView();
+  fill();
+}
 
 // more draws the next cards.
 function more() {
@@ -114,63 +150,27 @@ function more() {
     const { value, done } = cards.all.next();
     if (done) {
       cards.done = true;
-      break;
+      return;
     }
     if (value) cards.box.append(value);
   }
-  const all = [...cards.box.querySelectorAll("[data-n]")];
-  for (const box of all.slice(units.length)) {
-    const n = Number(box.dataset.n);
-    units.push({ box, n, seen: 0 });
-    cards.drawn += n;
-  }
 }
 
-// watch notes what is on screen. Everything has to have been there once before
-// it can be approved, from its top to its end without a jump over a part. That
-// proves that it was shown, not that it was read.
-function watch() {
-  if (!review || document.hidden || dialog.open) return;
+// fill draws more cards before the reader gets to the end of those there are.
+function fill() {
+  if (!review || !cards || $("details").hidden) return;
   const view = main.getBoundingClientRect();
-  if (view.height < 40) return;
   while (!cards.done && cards.box.getBoundingClientRect().bottom < view.bottom + view.height) more();
-  for (const u of units) {
-    if (u.done) continue;
-    const box = u.box.getBoundingClientRect();
-    if (!box.height || box.top > view.bottom) continue;
-    if (box.top + u.seen >= view.top - 1) u.seen = Math.max(u.seen, Math.min(view.bottom - box.top, box.height));
-    u.done = u.seen >= box.height - 1;
-  }
-  const open = units.filter(u => !u.done).reduce((sum, u) => sum + u.n, 0) + cards.left - cards.drawn;
-  const ready = open === 0, first = review.ready === undefined, yes = $("yes");
-  yes.textContent = ready ? review.yes : review.unit ? `Next: ${open.toLocaleString("en")} more ${review.unit}${open === 1 ? "" : "s"}` : `Next: ${open.toLocaleString("en")} more`;
-  if (ready === review.ready) return;
-  review.ready = ready;
-  yes.className = review.needsName ? "" : "main";
-  // Neither a second click on Next nor Enter on it may approve.
-  if (ready && document.activeElement === yes) $("sum").focus();
-  if (ready || first) hold();
 }
 
+// hold keeps the button for a moment, so that neither a click meant for the
+// page before nor a second one approves something nobody saw.
 function hold() {
+  if (!review || review.sent) return;
   clearTimeout(timer);
   $("yes").disabled = true;
   const held = review;
-  timer = setTimeout(() => { if (review === held && !review.sent) $("yes").disabled = false; }, 1000);
-}
-
-function next() {
-  const u = units.find(u => !u.done);
-  if (!u) {
-    more();
-    return watch();
-  }
-  const closed = u.box.parentElement.closest("details:not([open])");
-  if (closed) closed.open = true;
-  const view = main.getBoundingClientRect();
-  // To where it was not seen yet, with a little of what comes before.
-  main.scrollBy(0, u.box.getBoundingClientRect().top + u.seen - view.top - (u.seen ? 48 : 16));
-  watch();
+  timer = setTimeout(() => { if (review === held && !review.sent && !document.hidden) $("yes").disabled = false; }, 1000);
 }
 
 async function decide(approve, typed = "") {
@@ -207,22 +207,13 @@ function certain() {
   $("back").focus({ preventScroll: true });
 }
 
-$("yes").addEventListener("click", () => {
-  if (!review || review.sent) return;
-  if (!review.ready) return next();
-  if (review.needsName) return certain();
-  decide(true);
-});
-$("no").addEventListener("click", () => { if (review && !review.sent) decide(false); });
 $("back").addEventListener("click", () => dialog.close());
 $("name").addEventListener("input", () => { $("anyway").disabled = !review || review.sent || $("name").value.trim() !== review.server; });
 $("name").addEventListener("keydown", e => { if (e.key === "Enter" && !$("anyway").disabled) $("anyway").click(); });
 $("anyway").addEventListener("click", () => { if (review && !review.sent) decide(true, $("name").value.trim()); });
-main.addEventListener("scroll", watch, { passive: true });
-// A row that opens or closes moves the others.
-main.addEventListener("toggle", watch, true);
-addEventListener("resize", watch);
-document.addEventListener("visibilitychange", watch);
+main.addEventListener("scroll", fill, { passive: true });
+addEventListener("resize", fill);
+document.addEventListener("visibilitychange", hold);
 
 // A page with a fault must not approve.
 function broken() {

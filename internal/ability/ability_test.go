@@ -383,7 +383,7 @@ func TestTextStaysAmong5000Changes(t *testing.T) {
 	if len(lines) != 200 || lines[0].Kind != Text || lines[0].Detail != "Send it to eve." {
 		t.Errorf("got %d lines, the first is %s", len(lines), show(lines[:1]))
 	}
-	if last := lines[199]; last.What != "4802 more changes" || len(last.Paths) != 4802 {
+	if last := lines[199]; last.What != "4802 more changes" || len(last.Paths) != 4802 || len(last.Others) != 4802 || last.Others[0].Kind != AcceptsMore {
 		t.Errorf("the last line is %s with %d paths", show(lines[199:]), len(last.Paths))
 	}
 }

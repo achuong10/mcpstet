@@ -8,40 +8,54 @@
   --main: light-dark(#1f5fbf, #7fb0ff);
   --on-main: light-dark(#ffffff, #10151d);
   --bad: light-dark(#b3261e, #ff9a92);
+  --bad-soft: light-dark(#fdeceb, #3a1d1c);
   --note: light-dark(#7a5200, #f0c462);
+  --note-soft: light-dark(#fff6dd, #352c12);
+  --gone: light-dark(#e6e6e1, #34383c);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: var(--page); color: var(--text); font: 1rem/1.55 system-ui, sans-serif; }
 .wide { width: 100%; max-width: 52rem; margin: 0 auto; padding: 0 1rem; }
-h1, h2, p, ul { margin: 0; }
+h1, h2, p, ul, dl, dd { margin: 0; }
 h1 { font-size: 1.6rem; line-height: 1.25; overflow-wrap: anywhere; }
 button, input { font: inherit; color: inherit; }
-button { min-height: 2.75rem; padding: 0 1.1rem; border: 1px solid var(--soft); border-radius: .5rem; background: var(--card); cursor: pointer; }
+button { min-height: 2.75rem; padding: .3rem 1.1rem; border: 1px solid var(--soft); border-radius: .5rem; background: var(--card); cursor: pointer; }
 button:hover:enabled { border-color: var(--main); }
 button:disabled { opacity: .5; cursor: default; }
 button.main { background: var(--main); color: var(--on-main); border-color: var(--main); font-weight: 600; }
+button.link { min-height: 0; padding: 0; border: 0; background: none; color: var(--main); text-decoration: underline; text-align: left; }
 :focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
 [tabindex="-1"]:focus { outline: none; }
 .soft { color: var(--soft); }
 
 header { background: var(--card); border-bottom: 1px solid var(--line); }
 header .wide { display: flex; justify-content: space-between; gap: 1rem; padding-block: .6rem; }
-main { flex: 1; min-height: 0; overflow-y: auto; }
-#view { padding-block: 1.75rem 2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+/* The room above what a click scrolls to, for the buttons that stay there. */
+main { flex: 1; min-height: 0; overflow-y: auto; scroll-padding-block: 5.5rem 1rem; }
+#view { padding-block: 1.75rem 2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }
+.level { font-weight: 600; justify-self: start; border-radius: .35rem; padding: .1rem .6rem; font-size: .9rem; background: var(--gone); }
+.level.high { background: var(--bad-soft); color: var(--bad); }
+.level.look { background: var(--note-soft); color: var(--note); }
 .lead { font-size: 1.05rem; margin-top: .35rem; max-width: 42rem; }
-.counts { color: var(--soft); margin-top: .35rem; }
 .tell { border-left: 3px solid var(--note); padding-left: .85rem; overflow-wrap: anywhere; }
-.name { font-weight: 600; unicode-bidi: isolate; overflow-wrap: anywhere; }
+.name { font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; font-size: .95em; font-weight: 600; unicode-bidi: isolate; overflow-wrap: anywhere; }
+.answers { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; padding: .35rem 1.25rem; overflow-wrap: anywhere; }
+.answers.high { border: 2px solid var(--bad); }
+.answers > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: .1rem 1rem; padding: .8rem 0; }
+.answers > div + div { border-top: 1px solid var(--line); }
+.answers dt { color: var(--soft); font-weight: 600; }
+.answers dd { display: grid; gap: .3rem; justify-items: start; }
+.answers .high { color: var(--bad); font-weight: 600; }
+.answers .look { color: var(--note); font-weight: 600; }
+/* The buttons stay in view on both sides of the summary, without a script. */
+.acts { position: sticky; top: 0; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: .6rem; padding: .75rem 0; background: var(--page); }
+#details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+#details .review { width: 100%; max-width: none; }
 .result { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; padding: 1.1rem 1.25rem; display: grid; gap: .5rem; overflow-wrap: anywhere; }
 .result h2 { font-size: 1.1rem; }
 .digest { overflow-wrap: anywhere; font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; font-size: .85rem; }
 progress { width: 100%; height: .35rem; }
-
-footer { background: var(--card); border-top: 1px solid var(--line); }
-footer .wide { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding-block: .75rem; }
-footer p { flex: 1 1 14rem; overflow-wrap: anywhere; }
-footer .high { color: var(--bad); font-weight: 600; }
 
 dialog { width: min(44rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.5rem; border: 2px solid var(--bad); border-radius: .75rem; background: var(--card); color: var(--text); overflow-y: auto; }
 dialog[open] { display: grid; gap: 1rem; }
@@ -54,6 +68,9 @@ dialog .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .6
 
 @media (max-width: 40rem) {
   #view { padding-block: 1.1rem; }
-  footer p { flex-basis: 100%; }
-  footer button { flex: 1; }
+  main { scroll-padding-top: 8.5rem; }
+  .answers { padding-inline: 1rem; }
+  .answers > div { grid-template-columns: minmax(0, 1fr); }
+  .acts { gap: .4rem; }
+  .acts button { flex: 1 1 auto; }
 }

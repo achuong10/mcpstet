@@ -32,7 +32,7 @@ CI also runs these, so run them before you push:
 gofmt -l .                # must print nothing
 go mod tidy -diff         # must print nothing
 go generate ./cmd/mcpstet # must leave git status clean
-go test -race ./...
+go test -race -timeout 30m ./...
 go test ./internal/catalog -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s
 go test ./internal/diff -run '^$' -fuzz '^FuzzCompare$' -fuzztime 20s
 go test ./internal/words -run '^$' -fuzz '^FuzzWordEdits$' -fuzztime 20s

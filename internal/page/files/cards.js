@@ -29,12 +29,12 @@ export function* draw(cards, questions) {
     if (c.group) {
       if (group?.title !== c.group) {
         group = { title: c.group, n: 0, rows: el("div", { class: "rows" }), head: el("span", { class: "soft" }) };
-        group.box = el("details", { class: "group", open: true }, el("summary", {}, el("strong", {}, c.group), " ", group.head), group.rows);
+        group.box = el("details", { class: "group" }, el("summary", {}, el("strong", {}, c.group), " ", group.head), group.rows);
       }
       group.head.textContent = count(++group.n, "tool");
       const first = c.parts.find(p => p.label === "Text your AI reads");
       const start = first ? first.values.flatMap(v => v.pieces).map(p => p.text).join("").split("\n")[0].slice(0, 120) : "";
-      group.rows.append(el("details", { "data-n": 1 }, el("summary", {}, name(c.tools[0].name), " ", el("span", { class: "soft", dir: "auto" }, start)), ...body(c, questions, asked)));
+      group.rows.append(el("details", {}, el("summary", {}, name(c.tools[0].name), " ", el("span", { class: "soft", dir: "auto" }, start)), ...body(c, questions, asked)));
       yield group.n === 1 ? group.box : null;
       continue;
     }
@@ -47,9 +47,9 @@ export const name = s => el("span", { class: "name", dir: "auto" }, s);
 function card(c, questions, asked) {
   const many = c.tools.length > 1;
   const title = c.title || (many ? `The same change in ${count(c.tools.length, "tool")}` : null);
-  const state = c.state === "new" && !c.title ? "new tool" : c.state;
-  return el("section", { class: c.high ? "card high" : "card", "data-n": Math.max(c.tools.length, 1) },
-    el("div", { class: "title" }, el("h2", {}, title ?? name(c.tools[0].name)), el("span", { class: "soft" }, state)),
+  const state = [c.state === "new" && !c.title ? "new tool" : c.state, c.frozen ? "frozen" : c.look ? "worth a look" : ""].filter(Boolean).join(", ");
+  return el("section", { class: c.high ? "card high" : c.look ? "card look" : "card" },
+    el("div", { class: "title" }, el("h2", { tabindex: "-1" }, title ?? name(c.tools[0].name)), el("span", { class: "soft" }, state)),
     c.via ? el("p", { class: "soft" }, "Found in the results of ", name(c.via), c.behind ? ", from " : "", c.behind ? name(c.behind) : null) : null,
     c.title && c.tools.length || many ? tools(c.tools) : null,
     ...body(c, questions, asked));
