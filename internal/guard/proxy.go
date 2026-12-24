@@ -31,7 +31,7 @@ const (
 // session froze.
 var fileCheck = time.Second
 
-// maxRetry is the longest time until a session tries again to save what it holds.
+// maxRetry is the longest time until a session tries again to save something.
 const maxRetry = time.Minute
 
 // Proxy says how to run one guarded server.
@@ -92,10 +92,13 @@ type session struct {
 	// loads is whether results can hold definitions of other tools.
 	loads bool
 	open  map[string]message
-	// rawFound is the found.json that state.Found was read from, and unsaved
-	// are definitions that could not be written to it.
-	rawFound []byte
-	unsaved  []gate.Definition
+	// rawFound is the found.json that state.Found was read from. unsaved are
+	// definitions that could not be written to it. They are written again at
+	// recordAt, which is recordWait after the last time.
+	rawFound   []byte
+	unsaved    []gate.Definition
+	recordAt   time.Time
+	recordWait time.Duration
 	// full is whether the log says that no more definitions are recorded.
 	full bool
 	// ended is why the guard itself ended the session, if it did.
@@ -143,6 +146,9 @@ func (p Proxy) Run() (int, error) {
 	defer s.mu.Unlock()
 	if s.lost {
 		s.save()
+	}
+	if len(s.unsaved) > 0 {
+		s.record(nil)
 	}
 	return code, s.ended
 }
@@ -233,6 +239,9 @@ func (s *session) news() [][]byte {
 	s.refreshApproved()
 	if s.lost && !time.Now().Before(s.retry) {
 		s.save()
+	}
+	if len(s.unsaved) > 0 && !time.Now().Before(s.recordAt) {
+		s.record(nil)
 	}
 	s.refreshHeld()
 	same := gate.SameTools(s.known, s.state.Approved)
@@ -615,16 +624,22 @@ func (s *session) refreshFound() {
 	s.rawFound, s.state.Found = raw, gate.Record(found, s.unsaved)
 }
 
-// record adds definitions that were seen for the first time. s.mu is held.
+// record adds definitions that were seen for the first time. If that fails, it
+// is tried again like in save. s.mu is held.
 func (s *session) record(seen []gate.Definition) {
+	again := len(s.unsaved) > 0
 	s.unsaved = append(s.unsaved, seen...)
 	found, err := s.store.Record(s.unsaved)
 	if err != nil {
-		s.note("%s: cannot save the tool definitions in its results, so later sessions may miss changes to them: %v", s.ID, err)
+		if !again {
+			s.note("%s: cannot save the tool definitions in its results, trying again; until that works, later sessions may miss changes to them: %v", s.ID, err)
+		}
 		s.state.Found = gate.Record(s.state.Found, seen)
+		s.recordWait = nextWait(s.recordWait)
+		s.recordAt = time.Now().Add(s.recordWait)
 		return
 	}
-	s.unsaved, s.state.Found = nil, found
+	s.unsaved, s.state.Found, s.recordWait = nil, found, 0
 }
 
 // hold replaces what this session holds with what an answer leaves, saves it,
@@ -671,9 +686,13 @@ func (s *session) save() {
 		s.tell = nil
 	}
 	s.lost, s.wrote = err != nil, true
-	s.wait = min(max(2*s.wait, fileCheck), maxRetry)
+	s.wait = nextWait(s.wait)
 	s.retry = time.Now().Add(s.wait)
 }
+
+// nextWait is how long to wait after another failed try. last is the wait
+// before it, or 0.
+func nextWait(last time.Duration) time.Duration { return min(max(2*last, fileCheck), maxRetry) }
 
 func isError(raw []byte) bool {
 	var m struct {

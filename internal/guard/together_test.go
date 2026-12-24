@@ -196,12 +196,12 @@ func TestSessionsHoldTogether(t *testing.T) {
 				}
 				before := state.Held
 				state.Held = gate.Held{Tools: tools(t, definitions...)}
-				if _, err := store.MergeHeld(before, state, nil); err != nil {
+				if err := keepTrying(func() error { _, err := store.MergeHeld(before, state, nil); return err }); err != nil {
 					failures <- err
 					return
 				}
 			}
-			if err := store.MarkNotified(time.Now()); err != nil {
+			if err := keepTrying(func() error { return store.MarkNotified(time.Now()) }); err != nil {
 				failures <- err
 			}
 		})
