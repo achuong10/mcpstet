@@ -213,3 +213,9 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - `guard status` has a line for the tools, and says so if they give texts or if the program is gone. `--json` does not have them, because it lists servers that the guard can protect.
   - `guard off --all` leaves them and says how to remove them. `guard agent off` does not ask, like `guard off`.
   - An app gets the change when it is started again. Whether Claude Code also takes it with `/mcp` was not tried.
+- Change 31, 2026-12-24: asking inside the app has a design, [asking](asking.md), made by step 9c. The user approved it on 2026-12-24.
+  - The app shows one question, whether to open the review. A yes opens the page, and nothing is approved before a person decides there. Decisions 48 and 49 are new.
+  - What is `Needs you` still takes a review from a terminal.
+  - [Experiment 13](../DESIGN-GUARD.md#experiments) has what the apps did. A form was shown in the terminal and in the Code tab of Claude Desktop. A link was shown only in the terminal, so the design uses a form.
+  - The user accepted that the chat of Claude Desktop and Cursor were not tried. There, the agent gives the command if the question does not show.
+  - Step 9d builds it and now has its entry. Step 8d waits for it.

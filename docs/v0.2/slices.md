@@ -1,6 +1,6 @@
 # MCPstet v0.2 slices
 
-Source: [README.md](README.md) and its modules, approved 2026-12-22, [change 24](changes.md), whose direction was approved 2026-12-23, and [change 27](changes.md), approved 2026-12-23, which sets the order of what is left and adds steps 9a to 9e. A task that says `Goal: slice <id>` is one of these.
+Source: [README.md](README.md) and its modules, approved 2026-12-22, [change 24](changes.md), whose direction was approved 2026-12-23, and [change 27](changes.md), approved 2026-12-23, which sets the order of what is left and adds steps 9a to 9e, and [change 31](changes.md), approved 2026-12-24, with the design for 9d. A task that says `Goal: slice <id>` is one of these.
 Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the optional [test with people](evaluation.md#test-with-people-designed), which waits for 5 people. Its rule about what may be claimed still holds, in 4c, 5b and 6b.
 
 ## How to work a slice
@@ -39,15 +39,15 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 8a | Changed tools keep working | none | | 6a | Done (88b0e3b) |
 | 8b | The summary | 8a | | | Done (2b7186c) |
 | 8c | The list of what waits | 8b | | | Done (7ee16d8) |
-| 8d | The AI reviewer gives an opinion | 8g, 9e, and 9d unless it is dropped | | | to do |
+| 8d | The AI reviewer gives an opinion | 8g, 9d, 9e | | | to do |
 | 8e | Letting short new wording through, built but not offered | 8d | | | to do |
 | 8f | Measuring the summary and the reviewer | 8e | | | to do |
 | 8g | Tools for the user's agent, facts only | 8c | | 9a, 9c | Done (7202d6d). Needs a person for one try in Claude Code |
 | 8h | Texts, demo and release checks | 8f, 8g | | | to do |
 | 9a | Real use, and a preview build | none | | 8g, 9c | to do, needs a person |
 | 9b | The server's version in the summary | 8c | | | Done (ee16be4) |
-| 9c | Asking inside the app: experiment and design | 8c | | 8g, 9a | to do, needs a person |
-| 9d | Asking inside the app: build | 9c, 8g | | | waits for the design of 9c, and is dropped if that is not approved |
+| 9c | Asking inside the app: experiment and design | 8c | | 8g, 9a | Done (d3d25fe). The chat of Claude Desktop and Cursor were not tried |
+| 9d | Asking inside the app: build | 9c, 8g | | | to do, needs a person for the tries in the apps |
 | 9e | Locking the version of a package: design, then build | 9b | | 9a | to do, needs a person for the design |
 
 Tier is filled by a difficulty rating, or left blank. Status is `to do`, `blocked (finding N)` while a design finding it depends on is unsettled, or `Done (<commit>)`.
@@ -56,7 +56,7 @@ Tier is filled by a difficulty rating, or left blank. Status is `to do`, `blocke
 
 The 5 working days of real use that 5c asks for can start as soon as 8c is Done, because they have to show how the list works. The use in 9a comes before them and does not count for that gate.
 
-**The order of what is left** ([decision 44](decisions.md), [decision 45](decisions.md)): 9a starts now. Then 8c, 9b, 8g, 9c, 9d if its design is approved, 9e, 8d, 8e, 8f, 8h and 5c. All of it is in v0.2.0.
+**The order of what is left** ([decision 44](decisions.md), [decision 45](decisions.md)): 9a starts now. Then 8c, 9b, 8g, 9c, 9d, 9e, 8d, 8e, 8f, 8h and 5c. All of it is in v0.2.0.
 
 ## Slices
 
@@ -306,8 +306,8 @@ The 5 working days of real use that 5c asks for can start as soon as 8c is Done,
 ### 8h. Texts, demo and release checks
 
 - **Builds:** the README with its picture, `SECURITY.md`, `CONTRIBUTING.md`, `mcpstet demo` and its story, `release.md` with checks for the new behavior, and the release notes. `--release` in normal builds, only if 8f allows it, with the sentence for the README.
-- **Read:** `quiet.md` and `reviewer.md` without How it fits the code and Tests. The designs of 9c and 9e, if they are approved. `launch.md`: README; Release gates. `demo.md`: The story; In the terminal. `release.md`. `docs/EVALUATION.md`.
-- **Decisions:** 4, 18, 19, 24, 34 to 41, 44 to 47.
+- **Read:** `quiet.md` and `reviewer.md` without How it fits the code and Tests. `asking.md` without How it fits the code and Tests. The design of 9e, if it is approved. `launch.md`: README; Release gates. `demo.md`: The story; In the terminal. `release.md`. `docs/EVALUATION.md`.
+- **Decisions:** 4, 18, 19, 24, 34 to 41, 44 to 49.
 - **Needs a person:** a yes to turning on `--release` in normal builds.
 - **Done when:** a search finds no text that says a changed tool is refused, a server is stopped, or everything has to be on screen first. Every promise in the README has a test or a result behind it. The panel of 6a has a list of what has to change in the site's repository.
 - **Not in this slice:** the checks themselves and the release (5c), and the site (6a, 6b).
@@ -349,7 +349,13 @@ What is known, read on 2026-12-23 and not tried:
 
 ### 9d. Asking inside the app: build
 
-Its entry is written with the design of 9c. It exists only if that design is approved. If the design is dropped, this row says so, and 8d does not wait for it.
+- **Builds:** `mcpstet_review` in `mcpstet mcp`, with its question, its limits and its fixed answers. `guard review --from-app`, which shows the review on the page alone, cannot approve what is `Needs you`, and ends when the app does. The function in `internal/guard` that starts it. The texts that `asking.md`: Decisions lists, guard decision 7, and what `guard agent on` says.
+- **Read:** `asking.md`, all of it. `page.md`: When the page opens; Approving; Security; Failure handling. `reviewer.md`: Tools for the user's agent; Attacks on this design. `quiet.md`: The list; Approving. `docs/DESIGN-GUARD.md`: Experiments, number 13. `SECURITY.md`. `internal/agent/serve.go` (`Serve`, `handle`). `cmd/mcpstet/tab.go`. `cmd/mcpstet/review.go` (`guardReview`, `onList`, `inTurn`). `cmd/mcpstet/agent_test.go` (`TestAgentCannotWrite`).
+- **Decisions:** 28, 37, 41, 48, 49; guard decision 7.
+- **Needs a person:** the tries by hand in `asking.md`: Tests, in the real apps, with a real change that waits.
+- **Done when:** first, a try shows whether both apps show a form without fields with MCP 2025-11-25, and `asking.md` says what was found. Then the rows of `asking.md`: Tests pass, each as a named test. `TestAgentCannotWrite` still refuses every way to write, and allows one start of a program with fixed arguments. No test opens a real browser. The user's tries are written down with date and version.
+- **Tests:** the worst fault is an approval that nobody gave. Besides the listed cases, try to approve through every message that the app or the page can send.
+- **Not in this slice:** approving in the app's question, links (`url` mode), MCP 2026-07-28 in `mcpstet mcp`, and presenting this in the README (8h). Its line that a review starts in a terminal changes here.
 
 ### 9e. Locking the version of a package
 
@@ -399,6 +405,6 @@ Its entry is written with the design of 9c. It exists only if that design is app
 | reviewer: What it may let through | 8e; the limits 8f; offering it 8h |
 | reviewer: Tools for the user's agent | 8g; the verdict 8d; `mcpstet_hold` 8e |
 | evaluation: Measuring the summary and the reviewer | 8f |
-| Asking inside the app, which has no module yet | 9c; the build 9d |
+| asking: all sections | the design 9c; the build 9d |
 | Locking the version of a package, which has no module yet | 9e |
-| Decisions 1 to 47 | In the entries that cite them |
+| Decisions 1 to 49 | In the entries that cite them |
