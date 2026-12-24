@@ -291,6 +291,70 @@ func TestFoundCannotBeWritten(t *testing.T) {
 	}
 }
 
+// A session goes on until the definitions that it saw are recorded, or the next
+// one would take a changed version for the first. Nothing else is new in its
+// results, which would save them too.
+func TestRecordIsTriedAgain(t *testing.T) {
+	for name, check := range map[string]time.Duration{"while it runs": fileCheck, "when it ends": time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			old := fileCheck
+			fileCheck = check
+			defer func() { fileCheck = old }()
+			home(t)
+			approve(t, "", searchTools, executeTool)
+			store, err := Open(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			unlock, err := store.lock()
+			if err != nil {
+				t.Fatal(err)
+			}
+			command := play(t, scenario{Results: map[string][]string{"search_tools": {catalogOf(def("a", "one"))}}})
+			c := connect(t, command)
+			c.call("search_tools")
+			if len(recorded(t)) != 0 || !strings.Contains(c.logs.String(), files.ErrBusy.Error()) {
+				t.Fatalf("it did not wait for the lock\n%s", c.logs)
+			}
+			if err := unlock(); err != nil {
+				t.Fatal(err)
+			}
+			if check == time.Hour {
+				c.close()
+			}
+			for end := time.Now().Add(10 * time.Second); len(recorded(t)) == 0 && time.Now().Before(end); {
+				time.Sleep(old)
+			}
+			if len(recorded(t)) != 1 {
+				t.Fatalf("it was never recorded\n%s", c.logs)
+			}
+			c.close()
+			if n := strings.Count(c.logs.String(), "cannot save"); n != 1 {
+				t.Errorf("the log says it %d times\n%s", n, c.logs)
+			}
+
+			rewrite(t, scenario{Results: map[string][]string{"search_tools": {catalogOf(def("a", "changed"))}}})
+			c = connect(t, command)
+			if got := c.call("search_tools"); strings.Contains(got, "changed") {
+				t.Errorf("a later session passed on the change: %s", got)
+			}
+			c.close()
+		})
+	}
+}
+
+// keepTrying repeats a save that others kept from the lock for too long, as a
+// session does. The sessions in these tests save much more often than real ones,
+// and the lock has no order, so on a slow computer one can wait that long.
+func keepTrying(save func() error) error {
+	for end := time.Now().Add(time.Minute); ; {
+		if err := save(); !errors.Is(err, files.ErrBusy) || time.Now().After(end) {
+			return err
+		}
+	}
+}
+
 // Sessions of one server record at the same time. None may lose what another
 // one adds, or a later change would pass as seen for the first time.
 func TestSessionsRecordTogether(t *testing.T) {
@@ -310,7 +374,7 @@ func TestSessionsRecordTogether(t *testing.T) {
 			for i := range each {
 				// Everyone also adds the same one, each with another text.
 				seen := []gate.Definition{definition(t, fmt.Sprintf("t%d-%d", n, i), "x"), definition(t, "same", fmt.Sprint(n))}
-				if _, err := store.Record(seen); err != nil {
+				if err := keepTrying(func() error { _, err := store.Record(seen); return err }); err != nil {
 					failures <- err
 					return
 				}
@@ -512,8 +576,8 @@ func TestLock(t *testing.T) {
 	if err := files.Lock(a); err != nil {
 		t.Fatal(err)
 	}
-	if err := files.Lock(b); err == nil {
-		t.Error("two programs hold the lock")
+	if err := files.Lock(b); !errors.Is(err, files.ErrBusy) {
+		t.Errorf("two programs hold the lock, or it says something else: %v", err)
 	}
 	a.Close()
 	if err := files.Lock(b); err != nil {
