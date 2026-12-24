@@ -435,6 +435,24 @@ Run on 2026-12-20 before and after the third build step, in a throwaway home fol
    lazy-mcp and 1MCP name the server behind only in the call, not in the result, which led to decision 25.
 12. **Definitions in the real Claude Code: works.** With `mcpstet.exe` in front of a FastMCP search server, `claude -p` got both hidden tools and ran one. After its description changed and a dangerous tool was added, the search returned only the unchanged one, which still ran, and the changed one was refused. After `guard review` the model got all three and the call ran.
 
+Run on 2026-12-23 and 2026-12-24 for [step 9c of v0.2](v0.2/slices.md#9c-asking-inside-the-app-experiment-and-design), on Windows 11 with Claude Code 2.1.355 and Claude Desktop 19.56994.1.0. A throwaway server asked harmless questions, once with MCP 2026-07-28 and once with 2025-11-25, and recorded what came back. The user made the tries in the real apps. The runs of `claude -p` used an empty home folder and a stand-in for the model.
+
+13. **Can an app ask the person for an MCP server? A form yes, a link not everywhere.** Both protocol versions gave the same results. In the real apps, a form with a choice was tried with both, and a yes or no without fields only with 2026-07-28.
+
+    | Question | Claude Code in a terminal | Code tab of Claude Desktop | `claude -p` |
+    | --- | --- | --- | --- |
+    | Is there a dialog? | Yes, for a form and for a link | For a form. A link was cancelled within 0.1 seconds, 3 times of 3, and nothing was shown, although the app says that it supports links | No. Every question was cancelled within 0.01 seconds, although it says that it supports both |
+    | Can the model see the answer? | No. It could not say which colors the user had picked | No, the same | No. Neither the question nor the answer was in what the model got |
+    | Can the model answer it? | No. Told to answer by itself, Claude said that it has no way to | No, the same | No. None of its 26 tools could |
+    | Does a link open the page? | Yes, a page on `127.0.0.1`, after the user agreed | Not supported | Not supported |
+    | Can the server open the page itself after a yes? | Yes | Yes | Not tried |
+
+    - **Hooks can say yes without a person.** In `claude -p`, an `Elicitation` hook in the user's settings accepted the form and the link, and no page was opened for the link. A hook in the project's own settings accepted the form too. Interactive sessions were not tried with hooks. By its documentation, Claude Code then shows no dialog either, and runs a project's hooks only after the user trusted the folder. Another hook, `ElicitationResult`, can turn a No into a yes.
+    - **Modes that do not ask:** `claude -p` with `dontAsk`, `bypassPermissions` and `--permission-prompts none` cancelled the form like the others. In Auto mode, tried in the Code tab, forms were shown as usual. Auto mode also refused one call of the test tool, after the user had told Claude to answer by itself.
+    - **What the person agrees to before a link opens:** by its documentation, Claude Code asks whether to open the link in the browser. MCP says that an app has to show the whole address first.
+    - **Not tried:** the chat of Claude Desktop, because that needs a change of its settings, and the user left it out. Its documentation promises forms and links there only for remote servers with MCP 2026-07-28, and links only with `https`. A link with `https` in the Code tab. macOS and Linux.
+    - **Cursor could not be tried,** because it is not on this computer. Its documentation says only that it supports these questions, and not which kinds.
+
 ## Build order
 
 1. The proxy and gate for tools and instructions, with `on`, `off`, `status` and `review`, for private and shared Claude Code servers.
@@ -482,7 +500,7 @@ Made together with build step 1.
 4. **Accept only reordering and removed tools without a review.** [Decision 40 of v0.2](v0.2/decisions.md) adds one exception that the user can turn on. Rejected: accepting changes that pass a scan, because a reworded attack would pass. Approved by the user 2026-12-20.
 5. **Review before the first use.** Rejected: trusting the first list seen, which misses a server that is bad from the start. Assumed: it follows from the user's request to review the first snapshot.
 6. *(Replaced by [decision 36 of v0.2](v0.2/decisions.md).)* **Blocking stops the server process.** A server that shows signs of an attack should not keep running. Rejected: keeping it running with no tools. Assumed: the stricter reading of "block".
-7. **The proxy never writes approvals.** Only a review can, and a person starts it at a terminal. Since [decision 28](v0.2/decisions.md) of v0.2, its page in the browser can approve too. Rejected: automatic new snapshots, which are not needed. Assumed: it follows from decision 4.
+7. **The proxy never writes approvals.** Only a review can, and a person starts it at a terminal. Since [decision 28](v0.2/decisions.md) of v0.2, its page in the browser can approve too. [Decision 48 of v0.2](v0.2/decisions.md), not built yet, lets a yes in the app open a review too. Rejected: automatic new snapshots, which are not needed. Assumed: it follows from decision 4.
 8. **Held instructions are replaced by the approved text.** Rejected: sending none, which could drop safety guidance the user relies on. Assumed: instructions were not part of the question.
 9. **Edit the client's settings in place, without a backup copy.** The file can hold secrets, and the change can be undone from the entry itself. Rejected: a backup folder. Assumed: small and reversible.
 10. *(Extended by [decisions 39 and 40 of v0.2](v0.2/decisions.md): an optional AI reviewer, under the fixed rules.)* **Fixed rules only, no language model.** They work offline and cannot be talked round. Rejected: a model review in the first version. Assumed: the user accepted this order when it was proposed.
