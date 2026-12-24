@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>{{title}}: interactive demo</title>
+<style>{{style}}</style>
+</head>
+<body>
+<header class="mast"><strong>{{title}}</strong><nav class="steps" aria-label="Steps"></nav></header>
+<main id="main" tabindex="-1">
+  <div class="lead"><div><h1 id="title"></h1><p id="about"></p></div><button id="next" class="next"></button></div>
+
+  <section id="attack" class="two narrow-first" hidden>
+    <div class="col">
+      <div class="box"><h2>You approved this tool</h2><p class="words" id="attack-was"></p></div>
+      <form class="box" id="attack-form">
+        <label for="attack-says">The server now says</label>
+        <textarea id="attack-says" rows="3" maxlength="4000" spellcheck="false"></textarea>
+        <p class="small muted" id="attack-more"></p>
+        <div class="examples" id="attack-examples"></div>
+        <button class="primary">Send the update</button>
+      </form>
+      <div class="box gets" id="attack-gets" aria-live="polite"></div>
+    </div>
+    <div class="frame"><iframe class="view" id="attack-view" title="MCPstet's review of the made-up server"></iframe></div>
+  </section>
+
+  <section id="updates" class="two narrow-first" hidden>
+    <div class="col">
+      <div class="examples" id="updates-examples"></div>
+      <div class="box"><h2 id="updates-tool"></h2><p class="words" id="updates-says"></p></div>
+      <div class="box gets" id="updates-gets" aria-live="polite"></div>
+      <p class="small muted" id="updates-about"></p>
+    </div>
+    <div class="frame"><iframe class="view" id="updates-view" title="MCPstet's review of a real update"></iframe></div>
+  </section>
+
+  <section id="setup" class="two" hidden>
+    <div class="term" id="setup-term"></div>
+    <div class="col">
+      <div class="examples" id="setup-examples"></div>
+      <div class="col" id="setup-side"></div>
+    </div>
+  </section>
+
+  <section id="yours" class="two narrow-first" hidden>
+    <form class="col" id="yours-form">
+      <div class="box grow"><div class="row"><label for="yours-before">The list you approved</label><span class="pick"><input type="file" id="yours-before-file" class="sr" accept=".json,.txt,.sse,application/json"><label for="yours-before-file" class="chip">Open a file</label></span></div>
+        <textarea id="yours-before" class="code" spellcheck="false"></textarea></div>
+      <div class="box grow"><div class="row"><label for="yours-after">The list it sends now</label><span class="pick"><input type="file" id="yours-after-file" class="sr" accept=".json,.txt,.sse,application/json"><label for="yours-after-file" class="chip">Open a file</label></span></div>
+        <textarea id="yours-after" class="code" spellcheck="false"></textarea></div>
+      <button class="primary">Compare the lists</button>
+      <div class="box gets" id="yours-gets" aria-live="polite"></div>
+    </form>
+    <div class="frame"><iframe class="view" id="yours-view" title="MCPstet's review of your lists"></iframe></div>
+  </section>
+
+  <section id="ci" class="two narrow-first" hidden>
+    <div class="col">
+      <div class="asks" id="ci-asks"></div>
+      <pre class="json source" id="ci-workflow" tabindex="0" role="region" aria-label="The workflow file"></pre>
+    </div>
+    <div class="term" id="ci-term"></div>
+  </section>
+
+  <section id="how" hidden><ol class="pipe" id="how-pipe"></ol><div class="stage" id="how-stage"></div></section>
+
+  <section id="limits" class="limits" hidden></section>
+</main>
+<footer><span id="get"></span><span>{{state}}</span><span class="extra">Works offline, sends nothing.</span><button id="sources">Sources and licenses</button></footer>
+<dialog id="viewer" aria-labelledby="viewer-title"><div class="viewer-head"><h2 id="viewer-title"></h2><button id="viewer-close">Close</button></div><p id="viewer-note" class="muted"></p><pre id="viewer-text" tabindex="0"></pre></dialog>
+<div id="loading" role="status">Opening the demo</div>
+<noscript>This demo needs JavaScript.</noscript>
+{{payloads}}
+<script type="text/plain" id="worker-code">{{worker}}</script>
+<script>{{app}}</script>
+</body>
+</html>

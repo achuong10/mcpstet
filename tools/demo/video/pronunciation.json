@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "pins": [
+    {"word": "MCPstet", "misaki": "ˌɛmsˌipˈistˈɛt", "say": "M C P stet, where stet rhymes with net"},
+    {"word": "AI", "misaki": "ˈAˌI", "say": "A I"},
+    {"word": "DevTools", "misaki": "dˈɛvtˌulz", "say": "dev tools, as one word"},
+    {"phrase": "So read the new", "word": "read", "misaki": "ɹˈid", "say": "rhymes with need"},
+    {"word": "MCP", "misaki": "ˌɛmsˌipˈi", "say": "M C P"},
+    {"phrase": "you restart your", "word": "restart", "misaki": "ɹistˈɑɹt", "say": "the verb, stressed at its end"},
+    {"phrase": "so read every", "word": "read", "misaki": "ɹˈid", "say": "rhymes with need"},
+    {"phrase": "still use the", "word": "use", "misaki": "jˈuz", "say": "rhymes with news"},
+    {"phrase": "to read its", "word": "read", "misaki": "ɹˈid", "say": "rhymes with need"},
+    {"phrase": "only use the", "word": "use", "misaki": "jˈuz", "say": "rhymes with news"}
+  ]
+}
