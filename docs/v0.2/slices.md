@@ -49,7 +49,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 9c | Asking inside the app: experiment and design | 8c | | 8g, 9a | Done (d3d25fe). The chat of Claude Desktop and Cursor were not tried |
 | 9d | Asking inside the app: build | 9c, 8g | | | to do, needs a person for the tries in the apps |
 | 9e | Locking the version of a package: design, then build | 9b | | 9a | to do, needs a person for the design |
-| 9f | What a calm review shows | 8c, 9b | | 9a, 9e | to do, needs a person for the mockup |
+| 9f | What a calm review shows | 8c, 9b | | 9a, 9e | Done (920fde7). The summary is over its limit of 80 words more often, and a change that only takes words away shows nothing: both wait for a decision |
 
 Tier is filled by a difficulty rating, or left blank. Status is `to do`, `blocked (finding N)` while a design finding it depends on is unsettled, or `Done (<commit>)`.
 
