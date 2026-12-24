@@ -219,3 +219,8 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - [Experiment 13](../DESIGN-GUARD.md#experiments) has what the apps did. A form was shown in the terminal and in the Code tab of Claude Desktop. A link was shown only in the terminal, so the design uses a form.
   - The user accepted that the chat of Claude Desktop and Cursor were not tried. There, the agent gives the command if the question does not show.
   - Step 9d builds it and now has its entry. Step 8d waits for it.
+- Change 32, 2026-12-24: a calm review shows more, [calm](calm.md). Making a demo of the guard showed four weak spots, and the user approved this design for them on 2026-12-24.
+  - Measured first: 27 of the 60 made-up attacks were `Nothing unusual found`. More phrase rules caught 1 of them. 26 add at most 25 words.
+  - The summary shows new words when they are few, and their number otherwise. `Approve it when you like` goes.
+  - A new tool that is named for deleting, and new text that is not English, are `Worth a look`. The error for a list that is only an array says how to fix it.
+  - Decisions 50 to 53 are new. Step 9f builds it before 8d, after a mockup that needs a yes. Step 8f also publishes how many new attacks stay calm without their words shown.

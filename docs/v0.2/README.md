@@ -18,6 +18,7 @@ The guard decided what is held and what is blocked. Since 2026-12-23, [quiet](qu
 | Fixed rules cannot say what a new wording means | An AI reviewer that can do nothing but answer in codes, and tools for the user's own agent | [reviewer](reviewer.md) |
 | Nothing tells a person about a new tool, and a review does not help to say whether a change was expected | The tools for the user's agent come first, and the summary gives the version that the server says | [reviewer](reviewer.md), [quiet](quiet.md) |
 | Approving means leaving the app | The app asks whether to open the review, and the page opens after a yes | [asking](asking.md) |
+| 27 of the 60 made-up attacks get `Nothing unusual found` and `Approve it when you like`, and the summary does not show their words | The summary shows new words when they are few, and says what the rules could not check | [calm](calm.md) |
 | A server's code can change while its tools say the same, and the guard only warns | Locking the version of a package | [step 9e](slices.md#9e-locking-the-version-of-a-package), design to come |
 | The value is clear only to people who know MCP well | A demo that shows a server changing, in a browser or with one command | [demo](demo.md) |
 | The guard is unreleased and needs Go to build. The README starts with CI and export files | Package managers, a new README and a project page | [launch](launch.md) |
@@ -49,6 +50,7 @@ The guard decided what is held and what is blocked. Since 2026-12-23, [quiet](qu
 | [quiet.md](quiet.md) | What waits, what is frozen, the summary and the list | built |
 | [reviewer.md](reviewer.md) | The AI reviewer, what it may let through, and tools for agents | designed. The tools for agents are built, without the verdict and `mcpstet_hold` |
 | [asking.md](asking.md) | A question in the app that opens the review | designed |
+| [calm.md](calm.md) | What the summary shows when no rule matched | designed |
 | [apps.md](apps.md) | Finding and protecting servers in Claude Code, Claude Desktop and Cursor | built, not tried by hand yet |
 | [evaluation.md](evaluation.md) | Measuring the review on real changes, and publishing the result | built and [published](../EVALUATION.md). Measuring the summary and the reviewer is designed |
 | [demo.md](demo.md) | `mcpstet demo` and the browser demo | built, except the page of the browser demo |
