@@ -41,7 +41,7 @@ computer, mcpstet guard watches your apps' local servers while you work.
 
 Usage:
   mcpstet demo
-  mcpstet guard    on | status | review | off
+  mcpstet guard    on | status | review | off | agent
   mcpstet snapshot <export.json> --name <server> [--dir <project>]
   mcpstet verify   <export.json> --name <server> [--dir <project>] [--json]
   mcpstet diff     <export.json> --name <server> [--dir <project>] [--json]
@@ -178,6 +178,8 @@ func (a app) command(args []string) (int, error) {
 		return a.demo(rest)
 	case "guard":
 		return a.guard(rest)
+	case "mcp":
+		return a.mcp(rest)
 	default:
 		return 0, invalid(fmt.Errorf("unknown command %q; run mcpstet --help", name))
 	}

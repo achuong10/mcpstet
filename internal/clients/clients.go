@@ -86,10 +86,14 @@ type Settings struct {
 	App  App
 	File string
 	// Title is what a person knows the file by.
-	Title   string
+	Title string
+	// Servers does not include MCPstet's own, which is Agent, or nil.
 	Servers []Server
+	Agent   *Agent
 
 	cwd string
+	// ofProject marks a list that a project shares, or can share.
+	ofProject bool
 	// workspace is Cursor's current project, or "".
 	workspace string
 }
@@ -112,7 +116,7 @@ var lenient = jsontext.AllowInvalidUTF8(true)
 // load reads the file with its top-level mcpServers and, in Claude Code's own
 // settings, the projects.
 func (p Place) load(cwd string) (*Settings, error) {
-	s := &Settings{App: p.App, File: p.File, Title: p.App.String(), cwd: cwd}
+	s := &Settings{App: p.App, File: p.File, Title: p.App.String(), cwd: cwd, ofProject: p.shared}
 	switch p.App {
 	case OtherFile:
 		s.Title = p.File
@@ -133,6 +137,11 @@ func (p Place) load(cwd string) (*Settings, error) {
 		scope = User
 	}
 	for _, name := range sortedKeys(doc.MCPServers) {
+		// A project must not be able to hide a server under this name.
+		if a := readAgent(name, doc.MCPServers[name]); a != nil && !p.shared {
+			s.Agent = a
+			continue
+		}
 		s.add(s.server(name, scope, "", doc.MCPServers[name]))
 	}
 	if p.own {

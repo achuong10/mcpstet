@@ -97,6 +97,27 @@ func (it Item) every() iter.Seq[ability.Line] {
 	}
 }
 
+// Kinds are what the lines of the item are about, each one once. What a new
+// tool says about itself comes first.
+func (it Item) Kinds() []ability.Kind {
+	var kinds []ability.Kind
+	if it.claims != "" {
+		kinds = append(kinds, it.claims)
+	}
+	for l := range it.every() {
+		if !slices.Contains(kinds, l.Kind) {
+			kinds = append(kinds, l.Kind)
+		}
+	}
+	return kinds
+}
+
+// Versions are the approved and the new content of the item, as the server sent
+// it. Either is nil if there is none.
+func (it Item) Versions() (approved, now jsontext.Value) {
+	return it.source.before, it.source.after
+}
+
 // saysDeleting reports whether an approved tool newly says that it can delete.
 func (it Item) saysDeleting() bool {
 	if it.Title != "" || it.source.before == nil || it.source.after == nil {

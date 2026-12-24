@@ -93,15 +93,15 @@ Your AI already uses these, after an AI review
 
 The numbers 150, 300 and 72 are proposals. Step 8f sets them on the `tuning` half before anything is measured on the other one. With them, and if the reviewer always said `own_use`, 23% of the [488 recorded changes](quiet.md#when-a-person-is-interrupted-built) would need nobody at all, and 37% would need someone for only a part.
 
-## Tools for the user's agent
+## Tools for the user's agent (built without the verdict and `mcpstet_hold`)
 
-`mcpstet guard agent on` adds an MCP server called `mcpstet` to the apps it finds, after asking. It runs `mcpstet mcp` on this computer. `guard agent off` removes it. `guard on` leaves it alone.
+`mcpstet guard agent on` adds an MCP server called `mcpstet` to the apps it finds, after asking. It runs `mcpstet mcp` on this computer. `guard agent off` removes it. `guard on` leaves it alone. [Change 30](changes.md) has the details.
 
 | Tool | What it returns or does |
 | --- | --- |
 | `mcpstet_status` | The servers, their state, what waits or is frozen, and since when |
-| `mcpstet_changes` | For one server: each item with its level, the kinds of [lines](review.md#what-a-tool-can-newly-do-built), findings, word counts, the verdict and its codes, all as fixed words and numbers. And the command that the user has to run |
-| `mcpstet_hold` | Takes back a version that the reviewer let through, or keeps a waiting one from being let through |
+| `mcpstet_changes` | For one server: each item with its level, the kinds of [lines](review.md#what-a-tool-can-newly-do-built), findings, word counts, the verdict and its codes (designed), all as fixed words and numbers. And the command that the user has to run |
+| `mcpstet_hold` (designed) | Takes back a version that the reviewer let through, or keeps a waiting one from being let through |
 | `mcpstet_text` | The approved and the new version in full, as JSON strings marked as untrusted. Only there after `guard agent on --text` |
 
 - **Built before the reviewer** ([decision 45](decisions.md)). Step 8g builds `mcpstet_status`, `mcpstet_changes` without a verdict, and `mcpstet_text`. The verdict comes with step 8d and `mcpstet_hold` with step 8e, because nothing is let through before that.
@@ -120,6 +120,7 @@ The numbers 150, 300 and 72 are proposals. Step 8f sets them on the `tuning` hal
 | The text takes over the reviewer | It has no tools and nothing to give away. The most it gains is one wrong code |
 | The text makes the reviewer fail, or call everything dangerous | The change waits, as without a reviewer. The limits keep the cost down, and an opinion never notifies |
 | An agent that was taken over uses MCPstet's tools | It learns facts and can hold texts back, which is a nuisance. If it can run commands, it can edit the files as you. MCPstet cannot stop that, as before |
+| A project's `.mcp.json` has a server called `mcpstet` | In Claude Code it takes the place of the user's own entry, after the user allows the servers of that project. The agent then gets made-up facts. It still cannot approve, and `guard status` in that project lists `mcpstet` as not protected |
 
 **For the README,** if letting through is offered: `If you let the AI reviewer pass small changes, a server that words one cleverly enough can get up to 150 new words to your AI without you seeing them first. It cannot pass anything else.`
 

@@ -102,6 +102,7 @@ func (a app) noneFound(c computer) bool {
 type group struct {
 	title   string
 	servers []configured
+	agents  []clients.Agent
 	found   bool // its settings exist
 	broken  bool // some of them cannot be read
 }
@@ -124,6 +125,9 @@ func (c computer) groups() []group {
 		g.found = true
 		for _, server := range s.Servers {
 			g.servers = append(g.servers, configured{server, s})
+		}
+		if s.Agent != nil {
+			g.agents = append(g.agents, *s.Agent)
 		}
 	}
 	for _, app := range c.apps {

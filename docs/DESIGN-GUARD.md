@@ -200,6 +200,7 @@ For Claude Code it reads `~/.claude.json`, or the one in `CLAUDE_CONFIG_DIR` if 
 - An entry that already runs `mcpstet guard run` is never wrapped twice.
 - An entry without `args` has an empty list after `guard off`. Every other one is as it was.
 - A server whose `env` sets `HOME` or `USERPROFILE` is not protected, because the guard would look for its approvals in that folder.
+- `guard agent on` adds one entry, `mcpstet`, at the end of the user's own servers, and `guard agent off` takes it out again with every other byte as it was. The list of a project is never changed for this. An entry of that name that is not MCPstet's own is left alone. `guard on` and `guard off` leave MCPstet's own entry alone.
 - `${VAR}` references stay in the entry for the client to fill in. `guard on` fills them in from its own environment to start the server, and skips the server with a message if one is not set and has no default.
 
 **Id.** The config name in the form baselines allow, cut to 54 characters, then `-` and the first 8 hexadecimal digits of the SHA-256 of the settings file path, scope, project path and config name. Commands accept the plain name when it matches only one server.
@@ -296,15 +297,18 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 | `guard off [server...]` | `--app`, `--config`, `--all` | Client settings. Approvals are kept |
 | `guard review [server]` | `--seen`, with a server; `--terminal` | Approvals |
 | `guard status` | `--app`, `--config`, `--json` | Never |
+| `guard agent on` | `--app`, `--text` | Client settings: an entry called `mcpstet` |
+| `guard agent off` | `--app` | Client settings |
 | `guard run` | `--id`, `--shared <sha256>`, `--no-notify`, `--` | Held changes. Used by the client, not by people |
+| `mcp` | `--text`, `--new-list` | Never. [Tools for the user's agent](v0.2/reviewer.md#tools-for-the-users-agent-built-without-the-verdict-and-mcpstet_hold). Used by the client, not by people |
 
-`guard on` and `guard review` need an interactive terminal, and no option skips the question. The review itself opens [in the browser](v0.2/page.md#when-the-page-opens), or in the terminal with `--terminal`. `guard off` without a server or `--all` is an error.
+`guard on`, `guard review` and `guard agent on` need an interactive terminal, and no option skips the question. The review itself opens [in the browser](v0.2/page.md#when-the-page-opens), or in the terminal with `--terminal`. `guard off` without a server or `--all` is an error.
 
 Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard status` exits 1 when something waits or is frozen. `guard run` exits 3 when the server cannot start, and otherwise with the server's own code.
 
 `guard status --json` prints one object with `formatVersion` 1 and `servers`. Each has `app` (`claude-code`, `claude-desktop`, `cursor` or `file`), `id` (absent if not protected), `name`, `state` (`protected`, `waiting`, `frozen` or `not protected`), `partly` (true or false), `held` as a count of all that waits or is frozen, `frozen` as a count of those that are frozen, `seenNotReviewed` as a count, `approvedVersion` and `waitingVersion` if the server gave a version that is known, and `reason` when there is something else to say. If the approvals cannot be read, `state` is `frozen` with a `reason`, because the server does not start.
 
-**The offline promise.** `snapshot`, `verify`, `diff` and `approve` still never start or contact a server. Of the packages about servers, only `internal/guard` may import `os/exec`, only `cmd/mcpstet/guard.go` may import `internal/guard`, `internal/gate` imports neither `os` nor `internal/guard`, and only `internal/page/page.go` may import `net` and `net/http`, to serve a review to this computer. `internal/page/browser.go` may also import `os/exec`, to open the browser.
+**The offline promise.** `snapshot`, `verify`, `diff` and `approve` still never start or contact a server. Of the packages about servers, only `internal/guard` may import `os/exec`, only `cmd/mcpstet/guard.go` may import `internal/guard`, `internal/gate` imports neither `os` nor `internal/guard`, and only `internal/page/page.go` may import `net` and `net/http`, to serve a review to this computer. `internal/page/browser.go` may also import `os/exec`, to open the browser. `internal/agent` and all that it imports have no way to a file, a program or the network, and what `mcpstet mcp` calls in `cmd/mcpstet` can only read.
 
 ## Failure handling (built)
 
@@ -372,6 +376,8 @@ The server is untrusted, and so are its tool list, instructions and every messag
 | Tool changes while the reviewer is reading | The reviewed version is approved, the newer one stays held |
 | Duplicate keys, reused ids, batch arrays, junk on stdout, limits at and one past | As the tables above say |
 | `guard on`, then `guard off`, for a private entry | Settings file identical byte for byte, including unusual spacing |
+| `guard agent on`, then `guard agent off`, in each app | Settings file identical byte for byte |
+| Everything that `mcpstet mcp` can reach | Reads only. The test fails if it can approve, drop held changes or change settings |
 | `.mcp.json` server, then `guard on` | Only the guarded server starts, in the project, a subfolder and a worktree. `.mcp.json` is unchanged |
 | Then `guard off` | The shared server starts again |
 | Shared entry changes after `guard on` | `guard status` reports it |

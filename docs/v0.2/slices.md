@@ -42,7 +42,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 8d | The AI reviewer gives an opinion | 8g, 9e, and 9d unless it is dropped | | | to do |
 | 8e | Letting short new wording through, built but not offered | 8d | | | to do |
 | 8f | Measuring the summary and the reviewer | 8e | | | to do |
-| 8g | Tools for the user's agent, facts only | 8c | | 9a, 9c | to do |
+| 8g | Tools for the user's agent, facts only | 8c | | 9a, 9c | Done (7202d6d). Needs a person for one try in Claude Code |
 | 8h | Texts, demo and release checks | 8f, 8g | | | to do |
 | 9a | Real use, and a preview build | none | | 8g, 9c | to do, needs a person |
 | 9b | The server's version in the summary | 8c | | | Done (ee16be4) |

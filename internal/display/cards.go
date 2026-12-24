@@ -135,7 +135,7 @@ func (r Review) Cards() []Card {
 }
 
 func (it Item) card(budget *words.Budget) Card {
-	c := Card{State: it.State, High: it.level() == LevelHigh, Frozen: it.frozen, Look: it.level() == LevelLook, Via: Clean(it.Via), Behind: Clean(it.Behind), Group: groupTitle(it.group), Tools: []About{}, Parts: []Part{}, Says: []string{}, Raw: string(it.Full)}
+	c := Card{State: it.State, High: it.Level() == LevelHigh, Frozen: it.frozen, Look: it.Level() == LevelLook, Via: Clean(it.Via), Behind: Clean(it.Behind), Group: groupTitle(it.group), Tools: []About{}, Parts: []Part{}, Says: []string{}, Raw: string(it.Full)}
 	src := it.source
 	var edits []Edit
 	switch {
@@ -204,6 +204,49 @@ func (l leaf) instructions(found []risk.Finding, budget *words.Budget) Edit {
 	}
 	e.Fields = []Field{f}
 	return e
+}
+
+// NewWords counts the words of an item that the approved version does not have
+// in the same place. It counts all values, not only the texts, but no names of
+// inputs. A word that only moved a little is not new.
+func (it Item) NewWords(budget *words.Budget) int {
+	before, after := it.source.before, it.source.after
+	if after == nil {
+		return 0
+	}
+	var edits []Edit
+	if it.Title == TitleInstructions {
+		edits = []Edit{leaf{before: before, after: after}.instructions(nil, budget)}
+	} else {
+		edits = Edits(before, after, nil, budget)
+	}
+	count := 0
+	for _, e := range edits {
+		for _, f := range e.Fields {
+			if slices.Equal(f.leaf.path, []string{"name"}) {
+				continue
+			}
+			// A piece can hold words that did not change, because edits that are
+			// close together are shown as one.
+			gone := map[string]int{}
+			for _, p := range f.Pieces {
+				for _, word := range strings.Fields(p.Text) {
+					switch {
+					case p.Op == Removed:
+						gone[word]++
+					case p.Op == Added && gone[word] > 0:
+						gone[word]--
+					case p.Op == Added:
+						count++
+					}
+				}
+				if p.Op != Removed {
+					clear(gone)
+				}
+			}
+		}
+	}
+	return count
 }
 
 func groupTitle(k ability.Kind) string {

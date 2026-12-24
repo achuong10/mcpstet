@@ -258,12 +258,13 @@ func Load(file, cwd string) (*Settings, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := Place{App: OtherFile, File: file}
+	// Another file can be a project's too.
+	p := Place{App: OtherFile, File: file, shared: true}
 	root, _ := findProject(cwd)
-	known := append(Places(cwd), Place{App: ClaudeCode, File: filepath.Join(filepath.FromSlash(root), sharedFile)})
+	known := append(Places(cwd), Place{App: ClaudeCode, File: filepath.Join(filepath.FromSlash(root), sharedFile), shared: true})
 	for _, k := range known {
 		if !k.pattern && sameFile(k.File, file) {
-			p.App, p.own = k.App, k.own
+			p.App, p.own, p.shared = k.App, k.own, k.shared
 			break
 		}
 	}

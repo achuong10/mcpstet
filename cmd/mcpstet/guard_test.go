@@ -605,7 +605,7 @@ func TestGuardArguments(t *testing.T) {
 		args []string
 		want string
 	}{
-		{nil, "needs on, off, review or status"},
+		{nil, "needs on, off, review, status or agent"},
 		{[]string{"onn"}, `unknown command "guard onn"`},
 		{[]string{"on", "--yes"}, "always asks a person"},
 		{[]string{"on", "--no-notfy"}, "did you mean --no-notify"},

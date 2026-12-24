@@ -35,8 +35,15 @@ func TestSetAndRemoveKeepOtherBytes(t *testing.T) {
 			t.Errorf("Remove(%s, %s) = %s, %v", c.in, c.name, got, err)
 		}
 	}
-	if got, err := Set([]byte(`{ }`), Span{0, 3}, "a", []byte("1")); err != nil || string(got) != `{"a": 1}` {
-		t.Errorf("Set in an empty object = %s, %v", got, err)
+	for _, empty := range []string{`{}`, `{ }`, "{\r\n  }"} {
+		whole := Span{0, len(empty)}
+		got, err := Set([]byte(empty), whole, "a", []byte("1"))
+		if err != nil || string(got) != `{"a": 1`+empty[1:] {
+			t.Errorf("Set in an empty object = %q, %v", got, err)
+		}
+		if back, err := Remove(got, Span{0, len(got)}, "a"); err != nil || string(back) != empty {
+			t.Errorf("%q came back as %q, %v", empty, back, err)
+		}
 	}
 }
 

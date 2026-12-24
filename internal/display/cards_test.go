@@ -154,6 +154,36 @@ func TestCards(t *testing.T) {
 
 func listOf(tools string) string { return `{"tools":[` + tools + `]}` }
 
+func TestNewWords(t *testing.T) {
+	long := strings.Repeat("some words that stay ", 3000)
+	for _, c := range []struct {
+		before, after string
+		want          int
+	}{
+		{`{"name":"a","description":"one two","inputSchema":{}}`, `{"name":"a","description":"one two","inputSchema":{}}`, 0},
+		{`{"name":"a","description":"one two","inputSchema":{}}`, `{"name":"a","description":"one","inputSchema":{}}`, 0},
+		{`{"name":"a","description":"one two","inputSchema":{}}`, `{"name":"a","description":"one two three three","inputSchema":{}}`, 2},
+		// Edits that are close together are one piece, which also holds what stays.
+		{`{"name":"a","description":"one two three four five six seven","inputSchema":{}}`, `{"name":"a","description":"ONE two THREE four FIVE six SEVEN","inputSchema":{}}`, 4},
+		// Too long to compare word by word.
+		{`{"name":"a","description":"first ` + long + `last","inputSchema":{}}`, `{"name":"a","description":"FIRST ` + long + `LAST","inputSchema":{}}`, 2},
+		{`{"name":"a","inputSchema":{}}`, `{"name":"a","inputSchema":{"properties":{"send_password":{"type":"string"}}}}`, 1},
+	} {
+		s := Subject{Approved: parse(t, `{"tools":[`+c.before+`]}`), List: parse(t, `{"tools":[`+c.after+`]}`)}
+		r, err := s.Review()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := 0
+		for _, it := range r.Items {
+			got += it.NewWords(new(words.Budget))
+		}
+		if got != c.want {
+			t.Errorf("%.60s to %.60s: %d, want %d", c.before, c.after, got, c.want)
+		}
+	}
+}
+
 func TestRewrittenTextIsWhole(t *testing.T) {
 	old := strings.Repeat("Every word of this will go away soon. ", 8)
 	now := strings.Repeat("None among them was here before today. ", 8)
