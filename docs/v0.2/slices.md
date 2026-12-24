@@ -1,6 +1,6 @@
 # MCPstet v0.2 slices
 
-Source: [README.md](README.md) and its modules, approved 2026-12-22, [change 24](changes.md), whose direction was approved 2026-12-23, and [change 27](changes.md), approved 2026-12-23, which sets the order of what is left and adds steps 9a to 9e, and [change 31](changes.md), approved 2026-12-24, with the design for 9d. A task that says `Goal: slice <id>` is one of these.
+Source: [README.md](README.md) and its modules, approved 2026-12-22, [change 24](changes.md), whose direction was approved 2026-12-23, and [change 27](changes.md), approved 2026-12-23, which sets the order of what is left and adds steps 9a to 9e, [change 31](changes.md), approved 2026-12-24, with the design for 9d, and [change 32](changes.md), approved 2026-12-24, which adds step 9f. A task that says `Goal: slice <id>` is one of these.
 Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the optional [test with people](evaluation.md#test-with-people-designed), which waits for 5 people. Its rule about what may be claimed still holds, in 4c, 5b and 6b.
 
 ## How to work a slice
@@ -39,7 +39,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 8a | Changed tools keep working | none | | 6a | Done (88b0e3b) |
 | 8b | The summary | 8a | | | Done (2b7186c) |
 | 8c | The list of what waits | 8b | | | Done (7ee16d8) |
-| 8d | The AI reviewer gives an opinion | 8g, 9d, 9e | | | to do |
+| 8d | The AI reviewer gives an opinion | 8g, 9d, 9e, 9f | | | to do |
 | 8e | Letting short new wording through, built but not offered | 8d | | | to do |
 | 8f | Measuring the summary and the reviewer | 8e | | | to do |
 | 8g | Tools for the user's agent, facts only | 8c | | 9a, 9c | Done (7202d6d). Needs a person for one try in Claude Code |
@@ -49,6 +49,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 9c | Asking inside the app: experiment and design | 8c | | 8g, 9a | Done (d3d25fe). The chat of Claude Desktop and Cursor were not tried |
 | 9d | Asking inside the app: build | 9c, 8g | | | to do, needs a person for the tries in the apps |
 | 9e | Locking the version of a package: design, then build | 9b | | 9a | to do, needs a person for the design |
+| 9f | What a calm review shows | 8c, 9b | | 9a, 9e | to do, needs a person for the mockup |
 
 Tier is filled by a difficulty rating, or left blank. Status is `to do`, `blocked (finding N)` while a design finding it depends on is unsettled, or `Done (<commit>)`.
 
@@ -56,7 +57,7 @@ Tier is filled by a difficulty rating, or left blank. Status is `to do`, `blocke
 
 The 5 working days of real use that 5c asks for can start as soon as 8c is Done, because they have to show how the list works. The use in 9a comes before them and does not count for that gate.
 
-**The order of what is left** ([decision 44](decisions.md), [decision 45](decisions.md)): 9a starts now. Then 8c, 9b, 8g, 9c, 9d, 9e, 8d, 8e, 8f, 8h and 5c. All of it is in v0.2.0.
+**The order of what is left** ([decision 44](decisions.md), [decision 45](decisions.md)): 9a starts now. Then 8c, 9b, 8g, 9c, 9d, 9e, 9f, 8d, 8e, 8f, 8h and 5c. All of it is in v0.2.0.
 
 ## Slices
 
@@ -287,8 +288,8 @@ The 5 working days of real use that 5c asks for can start as soon as 8c is Done,
 
 ### 8f. Measuring the summary and the reviewer
 
-- **Builds:** the replay with the two false reviewers, the word counts, the 200 and 40 new attacks, the loop with 50 tries, the page for the person's 30 minutes, and the published results. It also publishes the 21 verdicts and the 14 readings that exist, and takes out the code for the 100 readings.
-- **Read:** `evaluation.md`: Data; What is measured; Planted attacks; Measuring the summary and the reviewer; The program; Publishing. `reviewer.md`: What it may let through. `eval/README.md`.
+- **Builds:** the replay with the two false reviewers, the word counts, the 200 and 40 new attacks, the count of attacks that stay calm without their words shown, the loop with 50 tries, the page for the person's 30 minutes, and the published results. It also publishes the 21 verdicts and the 14 readings that exist, and takes out the code for the 100 readings.
+- **Read:** `evaluation.md`: Data; What is measured; Planted attacks; Measuring the summary and the reviewer; The program; Publishing. `reviewer.md`: What it may let through. `calm.md`: What stays open. `eval/README.md`.
 - **Decisions:** 15, 17, 18, 42.
 - **Needs a person:** a yes to sending the recorded texts to the maker of the model and to the expected cost, before the first run. The person's own attacks. The 30 minutes. An agent never fills in these answers.
 - **Done when:** the prompt and the limits were set on `tuning`, then everything was measured once on `held-out`. `docs/EVALUATION.md` has every target with its result, also the missed ones, the model and its cost. It says whether letting through may be offered.
@@ -367,6 +368,16 @@ What is known, read on 2026-12-23 and not tried:
 - **Done when:** the design is approved. Its own tests say when the build is done.
 - **Not in this slice:** remote servers, and approvals shared by a team.
 
+### 9f. What a calm review shows
+
+- **Builds:** first a mockup of the summary with its new row, for approval. Then: the row `The new words` and the number of new words in `display.Summary`, on the page and in the terminal. The two sentences that replace `Approve it when you like`. The name check in `internal/ability`, with its line, its count in a first review and its notice. The check for text that is not English, with its notice. The error for an array in `internal/catalog`.
+- **Read:** `calm.md`, all of it. `quiet.md`: The summary; Approving. `review.md`: Text that counts; What a new tool says about itself. `docs/DESIGN.md`: Input and comparison rules; Display rules. `internal/display/summary.go`. `internal/page/summary.go`. `internal/ability/ability.go` (`Says`). `internal/catalog/catalog.go` (`readEnvelope`).
+- **Decisions:** 6, 36, 50 to 53.
+- **Needs a person:** a yes to the mockup, before any code.
+- **Done when:** a test shows that the row never holds more than 25 words, hidden characters or markup, and that no notification and no tool for agents has it. The softer attack in `mcpstet demo` shows its words. Random reviews still add up, as the test of `quiet.md` asks. The check for English was tuned on `tuning` only, and the two new notices together raise at most 5% of its calm changes. `docs/DESIGN.md` has the new error, and the summary's fixed words are counted again on `tuning`.
+- **Tests:** the worst fault is server text that reaches a place where it is read as more than text. Besides the listed cases, a fuzz test puts random text into the row.
+- **Not in this slice:** more rules about wording, rules in other languages, and any change to `Approve all`. The new attacks and their measure (8f). Recording the demo page and its video again, which follows this step.
+
 ## Coverage
 
 | Part | Slice |
@@ -406,5 +417,6 @@ What is known, read on 2026-12-23 and not tried:
 | reviewer: Tools for the user's agent | 8g; the verdict 8d; `mcpstet_hold` 8e |
 | evaluation: Measuring the summary and the reviewer | 8f |
 | asking: all sections | the design 9c; the build 9d |
+| calm: all sections | 9f; the new attacks 8f |
 | Locking the version of a package, which has no module yet | 9e |
-| Decisions 1 to 49 | In the entries that cite them |
+| Decisions 1 to 53 | In the entries that cite them |
