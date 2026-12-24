@@ -3,6 +3,8 @@ package display
 import (
 	"encoding/json/jsontext"
 
+	"github.com/achuong10/mcpstet/internal/ability"
+	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/risk"
 )
 
@@ -36,3 +38,43 @@ const (
 	rulePermissionHint = "permission-hint"
 	ruleHiddenText     = "hidden-text"
 )
+
+// Notices that come from a name or from the language of a text, and not from a
+// pattern. They are never high, so they freeze nothing.
+const (
+	ruleNotEnglish = "not-english"
+	ruleReadsName  = "reads-named-deleting"
+	ruleAddsName   = "adds-named-deleting"
+)
+
+// notEnglish reports whether the new words that the lines stand for are in a
+// language that the rules do not know.
+func notEnglish(lines []ability.Line) bool {
+	for _, l := range lines {
+		if l.NotEnglish || notEnglish(l.Others) {
+			return true
+		}
+	}
+	return false
+}
+
+// nameRule returns the notice for a tool that is named for deleting and newly
+// says that it does not delete, or "". approved is nil for a new tool.
+func nameRule(t catalog.Tool, approved *catalog.Tool) string {
+	if !ability.NamedForDeleting(t.Name) {
+		return ""
+	}
+	says, _ := ability.Says(t.Definition)
+	if approved != nil {
+		if before, _ := ability.Says(approved.Definition); before == says {
+			return ""
+		}
+	}
+	switch says {
+	case ability.OnlyReads:
+		return ruleReadsName
+	case ability.OnlyAdds:
+		return ruleAddsName
+	}
+	return ""
+}

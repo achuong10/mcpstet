@@ -42,6 +42,7 @@ go test ./internal/ability -run '^$' -fuzz '^FuzzAnyDefinition$' -fuzztime 20s
 go test ./internal/ability -run '^$' -fuzz '^FuzzAcceptsLessIsTrue$' -fuzztime 20s
 go test ./internal/display -run '^$' -fuzz '^FuzzReviewRows$' -fuzztime 20s -fuzzminimizetime 20x
 go test ./internal/display -run '^$' -fuzz '^FuzzBreakRows$' -fuzztime 20s
+go test ./internal/display -run '^$' -fuzz '^FuzzNewWords$' -fuzztime 20s
 go test ./internal/gate -run '^$' -fuzz '^FuzzList$' -fuzztime 20s
 go test ./internal/gate -run '^$' -fuzz '^FuzzResult$' -fuzztime 20s
 go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s

@@ -454,6 +454,10 @@ func errorDetail(v jsontext.Value) string {
 
 func readEnvelope(data jsontext.Value, what string) (envelope, error) {
 	var e envelope
+	if data.Kind() == '[' && what == "the export" {
+		// A list alone has no nextCursor, so it could be one page of a longer one.
+		return e, fmt.Errorf(`%s is a JSON array; if it is the list of tools, save it as {"tools": [...]}, or save the server's whole answer`, what)
+	}
 	if data.Kind() != '{' {
 		return e, fmt.Errorf("%s is not a JSON object", what)
 	}

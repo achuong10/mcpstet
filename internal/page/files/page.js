@@ -1,6 +1,6 @@
 // The page of a review. It shows what the program sends, and sends back one
 // decision. Every text of a server is only ever set as text.
-import { draw, el, name } from "./cards.js";
+import { draw, el, mark, name } from "./cards.js";
 
 const $ = id => document.getElementById(id);
 const main = document.querySelector("main"), dialog = document.querySelector("dialog");
@@ -112,7 +112,9 @@ async function start(id) {
   head.append(title, ...(r.version ? [el("p", { class: "lead" }, r.version)] : []), ...(r.lead.text ? [el("p", { class: "lead" }, ...words(r.lead))] : []));
   $("view").append(...r.notes.map(note),
     el("dl", { class: r.level === "high" ? "answers high" : "answers" }, ...r.answers.map(a => el("div", {}, el("dt", {}, a.question),
-      el("dd", {}, ...a.lines.map(l => el("p", { class: l.level }, ...words(l))),
+      // The new words look as on the cards. They are text of the server.
+      el("dd", { class: a.places.length ? "review" : "" }, ...a.lines.map(l => el("p", { class: l.level }, ...words(l))),
+        ...a.places.map(p => el("div", { class: "part" }, el("h3", {}, ...words(p.label)), el("div", { class: "server", dir: "auto" }, ...p.pieces.map(mark)))),
         a.more ? el("button", { type: "button", class: "link", onclick: () => details(true) }, a.more) : null)))),
     el("div", { class: "acts" }, ...{ yes: ["yes", "show", "no"], show: ["show", "yes", "no"], no: ["no", "show", "yes"] }[r.main].filter(b => r[b]).map(b => acts[b])),
     el("div", { id: "details", hidden: true }));

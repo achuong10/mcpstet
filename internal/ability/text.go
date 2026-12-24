@@ -177,9 +177,13 @@ func (c *comparison) describeTexts() {
 	added, removed := 0, 0
 	new, gone := -1, -1 // the texts to quote
 	byText := map[string]int{}
+	// few are the texts with new words, while those are at most MaxNew.
+	count := 0
+	var few []NewText
 	for i := range c.texts {
 		p := &c.texts[i]
-		for _, e := range c.budget.Diff(p.before, p.after) {
+		edits := c.budget.Diff(p.before, p.after)
+		for _, e := range edits {
 			p.added = appendStretch(p.added, p.after, e.NewStart, e.NewEnd)
 			p.removed = appendStretch(p.removed, p.before, e.OldStart, e.OldEnd)
 		}
@@ -188,6 +192,17 @@ func (c *comparison) describeTexts() {
 		}
 		if len(p.added) > 0 {
 			added++
+			for _, s := range p.added {
+				count += Words(p.after[s.start:s.end])
+				c.fresh.add(p.after[s.start:s.end])
+			}
+			if count <= MaxNew {
+				t := NewText{Before: p.before, After: p.after, Edits: edits}
+				if p.listed {
+					t.Path = p.path
+				}
+				few = append(few, t)
+			}
 			if new < 0 || p.own {
 				new = i
 			}
@@ -218,7 +233,10 @@ func (c *comparison) describeTexts() {
 		return fmt.Sprintf("in %d places", n)
 	}
 	if new >= 0 {
-		l := line{Line: Line{Kind: Text, Tool: c.tool, Paths: paths, What: "new text", Rest: places(added)}}
+		l := line{Line: Line{Kind: Text, Tool: c.tool, Paths: paths, What: "new text", Rest: places(added), Words: count}}
+		if count <= MaxNew {
+			l.New = few
+		}
 		c.quote(&l, c.texts[new].after, c.texts[new].added)
 		l.Whole = whole(c.texts, new, func(p place) (string, []stretch) { return p.after, p.added })
 		c.lines = append(c.lines, l)

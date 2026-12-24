@@ -129,6 +129,9 @@ func (r Review) Cards() []Card {
 		if !r.First && it.claims == ability.MayDelete {
 			c.Warnings = append(c.Warnings, Warning{What: "Says it can delete or overwrite", Why: "Your AI can use it after you approve.", Matches: []string{}})
 		}
+		if it.named {
+			c.Warnings = append(c.Warnings, Warning{What: "Named for deleting", Why: "The server does not say whether this tool can delete. Its name says that it can.", Matches: []string{}})
+		}
 		cards = append(cards, c)
 	}
 	return cards

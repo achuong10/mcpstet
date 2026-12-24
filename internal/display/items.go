@@ -47,6 +47,10 @@ type Item struct {
 	twin int
 	// claims is what a new tool says about itself, or "".
 	claims ability.Kind
+	// named is set for a new tool that does not say whether it can delete, and
+	// whose name says that it does. first is set in a first review, where that
+	// is counted and raises no level.
+	named, first bool
 	// frozen is set if the guard keeps it from being used until a person decides.
 	frozen bool
 	// hidden counts hidden characters, and refs schemas that are elsewhere.
@@ -391,6 +395,9 @@ func (b *builder) instructions(c Comparison) {
 		Findings: FromRisk(found),
 		frozen:   b.held && risk.Freezes(found),
 	}
+	if notEnglish(it.Lines) {
+		it.Findings = append(it.Findings, Finding{Rule: ruleNotEnglish, What: risk.Meaning(ruleNotEnglish)})
+	}
 	switch {
 	case change.Before == nil:
 		it.State = "new"
@@ -418,7 +425,8 @@ func (b *builder) tool(c toolChange) {
 	} else {
 		it.source.before = old.Definition
 	}
-	for _, l := range ability.Tool(t, old, found, b.budget) {
+	lines := ability.Tool(t, old, found, b.budget)
+	for _, l := range lines {
 		switch l.Kind {
 		case ability.MayDelete, ability.NotRuledOut, ability.OnlyAdds, ability.OnlyReads:
 			it.Hint, it.claims, it.group, it.rank = l.What, l.Kind, l.Kind, l.Kind.Rank()
@@ -439,7 +447,17 @@ func (b *builder) tool(c toolChange) {
 		// It is as dangerous as a high one where it freezes the tool.
 		it.Findings[i].High = f.High || it.frozen && f.Rule == rulePermissionHint
 	}
-	if !b.first || len(found) > 0 {
+	if notEnglish(lines) {
+		it.Findings = append(it.Findings, Finding{Rule: ruleNotEnglish, What: risk.Meaning(ruleNotEnglish)})
+	}
+	if rule := nameRule(t, old); rule != "" {
+		it.Findings = append(it.Findings, Finding{Rule: rule, What: risk.Meaning(rule)})
+	}
+	it.first = b.first
+	if it.named = it.claims == ability.NotRuledOut && ability.NamedForDeleting(t.Name); it.named {
+		it.Hint += ", and is named for deleting"
+	}
+	if !b.first || len(it.Findings) > 0 || it.named {
 		it.group = ""
 	}
 	hidden, refs := places{bare: true}, places{bare: true}

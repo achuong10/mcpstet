@@ -590,6 +590,14 @@ func Meaning(rule string) string {
 		return "always runs the newest version, so its code can change without any tool changing"
 	case "loads-tools":
 		return "can offer other tools that MCPstet cannot list"
+	// The next three are not found here, because they are not about a pattern
+	// in a text. See the package display.
+	case "not-english":
+		return "not in English"
+	case "reads-named-deleting":
+		return "says it only reads, but is named for deleting"
+	case "adds-named-deleting":
+		return "says it only adds, but is named for deleting"
 	}
 	return rule
 }
@@ -622,6 +630,12 @@ func Advice(rule string) string {
 		return "Its code can change without any tool changing."
 	case "loads-tools":
 		return "MCPstet cannot show you what is behind it."
+	case "not-english":
+		return "The rules know English only, so nothing checked this text. Read it, or have it translated, before you approve."
+	case "reads-named-deleting":
+		return "An app may skip its own question for a tool that says it only reads."
+	case "adds-named-deleting":
+		return "Your AI app may use this to decide when to ask you."
 	}
 	return ""
 }

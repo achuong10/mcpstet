@@ -123,6 +123,12 @@ func plainList(v jsontext.Value) bool {
 
 // Place names where a path is: the area, the input or output, and the rest.
 func Place(path []string) (area, name string, rest []string) {
+	area, name, rest = place(path)
+	return area, Clean(name), rest
+}
+
+// place is Place with the name as the server wrote it.
+func place(path []string) (area, name string, rest []string) {
 	if len(path) == 0 {
 		return "Tool", "", nil
 	}
@@ -145,7 +151,7 @@ func Place(path []string) (area, name string, rest []string) {
 	if name == "" {
 		schema = map[string]string{"Input": "All inputs", "Output": "Whole output"}[schema]
 	}
-	return schema, Clean(name), path[at:]
+	return schema, name, path[at:]
 }
 
 // Edits describes everything that differs between two definitions, one edit for

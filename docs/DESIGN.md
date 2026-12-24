@@ -140,6 +140,7 @@ Report for the fixture above:
    | `resultType` is present and not `complete` | Older servers omit it |
    | `nextCursor` is present and not null | An empty string is a real cursor. The exporter must combine pages first |
    | The file is UTF-16 | Detect it and name the fix in the error |
+   | The file is a JSON array | A list alone has no `nextCursor`, so it could be one page of a longer list. The error names the fix: `the export is a JSON array; if it is the list of tools, save it as {"tools": [...]}, or save the server's whole answer` ([decision 53](v0.2/decisions.md)) |
 
    **Event streams.** Most HTTP servers answer with a server-sent event stream, so a raw capture of the HTTP response is accepted too. A file is read as one when, after any byte order mark and blank lines, it starts with `data:`, `event:`, `id:`, `retry:` or `:`, which JSON cannot. Read it by the [WHATWG rules](https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation) and, as MCP clients do, take only `message` events, which are also the events with no type. Each one must hold a JSON object that is a request, a notification or a response, under the parsing rules below, with nesting counted from the outside of the message. Skip requests and notifications. One response must remain, or two as described in [Server instructions](#server-instructions), and each is then read as above.
 

@@ -96,6 +96,14 @@ type Line struct {
 	Whole []string
 	// Others are the lines that this one only counts, without their Tool.
 	Others []Line
+	// Words counts the new words that the line stands for.
+	Words int
+	// New has the texts with those words, if they are at most MaxNew. Otherwise
+	// it is nil.
+	New []NewText
+	// NotEnglish is set on the first line with new words of a tool or of the
+	// instructions, if their new words together are in another language.
+	NotEnglish bool
 }
 
 // line is a Line with what decides its place among others of its kind.
@@ -123,6 +131,8 @@ type comparison struct {
 	first []string
 	texts []place
 	lines []line
+	// fresh holds the first new words, to tell their language.
+	fresh sample
 }
 
 func newComparison(tool string, found []risk.Finding, b *words.Budget) *comparison {
@@ -200,6 +210,14 @@ func Instructions(text, approved jsontext.Value, found []risk.Finding, b *words.
 // finish adds the lines about text and puts all lines in order.
 func (c *comparison) finish() []Line {
 	c.describeTexts()
+	if NotEnglish(c.fresh.text.String()) {
+		for i := range c.lines {
+			if c.lines[i].Words > 0 {
+				c.lines[i].NotEnglish = true
+				break
+			}
+		}
+	}
 	slices.SortStableFunc(c.lines, func(a, b line) int {
 		return cmp.Or(
 			cmp.Compare(a.Kind.Rank(), b.Kind.Rank()),

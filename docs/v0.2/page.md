@@ -105,6 +105,11 @@ MCPstet cannot say that a change is harmless. It can ask the question that a per
 | `permission-hint` | Your AI app may use this to decide when to ask you |
 | `unpinned-package` | Its code can change without any tool changing |
 | `loads-tools` | MCPstet cannot show you what is behind it |
+| `not-english` | The rules know English only, so nothing checked this text. Read it, or have it translated, before you approve |
+| `reads-named-deleting` | An app may skip its own question for a tool that says it only reads |
+| `adds-named-deleting` | Your AI app may use this to decide when to ask you |
+
+The last three are [notices about a name or a language](calm.md), not about a pattern in a text. A new tool that says nothing and is named for deleting has `Named for deleting` on its card: `The server does not say whether this tool can delete. Its name says that it can.`
 
 Without a finding about wording the summary says `No known risky wording. MCPstet checks what tools say, not what they do.` In the measurement, 37 of 60 made-up attacks had no finding, so this case must not look like an all-clear.
 

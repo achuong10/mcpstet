@@ -48,6 +48,8 @@ type Sentence struct {
 	Count int
 	// stays means that no other line takes its place.
 	stays bool
+	// words counts the new words that it stands for and says so.
+	words int
 }
 
 // Summary is what a review says before its details. The commands add what
@@ -63,6 +65,10 @@ type Summary struct {
 	// leaves out.
 	Can  []Sentence
 	More int
+	// Words are the new words of what changed, if they are few. MoreWords
+	// counts those of the changes in More, if Words does not show them.
+	Words     []NewWords
+	MoreWords int
 	// Risks are what the rules found, or that they found nothing, and MoreRisks
 	// counts what it leaves out. A high finding is never left out.
 	Risks     []Sentence
@@ -93,7 +99,9 @@ func (r Review) Summary() Summary {
 	if r.First {
 		s.Can = r.offers()
 	} else {
-		s.Can = joined(r.facts())
+		s.Words = r.newWords()
+		// A line gives the number of its new words if nothing shows them.
+		s.Can = joined(r.facts(s.Words == nil))
 		if len(s.Can) > maxCan {
 			rest := s.Can[maxCan:]
 			s.Can = s.Can[:maxCan:maxCan]
@@ -102,6 +110,7 @@ func (r Review) Summary() Summary {
 					s.Can = append(s.Can, left)
 				} else {
 					s.More += left.Count
+					s.MoreWords += left.words
 				}
 			}
 		}
@@ -132,7 +141,7 @@ func (it Item) Level() Level {
 	switch {
 	case it.High():
 		return LevelHigh
-	case len(it.Findings) > 0, it.claims == ability.MayDelete, it.saysDeleting(),
+	case len(it.Findings) > 0, it.claims == ability.MayDelete, it.saysDeleting(), it.named && !it.first,
 		it.Title == TitleInstructions && it.State == "new", it.Title == TitleStart && it.State != "",
 		it.hidden > 0, it.refs > 0:
 		return LevelLook
@@ -152,6 +161,7 @@ const (
 	aboutStart subject = iota
 	aboutDeleting
 	aboutNowDeleting
+	aboutNamedDeleting
 	aboutReading
 	aboutKeeping
 	aboutRepeating
@@ -181,6 +191,7 @@ var subjects = map[subject]struct{ one, many string }{
 	aboutStart:               {"It starts in another way", ""},
 	aboutDeleting:            {"New tool that says it can delete or overwrite:", "%d new tools that say they can delete or overwrite:"},
 	aboutNowDeleting:         {"Now says it can delete or overwrite:", "%d tools now say they can delete or overwrite:"},
+	aboutNamedDeleting:       {"New tool, named for deleting:", "%d new tools, named for deleting:"},
 	aboutReading:             {"No longer says it only reads:", "%d tools no longer say they only read:"},
 	aboutKeeping:             {"No longer says that it deletes nothing:", "%d tools no longer say that they delete nothing:"},
 	aboutRepeating:           {"No longer says that repeating it is harmless:", "%d tools no longer say that repeating them is harmless:"},
@@ -213,6 +224,8 @@ type fact struct {
 	tool, input string
 	// note is fixed text after the input.
 	note string
+	// words counts the new words of the change, if the line is to say so.
+	words int
 }
 
 var weakerHints = map[string]subject{
@@ -223,19 +236,26 @@ var weakerHints = map[string]subject{
 }
 
 // facts lists every change, and the same one of an item once. Only how a server
-// starts has none, if it starts as before.
-func (r Review) facts() []fact {
+// starts has none, if it starts as before. With counted, a fact has the number
+// of its new words.
+func (r Review) facts(counted bool) []fact {
 	var out []fact
-	seen := map[fact]bool{}
+	seen := map[fact]int{}
 	for i, it := range r.Items {
 		f := fact{item: i, first: it.Level() == LevelHigh}
+		words := 0
 		add := func(about subject, input, note string) {
 			f.subject, f.input, f.note = about, input, note
 			// A new wording can have one line for what came and one for what
 			// went. It is still one change.
-			if !seen[f] {
-				seen[f] = true
+			at, ok := seen[f]
+			if !ok {
+				at = len(out)
+				seen[f] = at
 				out = append(out, f)
+			}
+			if counted && it.changed() {
+				out[at].words += words
 			}
 		}
 		switch {
@@ -245,6 +265,9 @@ func (r Review) facts() []fact {
 			}
 			continue
 		case it.Title == TitleInstructions:
+			for l := range it.every() {
+				words += l.Words
+			}
 			switch it.State {
 			case "new":
 				add(aboutNewInstructions, "", "")
@@ -269,7 +292,11 @@ func (r Review) facts() []fact {
 			add(aboutDeleting, "", "")
 			continue
 		case ability.NotRuledOut:
-			add(aboutNoHint, "", "")
+			if it.named {
+				add(aboutNamedDeleting, "", "")
+			} else {
+				add(aboutNoHint, "", "")
+			}
 			continue
 		case ability.OnlyAdds:
 			add(aboutAdding, "", "")
@@ -284,6 +311,7 @@ func (r Review) facts() []fact {
 			if len(l.Names) > 0 {
 				input = l.Names[0]
 			}
+			words = l.Words
 			switch l.Kind {
 			case ability.WeakerHint:
 				about, ok := weakerHints[l.What]
@@ -412,12 +440,13 @@ func (s subject) line(facts []fact) Sentence {
 	words := subjects[s]
 	out := Sentence{Count: len(facts)}
 	switch s {
-	case aboutStart, aboutDeleting, aboutNowDeleting, aboutNewInstructions:
+	case aboutStart, aboutDeleting, aboutNowDeleting, aboutNamedDeleting, aboutNewInstructions:
 		out.stays = true
 	}
 	var tools, inputs []string
 	seen, known := map[int]bool{}, map[string]bool{}
 	for _, f := range facts {
+		out.words += f.words
 		if s == aboutGone || !seen[f.item] {
 			tools = append(tools, f.tool)
 			seen[f.item] = true
@@ -458,6 +487,9 @@ func (s subject) line(facts []fact) Sentence {
 			out.list(tools)
 		}
 	}
+	if out.words > 0 {
+		out.Text += ", " + plural(out.words, "new word")
+	}
 	return out
 }
 
@@ -488,17 +520,21 @@ func (r Review) offers() []Sentence {
 		{ability.OnlyReads, "1 says it only reads", "%d say they only read"},
 		{ability.NotRuledOut, "1 does not say", "%d do not say"},
 	} {
-		var high, others []string
+		// named are the ones whose name says that they delete, against what
+		// they say or without a word from them.
+		var high, named, others []string
 		for _, it := range r.Items {
 			switch {
 			case it.claims != group.kind:
 			case it.High():
 				high = append(high, it.Names[0])
+			case it.named, slices.ContainsFunc(it.Findings, func(f Finding) bool { return f.Rule == ruleReadsName || f.Rule == ruleAddsName }):
+				named = append(named, it.Names[0])
 			default:
 				others = append(others, it.Names[0])
 			}
 		}
-		n := len(high) + len(others)
+		n := len(high) + len(named) + len(others)
 		if n == 0 {
 			continue
 		}
@@ -510,9 +546,23 @@ func (r Review) offers() []Sentence {
 			// Nothing before it says what they do not say.
 			s.Text += map[bool]string{true: " whether it can delete", false: " whether they can delete"}[n == 1]
 		}
-		if group.kind == ability.MayDelete || len(high) > 0 {
+		switch {
+		case group.kind == ability.NotRuledOut && len(named) > 0:
+			// The risks name the high ones.
+			switch k := len(named); {
+			case n == 1:
+				s.Text += ", and is named for deleting: "
+			case k == n:
+				s.Text += ", and are named for deleting: "
+			case k == 1:
+				s.Text += ", 1 of them is named for deleting: "
+			default:
+				s.Text += fmt.Sprintf(", %d of them are named for deleting: ", k)
+			}
+			s.list(named)
+		case group.kind == ability.MayDelete || len(high)+len(named) > 0:
 			s.Text += ": "
-			s.list(append(high, others...))
+			s.list(slices.Concat(high, named, others))
 		}
 		out = append(out, s)
 	}
@@ -529,6 +579,9 @@ func (r Review) offers() []Sentence {
 // wordings.
 const noneFound = "No known risky wording. MCPstet checks what tools say, not what they do."
 
+// NotChecked follows the names of what is not in English.
+const NotChecked = "The rules know English only, so nothing checked this text."
+
 // risks joins what the rules found, each meaning once, the high ones first.
 func (r Review) risks() (lines []Sentence, more int) {
 	type risk struct {
@@ -540,6 +593,7 @@ func (r Review) risks() (lines []Sentence, more int) {
 	}
 	var all []*risk
 	wording := false
+	unchecked := "" // what the notice about another language says
 	for _, it := range r.Items {
 		seen := map[string]bool{}
 		add := func(what string, level Level, rank int) {
@@ -563,6 +617,9 @@ func (r Review) risks() (lines []Sentence, more int) {
 			level := LevelLook
 			if f.High {
 				level = LevelHigh
+			}
+			if f.Rule == ruleNotEnglish {
+				unchecked = sentence(f.What)
 			}
 			add(sentence(f.What), level, f.rank())
 			wording = wording || f.Rule != rulePermissionHint && f.Rule != ruleLoadsTools && it.Title != TitleStart
@@ -589,6 +646,9 @@ func (r Review) risks() (lines []Sentence, more int) {
 		if len(x.tools) > 0 {
 			s.Text += map[bool]string{true: " and ", false: ": "}[x.instructions]
 			s.list(x.tools)
+		}
+		if x.what == unchecked {
+			s.Text += ". " + NotChecked
 		}
 		lines = append(lines, s)
 	}
@@ -634,6 +694,8 @@ func (r Review) Opening(s Summary, width int) []byte {
 		blocks = append(blocks, styled("", f.done()))
 	}
 	blocks = append(blocks, blank)
+	// quotes has text of the server to put after a line, in quotes.
+	quotes := map[int]string{}
 	answer := func(label string, lines []Sentence) {
 		indent := labelWidth
 		if width < minWidth {
@@ -653,14 +715,31 @@ func (r Review) Opening(s Summary, width int) []byte {
 				f.words(startDanger, 0)
 			}
 			f.fill(s.Text, s.Names, 1)
+			if text, ok := quotes[i]; ok {
+				f.quoteRows(text, 0, maxWordRows, 1)
+			}
 			blocks = append(blocks, styled(style, f.done()))
 		}
 	}
 	can := slices.Clone(s.Can)
-	if s.More > 0 {
-		can = append(can, Sentence{Text: "and " + plural(s.More, "smaller change")})
+	if rest := s.Rest(); rest != "" {
+		can = append(can, Sentence{Text: rest})
 	}
 	answer(s.Question(r.First), can)
+	var words []Sentence
+	for _, w := range s.Words {
+		// A terminal cannot cross words out, so it names them.
+		quotes[len(words)] = w.added
+		words = append(words, Sentence{Text: w.Label.Text + ":", Names: w.Label.Names})
+		if w.removed != "" {
+			quotes[len(words)] = w.removed
+			words = append(words, Sentence{Text: "removed there:"})
+		}
+	}
+	if len(words) > 0 {
+		answer(QuestionWords, words)
+	}
+	clear(quotes)
 	risks := slices.Clone(s.Risks)
 	if s.MoreRisks > 0 {
 		risks = append(risks, Sentence{Text: "and " + plural(s.MoreRisks, "more notice")})
@@ -687,14 +766,24 @@ func (r Review) Opening(s Summary, width int) []byte {
 	return r.join(blocks...)
 }
 
-// The questions that a summary answers.
+// The questions that a summary answers. QuestionWords is no question: it
+// stands before the new words, which answer nothing.
 const (
-	QuestionRisk = "Is it risky"
-	QuestionToDo = "What to do"
+	QuestionWords = "The new words"
+	QuestionRisk  = "Is it risky"
+	QuestionToDo  = "What to do"
 )
 
-// ToDoLook is what to do if something is worth a look.
-const ToDoLook = "Look at the marked parts first."
+// What to do if something is worth a look, and if the new words are shown and
+// nothing else is known about them.
+const (
+	ToDoLook  = "Look at the marked parts first."
+	ToDoWords = "Approve it if these words are fine for your AI to follow."
+)
+
+// maxWordRows is how many rows the new words of one place can take. 25 words
+// take 3 or 4. Hidden characters are written as codes and can take more.
+const maxWordRows = 8
 
 // Question is what Can answers.
 func (s Summary) Question(first bool) string {
