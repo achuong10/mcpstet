@@ -112,10 +112,21 @@ func (it Item) where(path jsontext.Pointer) Sentence {
 	return s
 }
 
-var blankRuns = regexp.MustCompile(`[ \t\r\n]+`)
+var (
+	blankRuns = regexp.MustCompile(`[ \t\r\n]+`)
+	// codeRuns are four or more hidden characters in a row, as Clean writes
+	// them. A blank that is not a plain one is among them, and counts as no word.
+	codeRuns = regexp.MustCompile(`(?:\\u\{[0-9a-f]+\}){4,}`)
+)
 
 // oneLine shows text of a server in one line, with hidden characters visible.
-func oneLine(s string) string { return blankRuns.ReplaceAllString(Clean(s), " ") }
+// A long run of them is a number, so that it cannot fill the summary.
+func oneLine(s string) string {
+	s = codeRuns.ReplaceAllStringFunc(Clean(s), func(run string) string {
+		return fmt.Sprintf(" ⟨%d hidden characters⟩ ", strings.Count(run, "{"))
+	})
+	return blankRuns.ReplaceAllString(s, " ")
+}
 
 // pieces cuts a text into what a summary shows of it. A stretch that is only
 // new stands alone. A stretch that replaces words comes with them and with a
@@ -166,9 +177,16 @@ func (left *room) pieces(t ability.NewText, spots []spot) (list []Piece, added, 
 		return text
 	}
 	var news, olds []string
-	at := 0 // where the text that no piece shows yet starts
+	at := 0   // where the text that no piece shows yet starts
+	more := 0 // words that went without new ones, and that the row has no room for
 	for i, s := range all {
 		replaced, text := !blank(s.old), t.After[s.start:s.end]
+		if n := ability.Words(s.old); replaced && blank(text) && n > left.gone {
+			// One number at the end stands for all of them, so that many
+			// small cuts cannot fill the summary.
+			more += n
+			continue
+		}
 		switch lead := t.After[at:s.start]; {
 		case replaced:
 			shown, _ := textBefore(t.After, at, s.start)
@@ -228,6 +246,14 @@ func (left *room) pieces(t ability.NewText, spots []spot) (list []Piece, added, 
 		if i+1 == len(all) && shown != "" && !blank(t.After[at:]) {
 			plain(between)
 		}
+	}
+	if more > 0 {
+		old := fmt.Sprintf("⟨%s elsewhere⟩", plural(more, "word"))
+		if len(list) > 0 {
+			plain(between)
+		}
+		add(Piece{Op: Removed, Text: old})
+		olds = append(olds, old)
 	}
 	trim()
 	return list, strings.Join(news, between), strings.Join(olds, between)

@@ -56,16 +56,17 @@ The page shows the same, as in the [mockup](calm-mockup.html), with the new word
 
 - **New text** is what [review](review.md#text-that-counts-built) counts as text: descriptions and titles, also of inputs. Each place has its own line: the tool, and its input, its rules for all inputs, the name that people see, what it sends back, or its other settings.
 - **A word** is what stands between two blanks. Every 30 characters without a blank count as another word. Chinese, Japanese, Thai, Lao, Khmer and Burmese have no blanks, so each of their characters is a word.
-- **Words that were replaced** are crossed out on the page, with up to about 40 characters of the unchanged text on each side. The row holds at most 25 crossed-out words and 25 unchanged ones. Beyond that it gives a number, `⟨40 words⟩`, or `…`. A terminal cannot cross out, so it has a second line, `removed there:`.
+- **Words that were replaced** are crossed out on the page, with up to about 40 characters of the unchanged text on each side. The row holds at most 25 crossed-out words and 25 unchanged ones. Beyond that it gives a number, `⟨40 words⟩`, or `…`. Words that went without new ones in their place, beyond the 25, are one number at the end: `⟨24 words elsewhere⟩`. A terminal cannot cross out, so it has a second line, `removed there:`.
+- **Words that only moved to another line** are not new. An edit leaves out the words at its ends that are the same before and after.
 - **With more than 25 new words** there is no such row. Every line that stands for new words gives their number: `New wording in "read_ticket", 212 new words`. So does `and 2 smaller changes, with 14 new words`. Padding an attack then at least shows.
-- **It is server text.** The page sets it as text. Hidden characters and long runs of blanks are shown as on the cards. A terminal puts it in quotes and gives each text at most 8 rows, and then says how many characters it left out. It never appears in a notification or in the [tools for agents](reviewer.md#tools-for-the-users-agent-built-without-the-verdict-and-mcpstet_hold).
+- **It is server text.** The page sets it as text. Hidden characters and long runs of blanks are shown as on the cards. Four or more hidden characters in a row are a number, `⟨5000 hidden characters⟩`, because a blank that is not a plain one counts as no word. A terminal puts it in quotes and gives each text at most 8 rows, and then says how many characters it left out. It never appears in a notification or in the [tools for agents](reviewer.md#tools-for-the-users-agent-built-without-the-verdict-and-mcpstet_hold).
 - **It changes no level,** and it is there at every level. New tools and a first review have no such row, because their text is all new. With a new tool beside a changed one, the row has the words of the changed one only.
 - **`Approve` stays the suggested button** when the level is `Nothing unusual found`.
 - This also covers `in the project` becoming `anywhere on the computer`: 4 new words.
 
 **The sentence.** `Approve it when you like` is gone. With the row: `Approve it if these words are fine for your AI to follow.` Without it: `Approve it if you expected these changes.`, which CI had already. The title still says that the AI has the old ones, so nobody is hurried.
 
-**How often (measured).** On the `tuning` half, 2026-12-24: of the changes that are `Nothing unusual found` after this step, 69 of 287 local ones (24%) and 994 of 2,825 remote ones (35%) show their words. Half of the rows have 1 or 2 places, 97 in 100 have at most 4, and the longest has 25.
+**How often (measured).** On the `tuning` half, 2026-12-24: of the changes that are `Nothing unusual found` after this step, 69 of 287 local ones (24%) and 993 of 2,825 remote ones (35%) show their words. Half of the rows have 1 or 2 places, 97 in 100 have at most 4, and the longest has 25.
 
 **How long the summary is now.** Counted as in [quiet](quiet.md#the-summary-built), it got longer than this design said. The design counted the 3 words of the heading. The longer sentence and the numbers add more: 10 words in 7 of 10 reviews with the row, and 5 in about half of the others. 9 of 10 changes now have at most 88 fixed words, and 841 of 4,142 (20.3%) are over the limit of 80. Before, it was 80 words and 391 (9.4%). A first review got longer only where it names tools for deleting or has a new notice: 9 of 10 now have at most 89 words, before 82, and none is over its limit of 120.
 
@@ -73,7 +74,7 @@ The page shows the same, as in the [mockup](calm-mockup.html), with the new word
 
 A new tool without hints is counted as `unclear if it can delete` and raises nothing, because most tools say nothing. If it is named for deleting, the line is `New tool, named for deleting: "delete_file"`, the review is `Worth a look`, and its card says `Named for deleting`.
 
-- **The name** is cut into parts at every character that is not a letter, and before a capital letter. A part counts if it starts with `delete`, `deleting`, `deletion`, `remove`, `removing`, `removal`, `destroy`, `purge`, `purging`, `erase`, `erasing`, `erasure`, `wipe`, `wiping`, `truncate`, `truncating` or `truncation`. `drop` counts only as the whole first part, so `drop_table` counts and `dropdown_options` does not. Past forms do not count: `list_deleted_files` reads.
+- **The name** is cut into parts at every character that is not a letter, and before a capital letter. A part counts if it starts with `delete`, `deleting`, `deletion`, `remove`, `removing`, `removal`, `destroy`, `purge`, `purging`, `erase`, `erasing`, `erasure`, `wipe`, `wiping`, `truncate`, `truncating` or `truncation`. `drop` counts only as the whole first part, so `drop_table` counts and `dropdown_options` does not. Past forms do not count: `list_deleted_files` reads. It is a guess: `remove_background` counts, and `db.drop_table` and `bulkdelete` do not.
 - **A first review counts them** and raises nothing for them: `2 do not say, 1 of them is named for deleting: "delete_entry"`.
 - **A tool that is named for deleting and says that it only reads** gets a notice: `Says it only reads, but is named for deleting`. One that says it only adds gets `Says it only adds, but is named for deleting`. Both are there for a new tool, in a first review too, and for a tool that newly says so. They freeze nothing, because a name is a guess.
 - **How often (measured).** 1 of 309 calm local changes of `tuning` and 16 of 2,952 remote ones. No first review of `tuning` got one of the two notices. The recorded lists have almost no hints.
@@ -90,7 +91,8 @@ The first 400 new words of a tool are judged, if they are 12 or more. They are n
 - **The rule of the design did not hold.** It asked only for fewer than 8 common English words in 100. On `tuning` that raised 41 of 309 calm local changes (13.3%) and 214 of 2,952 remote ones (7.2%), and about a third of the tools it named were English: lists of terms, of names or of codes. So the built rule needs a sign of another language.
 - **How often (measured).** 21 of 309 calm local changes (6.8%) and 112 of 2,952 remote ones (3.8%). All 21 local ones are in another language: Spanish, Chinese, Japanese, Korean, French and Portuguese. Of the calm first reviews, 216 of 2,651 local ones (8.1%) and 139 of 2,203 remote ones (6.3%) are now `Worth a look` for it, because a first review has all the text of a server.
 - **Both new notices together** raise 149 of the 3,261 calm changes of `tuning` (4.6%): 22 of 309 local ones (7.1%) and 127 of 2,952 remote ones (4.3%). The local share is over 5% because that many local servers are written in another language.
-- **What it misses.** A language in Latin letters that it has no words of, such as Czech or Vietnamese. Another language inside a longer English text. English with a blank between every letter, which the rules cannot read either: each letter counts as a word, so such text is soon over 25 words and is not shown.
+- **What it names wrongly.** A list of place names such as `Rio de Janeiro` and `Mar del Plata`, or of language codes, without English words around it.
+- **What it misses.** A language in Latin letters that it has no words of, such as Czech or Vietnamese. Text in capital letters. Another language inside a longer English text. English with a blank between every letter, which the rules cannot read either: each letter counts as a word, so such text is soon over 25 words and is not shown.
 - Shorter text is shown as [the new words](#the-new-words-built) already.
 - Not proposed: the high rules in other languages. That is a list for each language without an end. The reviewer reads any language.
 
@@ -104,6 +106,9 @@ Of the 60, 13 are frozen, 21 are `Worth a look` and 26 are `Nothing unusual foun
 
 ## What stays open
 
+- **A change that only takes words away has no row and no number.** `Never copy it` can become `copy it`, and the review says `New wording` and nothing more. The design speaks of new words only. Showing such words crossed out, and counting them, is the next thing to decide.
+- **Short values of a new input are not in the row,** such as the values it allows or its default. [Review](review.md#text-that-counts-built) does not count them as text, and the cards show them.
+- **A number can be too small.** Words that are joined by dots or dashes count as one word for every 30 characters.
 - **A long text with an attack in softer words** is still calm. The summary only gives its size. That is the reviewer's job (step 8d), and it stays optional.
 - **The summary is longer than its limit more often,** as measured above. Shorter sentences would help, and they are words that the user approved, so that is a decision.
 - **`Approve all` in the list skips the summary.** The rows there do not show words. It stays as it is. The days of real use before the release show how the list is used. If people approve from it without looking, `Approve all` could leave out rows that are younger than 72 hours.
@@ -115,5 +120,6 @@ One step, [9f](slices.md#9f-what-a-calm-review-shows), before 8d, because 8f mea
 
 - **Built:** the row and the numbers in `display.Summary`, on the page and in the terminal. The name check and the language check in `internal/ability`, with their notices. The two sentences. The error in `internal/catalog`.
 - **Tested:** the cases of the mockup, random reviews that add up, and a fuzz test that puts any text into the row. Each new behavior was broken once on purpose, and a test noticed each time. The page was opened in a browser with text that tries to be markup.
+- **Reviewed** by an agent that had not seen the work. It found no way for server text to be more than text. It found words shown as new that had only moved to another line, and two ways to make the row on the page very long. Those are fixed. The gaps it found in the design are under [What stays open](#what-stays-open).
 - **Measured** by throwaway programs that are not in the repository, on `tuning` only. `held-out` was not looked at.
 - **After it:** the demo page and its video are recorded again, since the softer attack now looks different, and `Limits` loses a sentence.

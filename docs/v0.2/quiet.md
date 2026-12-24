@@ -123,7 +123,7 @@ What to do             If you did not expect this, keep it frozen.
 | `Worth a look` | A notice, a new or approved tool that newly says it can delete, a new tool that is named for deleting, an input rule that is looser or unclear, new instructions, or an AI opinion other than `own use` | Look at the marked parts first |
 | `Nothing unusual found` | Everything else | With the new words shown: Approve it if these words are fine for your AI to follow. Else: Approve it if you expected these changes ([calm](calm.md#the-new-words-built)) |
 
-No level is called safe, low risk or clean. New tools that do not say whether they can delete are counted in the summary, but do not raise the level, because most tools say nothing. A first review always says `Approve it if you trust who makes this server`, unless it has a high finding.
+No level is called safe, low risk or clean. New tools that do not say whether they can delete are counted in the summary, but do not raise the level, because most tools say nothing. The one exception is a new tool that is [named for deleting](calm.md#a-new-tool-that-is-named-for-deleting-built). A first review always says `Approve it if you trust who makes this server`, unless it has a high finding.
 
 **The server's version (built).** Under the title, one fixed line gives what the server says about itself, because it helps to answer whether a change was expected:
 
@@ -174,7 +174,7 @@ So the limit just holds for all changes together, but not for local servers alon
 | --- | --- | --- | --- | --- |
 | Changes, limit 80 | 4,142 | 73 | 88 | 841 (20.3%) |
 | Of these, local servers | 488 | 77 | 94 | 195 (40.0%) |
-| Of these, with the new words shown | 1,210 | 75 | 81 | 123 (10.2%) |
+| Of these, with the new words shown | 1,209 | 75 | 81 | 123 (10.2%) |
 | First reviews, limit 120 | 7,606 | 82 | 89 | 0 |
 
 So the limit of 80 no longer holds for 9 of 10 changes. The sentence about what to do got 2 words longer, or 7 with the new words shown, and every line that gives a number of new words got 3 longer.

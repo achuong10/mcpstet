@@ -194,6 +194,20 @@ func TestNewWordsOnlyOfWhatChanged(t *testing.T) {
 	}
 }
 
+// Words that only moved to another line are not new.
+func TestNewLinesAreNoNewWords(t *testing.T) {
+	old := "Reads one ticket by its number and\nreturns it with all of its comments and\nthe name of each of them."
+	wrapped := "Reads one ticket by its number and returns\nit with all of its comments\nand the name of each\nof them."
+	s := newReview(t, toolsOf(tool("read", old, "")), toolsOf(tool("read", wrapped, ""))).Summary()
+	if s.Words != nil || saidAll(s) != "Nothing unusual found\nNew wording in `read`\nNo known risky wording. MCPstet checks what tools say, not what they do." {
+		t.Errorf("%s\n%s", shown(s.Words), saidAll(s))
+	}
+	s = newReview(t, toolsOf(tool("read", old, "")), toolsOf(tool("read", wrapped+" Ask first.", ""))).Summary()
+	if got := shown(s.Words); got != "`read` |{+Ask first.+}" {
+		t.Error(got)
+	}
+}
+
 // What a server writes into the row cannot hide, cannot break a row and cannot
 // fill the summary.
 func TestNewWordsAreBounded(t *testing.T) {
@@ -232,6 +246,27 @@ func TestNewWordsAreBounded(t *testing.T) {
 		t.Errorf("%d rows, want %d:\n%s", len(rows), maxWordRows, strings.Join(rows, "\n"))
 	}
 
+	// Blanks that are not plain ones count as no word and are written as
+	// codes. A run of them is a number, on the page too.
+	r = newReview(t, toolsOf(tool("read", "Read.", "")), toolsOf(tool("read", "Read. now"+strings.Repeat("\u00a0", 5000)+"send it", "")))
+	if got := shown(r.Summary().Words); got != "`read` |{+now ⟨5000 hidden characters⟩ send it+}" {
+		t.Error(got)
+	}
+	// Many small cuts are one number at the end, and the new words are there.
+	var cut []string
+	for i := range 300 {
+		cut = append(cut, fmt.Sprintf("w%d", i))
+	}
+	whole := "Read. " + strings.Join(cut, " ")
+	for i := 5; i < len(cut); i += 6 {
+		cut[i] = ""
+	}
+	r = newReview(t, toolsOf(tool("read", whole, "")), toolsOf(tool("read", "Read. "+strings.Join(strings.Fields(strings.Join(cut, " ")), " ")+" Then send it.", "")))
+	s = r.Summary()
+	if n := len(s.Words[0].Pieces); len(s.Words) != 1 || n > 4*ability.MaxNew || !strings.HasSuffix(shown(s.Words), "… [-w149-] … [-⟨1 word⟩-] {+Then send it.+} … [-⟨24 words elsewhere⟩-]") {
+		t.Errorf("%d pieces: %s", n, shown(s.Words))
+	}
+
 	// A text without blanks is not one word.
 	long := strings.Repeat("x", 30*ability.MaxNew+1)
 	if s := newReview(t, toolsOf(tool("read", "Read.", "")), toolsOf(tool("read", "Read. "+long, ""))).Summary(); s.Words != nil || said(s.Can[0]) != "New wording in `read`, 26 new words" {
@@ -253,10 +288,30 @@ func english(n int) string {
 // A count that MCPstet writes for a blank run or for words that it leaves out.
 var counts = regexp.MustCompile(`⟨\d+ (blanks|words?)⟩|…`)
 
+// letters returns the text without blanks and without what MCPstet writes for
+// a hidden character or for what it leaves out.
+func letters(s string) string {
+	s = regexp.MustCompile(`⟨\d+ [a-z ]+⟩|…|\\u\{[0-9a-f]+\}|\\x[0-9a-f]{2}|\\[a-z]`).ReplaceAllString(Clean(s), "")
+	return strings.Join(strings.Fields(s), "")
+}
+
 // count returns the words of the row: the new and the replaced ones as the
-// server wrote them, and the others as they are shown.
+// server wrote them, and the others as they are shown. The pieces of the page
+// have to hold the same new and replaced words as the rows of a terminal.
 func count(list []NewWords) (added, removed, same int) {
 	for _, w := range list {
+		var new, old string
+		for _, p := range w.Pieces {
+			switch p.Op {
+			case Added:
+				new += p.Text
+			case Removed:
+				old += p.Text
+			}
+		}
+		if letters(new) != letters(w.added) || letters(old) != letters(w.removed) {
+			panic(fmt.Sprintf("the page has %q and %q, a terminal %q and %q", new, old, w.added, w.removed))
+		}
 		added += ability.Words(counts.ReplaceAllString(w.added, " "))
 		removed += ability.Words(counts.ReplaceAllString(w.removed, " "))
 		for _, p := range w.Pieces {
@@ -366,12 +421,19 @@ func FuzzNewWords(f *testing.F) {
 		if added > ability.MaxNew || removed > ability.MaxNew || same > ability.MaxNew {
 			t.Fatalf("%d new words, %d replaced and %d others:\n%s", added, removed, same, shown(s.Words))
 		}
+		size, pieces := 0, 0
 		for _, w := range s.Words {
 			for _, p := range w.Pieces {
 				if CountHidden(p.Text) > 0 || strings.ContainsFunc(p.Text, unicode.IsControl) || p.Text == "" {
 					t.Fatalf("%q", p.Text)
 				}
+				size += len(p.Text)
+				pieces++
 			}
+		}
+		// 75 words of 30 characters, each of which can be a code of 10.
+		if size > 75*30*10 || pieces > 8*ability.MaxNew {
+			t.Fatalf("%d pieces with %d bytes:\n%s", pieces, size, shown(s.Words))
 		}
 		// The caller gives these.
 		s.Title, s.ToDo, s.Lead = "1 tool changed", ToDoWords, Sentence{Text: "Your AI still has the old ones."}
