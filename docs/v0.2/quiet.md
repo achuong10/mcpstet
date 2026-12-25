@@ -111,7 +111,7 @@ What to do             If you did not expect this, keep it frozen.
 | Question | Where the words come from |
 | --- | --- |
 | What it can newly do | The [lines](review.md#what-a-tool-can-newly-do-built) of all items, the same ones joined and counted, by rank. At most 3, then `and 4 smaller changes`, which opens the details. A changed start, new instructions, a tool that newly says it can delete and a new tool that is [named for deleting](calm.md#a-new-tool-that-is-named-for-deleting-built) always have their line, so a danger elsewhere cannot push them out |
-| The new words | Only if what changed has at most 25 new words: [those words](calm.md#the-new-words-built), as the cards show them. It is no question, and the server wrote its answer |
+| The new words, or The removed words | Only if what changed has at most 25 new words, or none and at most 25 that went: [those words](calm.md#the-new-words-built), as the cards show them. It is no question, and the server wrote its answer |
 | Is it risky | The findings, with the names of their tools. All that are high, and others up to 3 lines. Then the AI opinion, if there is one. Without a finding about wording: `No known risky wording. MCPstet checks what tools say, not what they do.` |
 | What to do | One fixed sentence for each level |
 
@@ -172,12 +172,12 @@ So the limit just holds for all changes together, but not for local servers alon
 
 | What | Number | Median | 9 of 10 have at most | Over the limit |
 | --- | --- | --- | --- | --- |
-| Changes, limit 80 | 4,142 | 73 | 88 | 841 (20.3%) |
-| Of these, local servers | 488 | 77 | 94 | 195 (40.0%) |
-| Of these, with the new words shown | 1,209 | 75 | 81 | 123 (10.2%) |
+| Changes, limit 80 | 4,142 | 75 | 89 | 936 (22.6%) |
+| Of these, local servers | 488 | 79 | 95 | 216 (44.3%) |
+| Of these, with the words shown | 1,227 | 75 | 82 | 130 (10.6%) |
 | First reviews, limit 120 | 7,606 | 82 | 89 | 0 |
 
-So the limit of 80 no longer holds for 9 of 10 changes. The sentence about what to do got 2 words longer, or 7 with the new words shown, and every line that gives a number of new words got 3 longer.
+So the limit of 80 no longer holds for 9 of 10 changes. The sentence about what to do got 2 words longer, or 7 with the new words shown, and every line that gives a number of new words got 3 longer, or 5 if words also went.
 
 The recorded lists hold almost no hints such as `destructiveHint`, so these numbers do not show how often a review speaks about deleting or reading, or freezes a tool because a hint got weaker.
 

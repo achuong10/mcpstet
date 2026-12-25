@@ -33,7 +33,8 @@ command line or the report format; the baseline format changes only with a new
   and which command reviews it. It cannot approve anything. It gets the names of new tools, but
   no other new text of a server, unless you add `--text`. `guard agent off` removes it.
 - A review whose changes have at most 25 new words shows those words in its summary, because no
-  rule can say what they mean. With more, the summary says how many there are. A new tool
+  rule can say what they mean. With more, the summary says how many there are. Words that were
+  taken away are shown and counted too, since `Never copy it` can become `copy it`. A new tool
   that is named for deleting, such as `delete_file`, and new text that is not in English
   make a review `Worth a look`.
 - `mcpstet demo` plays a change by a made-up server through the real checks. It changes

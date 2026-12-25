@@ -233,3 +233,7 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - An independent review found two gaps in the design, which [calm](calm.md#what-stays-open) lists: a change that only takes words away shows nothing, and short values of a new input are not among the new words.
   - Of the 60 made-up attacks, 26 are still `Nothing unusual found`, and 25 of them now show their words.
   - The demo page and its video are to be recorded again.
+- Change 34, 2026-12-24: the user asked for the first gap of change 33 to be closed. A change that only takes words away shows them crossed out if they are at most 25, and otherwise their number. Decision 54 is new.
+  - Lines that give a number of new words now also give the number of those that went. That adds 2 words to 1,239 of 4,142 changes, so 9 of 10 have up to 89 fixed words, before 88. The limit of 80 still waits for a decision.
+  - An independent review found that a hard blank in the place of a removed word was shown as new, so that a server could fill the summary with hundreds of rows, and that words between two removed ones counted as new. Now only words that differ count.
+  - 2 of 4,142 changes of `tuning` got another level: only a few letters are new in a text in another language, so they are no longer `Worth a look` for it. Both new notices together raise 4.5% of the calm changes, before 4.6%. The 60 made-up attacks get the same levels.
