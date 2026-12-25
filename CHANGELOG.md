@@ -39,8 +39,12 @@ command line or the report format; the baseline format changes only with a new
   make a review `Worth a look`.
 - New versions of servers that start with `npx` or `uvx` run 14 days after their release, so
   that others can find a bad one first. The version you use keeps running. `mcpstet guard
-  update <server>` takes the newest one now. A limit that you set in npm or uv yourself is left
+  update <server>` takes a waiting one now. A limit that you set in npm or uv yourself is left
   alone, and `guard status` says what holds for each server.
+- For servers that start with `npx`, your npm asks its registry once a day what is new and which
+  security holes are known. If a new hole in the version you use becomes known, its named fix
+  does not wait. `guard status` and `guard review` name the version that waits and until when,
+  and the page has an `Update now` button. `guard on --no-lookup` leaves the question out.
 - `mcpstet demo` plays a change by a made-up server through the real checks. It changes
   nothing. `mcpstet` without a command says how to start.
 - Risk findings in the guard's reviews, for hidden text, orders to keep something from the

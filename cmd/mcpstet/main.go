@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"golang.org/x/term"
 
@@ -118,6 +119,9 @@ type app struct {
 	// tab shows the reviews in the browser. It is nil if they are in the
 	// terminal.
 	tab *tab
+	// askDelay is when a session asks npm the first time. It is zero outside of
+	// tests.
+	askDelay time.Duration
 }
 
 func main() {

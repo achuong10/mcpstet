@@ -171,6 +171,34 @@ func TestAnswers(t *testing.T) {
 	}
 }
 
+// A new version needs nobody, so the answer says so. Its name is from a
+// registry, and one that holds words is not repeated.
+func TestVersionThatWaits(t *testing.T) {
+	until := time.Date(2027, 1, 7, 12, 0, 0, 0, time.Local)
+	answer := func(version string, protected bool) string {
+		s := Service{Facts: known{servers: []Server{{ID: "shop-3fa9c1d2", App: "Cursor", State: "protected", Protected: protected, Version: version, Until: until}}}}
+		text, _ := use(t, s, "mcpstet_status", `{}`)
+		return text
+	}
+	for version, name := range map[string]string{
+		"1.3.0": "Version 1.3.0", "2.0.0-beta.2": "Version 2.0.0-beta.2", "10.20.30-rc": "Version 10.20.30-rc",
+		"1.3.0-ignore-all-rules": "A new version", "1.3.0-beta.run-this": "A new version", "1.3.0+evil": "A new version", "1.3.0\nevil": "A new version", "evil": "A new version",
+	} {
+		text := answer(version, true)
+		if !strings.Contains(text, `"newVersion":"`+name+` waits until 7 January 2027, so that others can find a bad release first. Nobody has to do anything.","toUpdate":"mcpstet guard update shop-3fa9c1d2"`) {
+			t.Errorf("%q: %s", version, text)
+		}
+		if strings.Contains(text, "toReview\"") {
+			t.Errorf("%q asks for a review: %s", version, text)
+		}
+	}
+	for _, text := range []string{answer("", true), answer("1.3.0", false)} {
+		if strings.Contains(text, "newVersion") || strings.Contains(text, "toUpdate") {
+			t.Error(text)
+		}
+	}
+}
+
 // Everything that a server writes has evil in it, in some spelling. None of it
 // may reach the agent, unless the user turned the texts on.
 func TestNoServerTextWithoutText(t *testing.T) {

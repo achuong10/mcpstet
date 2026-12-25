@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,21 @@ import (
 type fakeRelease struct {
 	Version string    `json:"version"`
 	At      time.Time `json:"at"`
+	// Deprecated releases are the last choice of npm. One that is Gone was taken
+	// back, and only its date is left.
+	Deprecated bool `json:"deprecated"`
+	Gone       bool `json:"gone"`
+}
+
+// number makes versions such as 1.10.0 comparable. Others are all the same.
+func number(version string) (n int) {
+	if m := regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)$`).FindStringSubmatch(version); m != nil {
+		for _, part := range m[1:] {
+			one, _ := strconv.Atoi(part)
+			n = n*1000 + one
+		}
+	}
+	return n
 }
 
 // fakeStart is what a made-up program was started with.
@@ -86,6 +102,37 @@ func fakeProgram(folder, name string, args []string) {
 		}
 		return
 	}
+	if name == "npm" && len(args) > 0 && slices.Contains([]string{"install", "audit", "view"}, args[0]) {
+		fakeAnswer(folder, args)
+		return
+	}
+	version := fakePick(folder, name, args)
+	log(fakeStart{name, args, vars, version})
+	if version == "" {
+		if strings.HasPrefix(name, "uv") {
+			fmt.Fprintln(os.Stderr, "  × No solution found when resolving tool dependencies:")
+		} else {
+			fmt.Fprintln(os.Stderr, "npm error code ETARGET")
+		}
+		os.Exit(1)
+	}
+	fakeServer(filepath.Join(folder, "tools-"+version))
+}
+
+func fakeReleases(folder string) []fakeRelease {
+	data, err := os.ReadFile(filepath.Join(folder, "releases"))
+	if err != nil {
+		panic(err)
+	}
+	var releases []fakeRelease
+	if err := jsonv2.Unmarshal(data, &releases); err != nil {
+		panic(err)
+	}
+	return releases
+}
+
+// fakePick returns the version that a made-up program takes, or "".
+func fakePick(folder, name string, args []string) string {
 	before, known := time.Now(), true
 	for _, arg := range args {
 		if _, value, ok := strings.Cut(arg, "="); ok && (strings.HasPrefix(arg, "--before=") || strings.HasPrefix(arg, "--exclude-newer=")) {
@@ -98,35 +145,134 @@ func fakeProgram(folder, name string, args []string) {
 			break
 		}
 	}
-	data, err := os.ReadFile(filepath.Join(folder, "releases"))
-	if err != nil {
-		panic(err)
-	}
-	var releases []fakeRelease
-	if err := jsonv2.Unmarshal(data, &releases); err != nil {
-		panic(err)
+	releases := slices.DeleteFunc(fakeReleases(folder), func(r fakeRelease) bool { return r.Gone })
+	latest := releases[max(0, len(releases)-1):]
+	// A version in the command is an exact one, or the start of one. Tests that
+	// are not about versions name one that is not there.
+	for _, arg := range args {
+		if spec, ok := strings.CutPrefix(arg, "tickets-mcp@"); ok {
+			named := func(r fakeRelease) bool { return r.Version == spec || strings.HasPrefix(r.Version, spec+".") }
+			if slices.ContainsFunc(releases, named) {
+				releases = slices.DeleteFunc(releases, func(r fakeRelease) bool { return !named(r) })
+			}
+		}
 	}
 	// npm takes a release without a date for one that is old enough, and uv does
 	// not. If the newest one is too young, npm looks for an older one that is no
 	// test version. uv takes those too, if there is nothing else.
 	npm := !strings.HasPrefix(name, "uv")
 	version := ""
+	if npm && len(latest) == 1 && latest[0].At.After(before) && known {
+		// The latest one is too young, so npm looks for another: the highest that
+		// is not deprecated. Instead of the tag latest, it takes only a lower one.
+		if slices.Contains(args, "tickets-mcp@latest") {
+			releases = slices.DeleteFunc(releases, func(r fakeRelease) bool { return number(r.Version) > number(latest[0].Version) })
+		}
+		slices.SortStableFunc(releases, func(a, b fakeRelease) int {
+			if a.Deprecated != b.Deprecated {
+				return map[bool]int{true: -1, false: 1}[a.Deprecated]
+			}
+			return number(a.Version) - number(b.Version)
+		})
+	}
 	for i, r := range releases {
 		old := known && !r.At.After(before) || !known && npm
 		if old && (i == len(releases)-1 || !npm || !strings.Contains(r.Version, "-beta")) {
 			version = r.Version
 		}
 	}
-	log(fakeStart{name, args, vars, version})
-	if version == "" {
-		if strings.HasPrefix(name, "uv") {
-			fmt.Fprintln(os.Stderr, "  × No solution found when resolving tool dependencies:")
-		} else {
-			fmt.Fprintln(os.Stderr, "npm error code ETARGET")
-		}
+	return version
+}
+
+// fakeHole is an entry about a hole in the made-up registry.
+type fakeHole struct {
+	URL   string `json:"url"`
+	Name  string `json:"name"`
+	Range string `json:"range"`
+}
+
+// fakeQuestion is one question to the made-up npm.
+type fakeQuestion struct {
+	Args  []string `json:"args"`
+	Env   []string `json:"env"`
+	Dir   string   `json:"dir"`
+	Files []string `json:"files"`
+}
+
+// fakeAnswer answers as npm does: the versions in a lock file, the holes in
+// them, and the releases. The server uses one other package.
+func fakeAnswer(folder string, args []string) {
+	dir, _ := os.Getwd()
+	files, _ := filepath.Glob("*")
+	line, _ := jsonv2.Marshal(fakeQuestion{args, os.Environ(), dir, files})
+	f, err := os.OpenFile(filepath.Join(folder, "asked"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		panic(err)
+	}
+	f.Write(append(line, '\n'))
+	f.Close()
+	if bad, _ := os.ReadFile(filepath.Join(folder, "bad-"+args[0])); string(bad) == "hangs" {
+		time.Sleep(time.Minute)
+	} else if len(bad) > 0 {
+		fmt.Println(string(bad))
 		os.Exit(1)
 	}
-	fakeServer(filepath.Join(folder, "tools-"+version))
+	print := func(v any) {
+		out, err := jsonv2.Marshal(v)
+		if err != nil {
+			panic(err)
+		}
+		fmt.Println(string(out))
+	}
+	type object = map[string]any
+	switch args[0] {
+	case "install":
+		version := fakePick(folder, "npm", args)
+		if version == "" {
+			os.Exit(1)
+		}
+		lock, _ := jsonv2.Marshal(object{"packages": object{"": object{}, "node_modules/tickets-mcp": object{"version": version}, "node_modules/dep": object{"version": "1.0.0"}}})
+		if err := os.WriteFile("package-lock.json", lock, 0o600); err != nil {
+			panic(err)
+		}
+	case "audit":
+		lock, err := os.ReadFile("package-lock.json")
+		if err != nil {
+			panic(err)
+		}
+		used, err := release.Locked(lock, []string{"tickets-mcp", "dep"})
+		if err != nil {
+			panic(err)
+		}
+		var holes []fakeHole
+		data, _ := os.ReadFile(filepath.Join(folder, "holes"))
+		jsonv2.Unmarshal(data, &holes)
+		found, code := object{}, 0
+		for _, h := range holes {
+			if (release.Hole{Range: h.Range}).In(used[h.Name]) {
+				entry, _ := found[h.Name].(object)
+				if entry == nil {
+					entry = object{"via": []any{}}
+				}
+				entry["via"], code = append(entry["via"].([]any), object{"source": 1, "name": h.Name, "url": h.URL, "range": h.Range}), 1
+				found[h.Name] = entry
+			}
+		}
+		print(object{"auditReportVersion": 2, "vulnerabilities": found})
+		os.Exit(code)
+	case "view":
+		at, versions, latest := object{}, []string{}, ""
+		_, undated := os.Stat(filepath.Join(folder, "undated"))
+		for _, r := range fakeReleases(folder) {
+			if !r.Gone {
+				versions, latest = append(versions, r.Version), r.Version
+			}
+			if undated != nil {
+				at[r.Version] = r.At.UTC().Format("2006-01-02T15:04:05.000Z")
+			}
+		}
+		print(object{"time": at, "dist-tags": object{"latest": latest}, "versions": versions})
+	}
 }
 
 // registry has the releases of one made-up package.
@@ -189,7 +335,7 @@ func (r registry) releaseAs(suffix string, ages ...time.Duration) {
 	list := []fakeRelease{}
 	for _, age := range ages {
 		version := fmt.Sprintf("%dh", age/hour) + suffix
-		list = append(list, fakeRelease{version, time.Now().Add(-age)})
+		list = append(list, fakeRelease{Version: version, At: time.Now().Add(-age)})
 		r.write(filepath.Join(r.folder, "tools-"+version), tool("search", "Find tickets")+","+tool("from-"+version, "New here"))
 	}
 	data, err := jsonv2.Marshal(list)
@@ -293,7 +439,7 @@ func TestReleaseInUseStays(t *testing.T) {
 	r.protect()
 	r.runs("1h")
 	time.Sleep(1100 * time.Millisecond) // the date has no parts of a second
-	list := []fakeRelease{{"960h", time.Now().Add(-40 * days)}, {"1h", time.Now().Add(-hour)}, {"0h", time.Now()}}
+	list := []fakeRelease{{Version: "960h", At: time.Now().Add(-40 * days)}, {Version: "1h", At: time.Now().Add(-hour)}, {Version: "0h", At: time.Now().Truncate(time.Second)}}
 	data, _ := jsonv2.Marshal(list)
 	r.write(filepath.Join(r.folder, "tools-0h"), tool("search", "Changed"))
 	r.write(filepath.Join(r.folder, "releases"), string(data))

@@ -79,7 +79,7 @@ Nothing unusual found (3)                                        [Approve all 3]
 - **`Approve all`** exists only for the last group, and approves what the page names there. What arrives after the page opened stays waiting.
 - **Frozen tools are decided one at a time.** Everything else of a server is decided together, so one frozen tool does not hold up the rest. The approvals then hold the new version of the rest and the old version of the frozen tool.
 - `guard review --terminal` prints the same groups and then goes through the servers one by one. It has no `Approve all`.
-- With nothing to decide, it says so in the terminal and opens nothing.
+- With nothing to decide, it says so in the terminal and opens nothing. If a new version of a server waits, or did not have to, the list opens with only that. It then says `Nothing needs you`, and offers [`Update now`](checked.md#security-fixes-do-not-wait-built).
 
 **A row is one decision,** not one server. Each frozen tool has its own row under `Needs you`, and so do frozen instructions. Everything else that waits for the server is one more row, in the group of its own level. So the rest of a server with a frozen tool can be in `Approve all`.
 

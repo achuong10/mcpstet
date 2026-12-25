@@ -38,7 +38,14 @@ type Guarded struct {
 	// Shared is the fingerprint of the project's shared entry that this one
 	// is a copy of, or "".
 	Shared string
-	Quiet  bool
+	Options
+}
+
+// Options are what the user chose for a guarded server.
+type Options struct {
+	// Quiet means no desktop notifications, and NoLookup that npm is not asked
+	// about new versions and security holes.
+	Quiet, NoLookup bool
 }
 
 // readEntry returns the server an entry starts, which for a guarded entry is
@@ -76,6 +83,8 @@ func ParseGuarded(args []string) (g Guarded, command []string, ok bool) {
 		switch args[i] {
 		case "--no-notify":
 			g.Quiet = true
+		case "--no-lookup":
+			g.NoLookup = true
 		case "--id", "--shared":
 			if i+1 == len(args) {
 				return g, nil, false
@@ -112,6 +121,9 @@ func wrap(raw []byte, g Guarded) ([]byte, error) {
 	}
 	if g.Quiet {
 		words = append(words, "--no-notify")
+	}
+	if g.NoLookup {
+		words = append(words, "--no-lookup")
 	}
 	args := []byte("[")
 	for _, word := range append(words, "--") {

@@ -46,6 +46,10 @@ type Server struct {
 	More bool
 	// Since is when the oldest change was first seen, or zero.
 	Since time.Time
+	// Version is a new version of the server that waits until Until, or "". It
+	// is from a registry.
+	Version string
+	Until   time.Time
 }
 
 const (
@@ -87,7 +91,14 @@ type serverAnswer struct {
 	Problem    string   `json:"problem,omitzero"`
 	Review     string   `json:"toReview,omitzero"`
 	Fix        string   `json:"toFix,omitzero"`
+	// NewVersion says that one waits, and Update how to take it now.
+	NewVersion string `json:"newVersion,omitzero"`
+	Update     string `json:"toUpdate,omitzero"`
 }
+
+// plainVersion is a version without words of its maker. Others could be written
+// for the agent.
+var plainVersion = regexp.MustCompile(`^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(-(alpha|beta|rc|next|canary|preview|dev)(\.[0-9]{1,9})*)?$`)
 
 func (s Server) answer() serverAnswer {
 	a := serverAnswer{Server: s.ID, App: s.App, State: s.State, Waiting: s.Waiting, Frozen: s.Frozen, Seen: s.Seen, Since: when(s.Since)}
@@ -103,6 +114,14 @@ func (s Server) answer() serverAnswer {
 				a.Notes = append(a.Notes, note.text)
 			}
 		}
+	}
+	if s.Protected && s.Version != "" {
+		version := "A new version"
+		if plainVersion.MatchString(s.Version) {
+			version = "Version " + s.Version
+		}
+		a.NewVersion = version + " waits until " + s.Until.Local().Format("2 January 2006") + ", so that others can find a bad release first. Nobody has to do anything."
+		a.Update = "mcpstet guard update " + s.ID
 	}
 	switch {
 	case s.Unreadable:

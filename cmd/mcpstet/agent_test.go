@@ -384,18 +384,20 @@ func TestAgentCannotWrite(t *testing.T) {
 		return names
 	}
 	// Every other method of these two is refused, also one that comes later.
-	reads := []string{"Approved", "Held", "Found", "Close"}
+	reads := []string{"Approved", "Held", "Found", "Releases", "Close"}
 	refused := slices.DeleteFunc(slices.Concat(methods("internal/guard", "Store"), methods("internal/clients", "Settings")), func(name string) bool { return slices.Contains(reads, name) })
-	for _, name := range []string{"Approve", "ApproveFound", "DropHeld", "MergeHeld", "Protect", "Unprotect", "AddAgent", "RemoveAgent"} {
+	// This one runs npm.
+	refused = append(refused, "Begin")
+	for _, name := range []string{"Approve", "ApproveFound", "DropHeld", "MergeHeld", "SetReleases", "ReviewedReleases", "Take", "Protect", "Unprotect", "AddAgent", "RemoveAgent"} {
 		if !slices.Contains(refused, name) {
 			t.Errorf("%s is not refused", name)
 		}
 	}
 	// These cannot reach a file, so all of them may be used.
-	pure := []string{"agent", "catalog", "display", "risk", "errors", "fmt", "maps", "slices", "strings", "time"}
+	pure := []string{"agent", "catalog", "display", "release", "risk", "errors", "fmt", "maps", "slices", "strings", "time"}
 	// Of every other package only these.
 	allowed := map[string][]string{
-		"guard":   {"Open", "Held"},
+		"guard":   {"Open", "Held", "Waiting", "Releases", "Follow", "Launch"},
 		"clients": {"Find", "Load", "Places", "ParseAgent", "Agent", "Apps", "App", "Settings", "Problem", "User", "Local", "Shared", "Server"},
 		"os":      {"Getwd", "Stat"},
 		"debug":   {"ReadBuildInfo"},

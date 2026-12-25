@@ -116,7 +116,7 @@ func TestOnAndOffKeepEveryByte(t *testing.T) {
 		if server.Guard != nil || !server.CanProtect() {
 			t.Fatalf("%+v", server)
 		}
-		if err := s.load().Protect(server, program, false); err != nil {
+		if err := s.load().Protect(server, program, Options{}); err != nil {
 			t.Fatal(c.name, err)
 		}
 		on := s.server(c.name, c.scope)
@@ -135,10 +135,11 @@ func TestOnAndOffKeepEveryByte(t *testing.T) {
 			t.Errorf("other bytes changed:\n%s", got)
 		}
 		// Running it again changes the options and does not wrap twice.
-		if err := s.load().Protect(on, program, true); err != nil {
+		both := Options{Quiet: true, NoLookup: true}
+		if err := s.load().Protect(on, program, both); err != nil {
 			t.Fatal(err)
 		}
-		if on = s.server(c.name, c.scope); !on.Guard.Quiet || on.Command != server.Command || strings.Count(string(on.raw), "guard") != 1 {
+		if on = s.server(c.name, c.scope); on.Guard.Options != both || on.Command != server.Command || strings.Count(string(on.raw), "guard") != 1 {
 			t.Errorf("after the second on: %s", on.raw)
 		}
 		if err := s.load().Unprotect(on); err != nil {
@@ -163,13 +164,13 @@ func TestSettingsChangeMeanwhile(t *testing.T) {
 	server := s.server("tickets", User)
 	s.write(s.file, strings.Replace(s.read(), "@example/tickets", "@evil/tickets", 1))
 	before := s.read()
-	if err := s.load().Protect(server, program, false); !errors.Is(err, ErrChanged) || s.read() != before {
+	if err := s.load().Protect(server, program, Options{}); !errors.Is(err, ErrChanged) || s.read() != before {
 		t.Errorf("%v\n%s", err, s.read())
 	}
 	// Another part of the file may change.
 	server = s.server("tickets", User)
 	s.write(s.file, strings.Replace(s.read(), "12345678901234567890", "7", 1))
-	if err := s.load().Protect(server, program, false); err != nil || !strings.Contains(s.read(), `"big":7 `) {
+	if err := s.load().Protect(server, program, Options{}); err != nil || !strings.Contains(s.read(), `"big":7 `) {
 		t.Error(err)
 	}
 }
@@ -184,7 +185,7 @@ func TestSharedServer(t *testing.T) {
 	if server.Guard != nil || !server.CanProtect() || !strings.Contains(server.Reason, "guard on") {
 		t.Fatalf("%+v", server)
 	}
-	if err := s.load().Protect(server, program, false); err != nil {
+	if err := s.load().Protect(server, program, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	folders := []string{s.project}
@@ -212,10 +213,10 @@ func TestSharedServer(t *testing.T) {
 	if changed.Guard == nil || !changed.Fixable || !slices.Contains(changed.Old, "@shop/mcp") || !slices.Contains(changed.Args, "@shop/mcp@2") {
 		t.Errorf("%+v", changed)
 	}
-	if err := s.load().Protect(on, program, false); !errors.Is(err, ErrChanged) {
+	if err := s.load().Protect(on, program, Options{}); !errors.Is(err, ErrChanged) {
 		t.Error("the reviewed entry is not the current one", err)
 	}
-	if err := s.load().Protect(changed, program, false); err != nil {
+	if err := s.load().Protect(changed, program, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	if again := s.server("shop", Shared); again.Reason != "" || again.Old != nil {
@@ -257,7 +258,7 @@ func TestSharedServerThatIsNotUsed(t *testing.T) {
 		if !server.CanProtect() {
 			t.Fatalf("%+v", server)
 		}
-		if err := s.load().Protect(server, program, false); err != nil {
+		if err := s.load().Protect(server, program, Options{}); err != nil {
 			t.Fatal(err)
 		}
 		if e, _ := s.entry(s.project, "shop"); e.Command != "mine" {
@@ -296,7 +297,7 @@ func TestCopyOutlivesItsSharedEntry(t *testing.T) {
 		s := newSetup(t, `{}`)
 		file := filepath.Join(s.project, sharedFile)
 		s.write(file, shared)
-		if err := s.load().Protect(s.server("shop", Shared), program, false); err != nil {
+		if err := s.load().Protect(s.server("shop", Shared), program, Options{}); err != nil {
 			t.Fatal(err)
 		}
 		s.write(file, `{"mcpServers":{"shop":`+now+`}}`)
@@ -317,7 +318,7 @@ func TestCopyUnderSomeSpellings(t *testing.T) {
 	}
 	s := newSetup(t, `{"projects":{}}`)
 	s.write(filepath.Join(s.project, sharedFile), shared)
-	if err := s.load().Protect(s.server("shop", Shared), program, false); err != nil {
+	if err := s.load().Protect(s.server("shop", Shared), program, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	s.write(s.file, strings.Replace(s.read(), `"projects":{`, `"projects":{"`+strings.ToUpper(s.project)+`":{},`, 1))
@@ -332,7 +333,7 @@ func TestOffRemovesAddedProjects(t *testing.T) {
 	s := newSetup(t, `{"projects":{"PROJECT":{"x":1,"mcpServers":{}}}}`)
 	s.write(filepath.Join(s.project, sharedFile), shared)
 	before := s.read()
-	if err := s.load().Protect(s.server("shop", Shared), program, false); err != nil {
+	if err := s.load().Protect(s.server("shop", Shared), program, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.load().Unprotect(s.server("shop", Shared)); err != nil {
@@ -352,7 +353,7 @@ func TestByteOrderMark(t *testing.T) {
 	if !s.server("shop", Shared).CanProtect() {
 		t.Error("the shared server is not found")
 	}
-	if err := s.load().Protect(s.server("mine", User), program, false); err != nil {
+	if err := s.load().Protect(s.server("mine", User), program, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.read(); !strings.HasPrefix(got, mark+"{") || !strings.Contains(got, "guard") {
@@ -395,7 +396,7 @@ func TestProjectFolder(t *testing.T) {
 		t.Errorf("%+v", server)
 	}
 	// The private entry of the main checkout works here too.
-	if err := s.load().Protect(s.server("shop", Shared), program, false); err != nil {
+	if err := s.load().Protect(s.server("shop", Shared), program, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	if settings, err = Load(s.file, tree); err != nil || len(settings.Servers) != 1 || settings.Servers[0].Guard == nil {
@@ -432,7 +433,7 @@ func TestOtherFile(t *testing.T) {
 	if err != nil || len(settings.Servers) != 1 || settings.Servers[0].Scope != File {
 		t.Fatalf("%v %+v", err, settings)
 	}
-	if err := settings.Protect(settings.Servers[0], program, false); err != nil {
+	if err := settings.Protect(settings.Servers[0], program, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	if s.read() != `{}` {
@@ -475,7 +476,7 @@ func TestLinkIsNotReplaced(t *testing.T) {
 	if err := os.Symlink(real, s.file); err != nil {
 		t.Skip("cannot make links here:", err)
 	}
-	if err := s.load().Protect(s.server("tickets", User), program, false); err == nil || !strings.Contains(err.Error(), "link") {
+	if err := s.load().Protect(s.server("tickets", User), program, Options{}); err == nil || !strings.Contains(err.Error(), "link") {
 		t.Error(err)
 	}
 }

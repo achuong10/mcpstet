@@ -26,7 +26,7 @@ func TestWriteDuringReplaceIsKept(t *testing.T) {
 		other.Close()
 		wrote <- err
 	})
-	err = s.load().Protect(server, program, false)
+	err = s.load().Protect(server, program, Options{})
 	if err := <-wrote; err != nil {
 		t.Fatal(err)
 	}

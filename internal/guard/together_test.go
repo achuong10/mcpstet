@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/achuong10/mcpstet/internal/catalog"
+	"github.com/achuong10/mcpstet/internal/files"
 	"github.com/achuong10/mcpstet/internal/gate"
 )
 
@@ -122,7 +123,8 @@ func TestSaveIsTriedAgain(t *testing.T) {
 	// Another program that read the file earlier replaces it, after this session
 	// has seen its own version there.
 	time.Sleep(5 * fileCheck)
-	if err := os.Remove(filepath.Join(folder(t), heldFile)); err != nil {
+	// The session reads it all the time, which Windows takes for a reason to refuse.
+	if err := files.Retry(func() error { return os.Remove(filepath.Join(folder(t), heldFile)) }); err != nil {
 		t.Fatal(err)
 	}
 	if got := c.call("a"); !strings.Contains(got, "can be dangerous") {

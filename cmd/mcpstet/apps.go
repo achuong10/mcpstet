@@ -203,15 +203,29 @@ func restart(app clients.App) string {
 
 // appOf finds the app that uses a protected server.
 func appOf(id string) clients.App {
-	if cwd, err := os.Getwd(); err == nil {
-		settings, _ := clients.Find(cwd)
-		for _, s := range (computer{settings: settings}).servers() {
-			if s.Guard != nil && s.ID == id {
-				return s.from.App
-			}
+	for _, s := range protectedHere() {
+		if s.ID == id {
+			return s.from.App
 		}
 	}
 	return clients.OtherFile
+}
+
+// protectedHere returns the protected servers in the settings that are found
+// from here, each once.
+func protectedHere() []configured {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return nil
+	}
+	settings, _ := clients.Find(cwd)
+	var out []configured
+	for _, s := range (computer{settings: settings}).servers() {
+		if s.Guard != nil && !slices.ContainsFunc(out, func(o configured) bool { return o.ID == s.ID }) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // useReviewed says how to get the tools that were just approved.

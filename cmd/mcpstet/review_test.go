@@ -66,6 +66,10 @@ type list struct {
 		}
 		All []map[string]any
 	}
+	Versions []struct {
+		ID, Server, Name, Text, Version, Decided string
+		Waits                                    bool
+	}
 }
 
 func readList(t *testing.T, text string) list {
