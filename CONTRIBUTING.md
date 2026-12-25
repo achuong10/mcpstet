@@ -74,6 +74,7 @@ If you change `eval` or a package that it imports, also run `go vet ./...` and
 | `internal/files` | Replaces files that other programs have open |
 | `packaging` | Writes the Homebrew and winget files of a release. Not in the program |
 | `eval` | Measures the review on recorded changes. A module of its own, not in the program |
+| `tools/demo` | Makes a page and a video that show MCPstet at work. Not in the program |
 
 ## Rules that matter here
 

@@ -359,6 +359,22 @@ func TestLeavingTheList(t *testing.T) {
 	d.expect(1, d.guard(nil, "status"), "1 change frozen")
 }
 
+// Enter during the review of a row moves everything to the terminal. What was
+// decided there is not asked again, and there is no list to come back to.
+func TestLeavingARow(t *testing.T) {
+	d := newDesk(t)
+	d.waits()
+	b, k := &browser{}, newKeys("q", "q", "files", "tickets")
+	b.pick = once(t, func(l list) map[string]any { return l.look("", "docs") })
+	b.before = func(string, string) { k.typed <- "" }
+	got := d.expect(4, d.guardOnPage(b, k, "review"), "docs: not approved; nothing was written", "tickets: not approved; nothing was written")
+	b.shows("The review moved to the terminal")
+	if strings.Count(got.stdout, "Approved.") != 2 || len(b.lists) != 1 || len(b.reviews) != 1 {
+		t.Errorf("%d lists, %d reviews\n%s", len(b.lists), len(b.reviews), got.stdout)
+	}
+	d.expect(1, d.guard(nil, "status"), "1 change frozen")
+}
+
 // Two frozen tools are two decisions. Approving one leaves the other frozen.
 // A second review that started from the same approvals writes nothing.
 func TestEachFrozenToolOnItsOwn(t *testing.T) {

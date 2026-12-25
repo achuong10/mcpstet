@@ -1,7 +1,7 @@
 # MCPstet v0.2 | Design
 
-Status: designed
-Code: `cmd/mcpstet`, `internal/ability`, `internal/words`, `internal/clients`, `internal/demo`, `internal/display`, `eval`
+Status: designed. [Modules](#modules) says what is built
+Code: `cmd/mcpstet`, `internal/ability`, `internal/agent`, `internal/clients`, `internal/demo`, `internal/display`, `internal/gate`, `internal/guard`, `internal/page`, `internal/words`, `eval`
 
 An MCP server can change what it tells your AI after you approved it. Version 0.2 stops the change, says on one screen what the tool can newly do, and asks you. It makes the [guard](../DESIGN-GUARD.md) ready for people who have never seen it: a review you can finish, setup that finds your apps, a demo that needs no setup, and published measurements.
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"sync"
@@ -98,7 +99,8 @@ func (r Reader) Read() (*catalog.Catalog, error) {
 		}()
 		list, err := c.read(wait, r.Version)
 		close(c.quit)
-		if errors.Is(err, ErrStopped) {
+		if errors.Is(err, ErrStopped) || c.over != nil {
+			// This also ends a write that the server holds up.
 			p.kill()
 		}
 		p.stop()
@@ -131,6 +133,8 @@ type conversation struct {
 	lastID   int
 	// changed is set when the server says that its tools changed.
 	changed bool
+	// over is why a write was given up. Nothing more is written or read then.
+	over error
 }
 
 // listen reads messages until the server closes its output.
@@ -157,9 +161,27 @@ func (c *conversation) listen() {
 	}
 }
 
+// write sends a message. A server that does not read its input can hold it up
+// for ever, so the deadline and stop count here too.
 func (c *conversation) write(format string, args ...any) {
-	// A server that is gone also closes its output, which is noticed there.
-	fmt.Fprintf(c.server.in, format+"\n", args...)
+	if c.over != nil {
+		return
+	}
+	line, written := fmt.Sprintf(format+"\n", args...), make(chan struct{})
+	go func() {
+		// A server that is gone also closes its output, which is noticed there.
+		io.WriteString(c.server.in, line)
+		close(written)
+	}()
+	timer := time.NewTimer(time.Until(c.deadline))
+	defer timer.Stop()
+	select {
+	case <-written:
+	case <-timer.C:
+		c.over = errWait
+	case <-c.stop:
+		c.over = ErrStopped
+	}
 }
 
 func (c *conversation) ask(method, params string) string {
@@ -176,6 +198,9 @@ func (c *conversation) answer(until time.Time, ids ...string) (message, error) {
 	timer := time.NewTimer(time.Until(until))
 	defer timer.Stop()
 	for {
+		if c.over != nil {
+			return message{}, c.over
+		}
 		select {
 		case <-timer.C:
 			return message{}, errWait

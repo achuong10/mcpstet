@@ -61,6 +61,10 @@ command line or the report format; the baseline format changes only with a new
 - An export that is only the array of tools is still refused, and the error now says how to
   save it.
 
+### Fixed
+
+- `diff --json` and `verify --json` no longer take minutes when much of a large list changed.
+
 ## [0.1.0] - 2026-12-20
 
 First release.
