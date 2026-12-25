@@ -60,7 +60,7 @@ async function follow() {
       over = true;
       const [first, ...others] = now.results;
       const only = !now.title && first && !others.length;
-      say(now.title || (only ? first.title : first ? "All servers are reviewed" : "The review ended"), only ? first.lines : now.lines,
+      say(now.title || (only ? first.title : first ? "Done for now" : "The review ended"), only ? first.lines : now.lines,
         ...(only ? [] : results(now.results)), el("p", { class: "soft" }, "You can close this tab."));
     } else if (now.title) {
       $("step").textContent = "";
@@ -150,7 +150,13 @@ async function list(id) {
       el("ul", { class: `waits ${g.level}` }, ...g.rows.map(r => el("li", {}, name(r.server),
         r.decided ? el("span", { class: "soft" }, r.decided) : el("span", { id: `row-${r.id}` }, ...words(r.text)),
         r.decided ? null : el("button", { type: "button", class: g.level === "high" ? "main pick" : "pick", "aria-label": `Look at it: ${r.server}, ${g.label}`, "aria-describedby": `row-${r.id}`, onclick: pick({ look: { row: r.id, version: r.version } }) }, "Look at it")))));
-  }), el("div", { class: "acts" }, el("button", { type: "button", class: "pick", onclick: pick({}) }, "Done for now")));
+  }), l.versions.length ? el("section", { class: "bucket" },
+    el("div", {}, el("h2", {}, "New versions")),
+    el("p", { class: "soft" }, "They wait 14 days, so that others can find a bad one first."),
+    el("ul", { class: "waits" }, ...l.versions.map(v => el("li", {}, name(v.server),
+      v.decided ? el("span", { class: "soft" }, v.decided) : el("span", { id: `row-${v.id}` }, name(v.name), ` ${v.text}`),
+      !v.waits ? null : el("button", { type: "button", class: "pick", "aria-label": `Update now: ${v.server}`, "aria-describedby": `row-${v.id}`, onclick: pick({ update: { row: v.id, version: v.version } }) }, "Update now"))))) : "",
+  el("div", { class: "acts" }, el("button", { type: "button", class: "pick", onclick: pick({}) }, "Done for now")));
   title.focus();
   hold();
 }

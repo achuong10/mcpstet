@@ -333,8 +333,8 @@ func (s Server) Launch() (command, env []string, dir string, err error) {
 
 // Protect puts the guard in front of a server. The entry must still be the one
 // that Load returned.
-func (s *Settings) Protect(server Server, program string, quiet bool) error {
-	g := Guarded{Program: program, ID: server.ID, Quiet: quiet}
+func (s *Settings) Protect(server Server, program string, options Options) error {
+	g := Guarded{Program: program, ID: server.ID, Options: options}
 	if server.Scope != Shared {
 		return s.edit(server, func(data []byte, path []string) ([]byte, error) {
 			return change(data, path, server, func(raw []byte) ([]byte, error) {

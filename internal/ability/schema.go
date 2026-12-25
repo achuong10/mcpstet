@@ -303,7 +303,8 @@ func shapeOf(keyword string) shape {
 }
 
 // valid reports whether every compared rule in a schema, and in all schemas
-// inside it, has a value that a strict client takes.
+// inside it, has a value that a strict client takes. The same goes for every
+// keyword that holds one schema or a list of them.
 func valid(schema jsontext.Value) bool {
 	if schema.Kind() != '{' {
 		return true
@@ -316,6 +317,13 @@ func valid(schema jsontext.Value) bool {
 		switch shape := shapeOf(m.Key); {
 		case shape == noSchema:
 			continue
+		case shape == oneSchema:
+			if m.Value.Kind() == '[' {
+				inside = catalog.Items(m.Value)
+			}
+			if !holdsSchemas(m.Key, m.Value.Kind() == '[', inside) {
+				return false
+			}
 		case m.Value.Kind() == '[':
 			inside = catalog.Items(m.Value)
 		case shape == someNamed && m.Value.Kind() == '{':
@@ -330,6 +338,27 @@ func valid(schema jsontext.Value) bool {
 		return false
 	}
 	return true
+}
+
+// holdsSchemas reports whether a keyword of the shape oneSchema can have this
+// value: one schema, or a list of them that is not empty. Only items can be
+// either, as drafts before 2020-12 let it be a list.
+func holdsSchemas(keyword string, isList bool, inside []jsontext.Value) bool {
+	switch keyword {
+	case "anyOf", "oneOf", "allOf", "prefixItems":
+		if !isList {
+			return false
+		}
+	case "items":
+	default:
+		if isList {
+			return false
+		}
+	}
+	return len(inside) > 0 && !slices.ContainsFunc(inside, func(v jsontext.Value) bool {
+		kind := v.Kind()
+		return kind != '{' && kind != 't' && kind != 'f'
+	})
 }
 
 // isNotePath reports whether path leads to a note of a schema, and not to an

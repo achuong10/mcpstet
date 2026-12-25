@@ -52,6 +52,8 @@ Options:
   --timeout <seconds>  How long to wait for a server to list its tools (on;
                        default 120)
   --no-notify          Do not send desktop notifications (on)
+  --no-lookup          Do not let npm ask its registry about new versions and
+                       security holes (on)
   --seen               Review the tools that one server showed only in its
                        results (review)
   --all                Every protected server (off)
@@ -67,6 +69,9 @@ out when a server with a frozen tool has been fixed.
 New releases of a server that starts with npx or uvx wait 14 days, so that others
 can find a bad one first. The version that you use keeps running. A limit that
 you set in npm or uv yourself is left alone.
+Once a day, your npm asks its registry about the versions and known security
+holes of the servers that start with npx, and of the packages that they use. A
+named fix for a hole in the server itself does not wait.
 A project's .mcp.json is not changed: you get a private entry that replaces the
 shared one for you only.
 
@@ -95,9 +100,11 @@ type guardInput struct {
 	app     string
 	timeout int
 	quiet   bool
-	all     bool
-	json    bool
-	seen    bool
+	// noLookup keeps npm from asking its registry.
+	noLookup bool
+	all      bool
+	json     bool
+	seen     bool
 	// terminal keeps the reviews out of the browser.
 	terminal bool
 	// text lets the agent read texts that nobody approved.
@@ -180,6 +187,7 @@ func parseGuard(command string, args []string) (guardInput, error) {
 	case "on":
 		flags.IntVar(&in.timeout, "timeout", defaultTimeout, "")
 		flags.BoolVar(&in.quiet, "no-notify", false, "")
+		flags.BoolVar(&in.noLookup, "no-lookup", false, "")
 	case "off":
 		flags.BoolVar(&in.all, "all", false, "")
 	case "status":
@@ -226,7 +234,7 @@ func (a app) guardRun(args []string) (int, error) {
 		return 0, invalid(errors.New("guard run is started by the client; run mcpstet guard on to set it up"))
 	}
 	code, err := guard.Proxy{
-		ID: g.ID, Command: command, Notify: !g.Quiet,
+		ID: g.ID, Command: command, Notify: !g.Quiet, NoLookup: g.NoLookup, AskDelay: a.askDelay,
 		Stdin: a.stdin, Stdout: a.stdout, Stderr: a.stderr,
 	}.Run()
 	switch {
@@ -343,7 +351,7 @@ func (a app) guardOn(c computer, in guardInput) (int, error) {
 	if len(changed) > 0 {
 		a.say("\n")
 	}
-	a.sayNewVersions(protected)
+	a.sayNewVersions(protected, in.noLookup)
 	for _, app := range changed {
 		a.say("To use it, %s\n", restart(app))
 	}
@@ -574,7 +582,12 @@ func (a app) protect(s configured, read *reading, program string, in guardInput,
 			return failed(err)
 		}
 	}
-	if err := s.from.Protect(s.Server, program, in.quiet); err != nil {
+	options := clients.Options{Quiet: in.quiet, NoLookup: in.noLookup}
+	if s.Guard != nil {
+		// What the user chose before stays. This also runs after an update.
+		options.Quiet, options.NoLookup = options.Quiet || s.Guard.Quiet, options.NoLookup || s.Guard.NoLookup
+	}
+	if err := s.from.Protect(s.Server, program, options); err != nil {
 		return failed(fmt.Errorf("the tools are approved, but the guard is not in front yet: %w; run mcpstet guard on again", err))
 	}
 	title, lines := label+" is protected", []string{"To use it, " + restart(s.from.App)}
@@ -583,6 +596,9 @@ func (a app) protect(s configured, read *reading, program string, in guardInput,
 		title, lines = label+" is partly protected", append(lines, oneLine(partlyProtected))
 	} else {
 		a.say("Approved. %s is protected.\n", label)
+	}
+	if kept := chosenBefore(options, in); kept != "" {
+		a.say("It keeps %s from before. To change that, run mcpstet guard off %s first.\nThe newest version then runs at once, even if it waits now.\n", kept, label)
 	}
 	if !dropped {
 		a.say("An open session held more changes while you were reading. Run mcpstet guard review %s\nto see them.\n", label)
@@ -595,6 +611,18 @@ func (a app) protect(s configured, read *reading, program string, in guardInput,
 	}
 	a.tab.say(title, lines...)
 	return nil
+}
+
+// chosenBefore names the options that a server keeps without being told again.
+func chosenBefore(options clients.Options, in guardInput) string {
+	var kept []string
+	if options.Quiet && !in.quiet {
+		kept = append(kept, "--no-notify")
+	}
+	if options.NoLookup && !in.noLookup {
+		kept = append(kept, "--no-lookup")
+	}
+	return strings.Join(kept, " and ")
 }
 
 // refusedOnPage says what is true after a server was not approved.
@@ -675,6 +703,15 @@ func releasesOf(id string) *guard.Releases {
 	return saved
 }
 
+// tooYoung returns the new version that waits, if any. By a limit of the user's
+// own, npm or uv decides, so none is named then.
+func (v newVersions) tooYoung() (guard.Waiting, bool) {
+	if !v.waits {
+		return guard.Waiting{}, false
+	}
+	return v.releases.Waiting(time.Now())
+}
+
 // newVersions says what happens to new versions of a server's package. The
 // zero value is a server that fetches none.
 type newVersions struct {
@@ -683,14 +720,16 @@ type newVersions struct {
 	// user's own, and ignored that they have one but their npm does not know it.
 	waits, own, ignored bool
 	releases            guard.Releases
-	// unsaved means that the start date is missing or damaged.
-	unsaved bool
+	// unsaved means that the start date is missing or damaged, noLookup that npm
+	// is not asked about its packages, and private that it is not asked from this
+	// folder.
+	unsaved, noLookup, private bool
 }
 
 func newVersionsOf(s configured) newVersions {
 	// A variable that is missing here does not matter for this.
 	command, env, dir, _ := s.Launch()
-	v := newVersions{start: release.Read(command)}
+	v := newVersions{start: release.Read(command), noLookup: s.Guard != nil && s.Guard.NoLookup}
 	if !v.start.Dated() {
 		return v
 	}
@@ -698,7 +737,13 @@ func newVersionsOf(s configured) newVersions {
 	saved := releasesOf(s.ID)
 	v.unsaved = saved == nil
 	v.releases, _ = guard.Follow(saved, v.start, now)
-	d := guard.Launch{Command: command, Env: env, Dir: dir}.Dated(v.releases, now)
+	if v.noLookup {
+		// What was known before is getting old.
+		v.releases.Known = nil
+	}
+	l := guard.Launch{Command: command, Env: env, Dir: dir}
+	d := l.Dated(v.releases, now)
+	v.private = v.start.Node() && l.Private()
 	v.waits, v.own, v.ignored = !d.Date.IsZero(), d.Own, d.Ignored
 	return v
 }
@@ -706,6 +751,9 @@ func newVersionsOf(s configured) newVersions {
 // perhaps means that they wait only if the registry says when they came out,
 // since npm lets every release without a date through.
 func (v newVersions) perhaps() bool {
+	if k := v.releases.Known; k != nil {
+		return false
+	}
 	return v.waits && v.start.Node() && (!v.releases.PublicRegistry || v.start.OtherRegistry)
 }
 
@@ -730,10 +778,20 @@ func (v newVersions) lines(id string) []string {
 		out = append(out, "it is not known since when "+what+" wait, so that starts over at its next start")
 	case v.releases.Early(time.Now()):
 		out = append(out, what+" run at once until "+day(v.releases.Since)+", because a clock was wrong; if that date is not right, run mcpstet guard on "+id)
+	case v.releases.Known != nil && v.releases.Known.Undated:
+		out = append(out, "some "+what+" can run at once, because your npm registry does not say of each one when it came out")
 	case v.perhaps():
 		out = append(out, what+" run after 14 days, if your npm registry says when they came out")
 	default:
+		if w, ok := v.tooYoung(); ok {
+			name, text := waits(w)
+			out = append(out, name+" "+text+"; to take it now, run mcpstet guard update "+id)
+			break
+		}
 		out = append(out, what+" run after 14 days")
+	}
+	if v.waits && v.start.Node() {
+		out = append(out, v.lookup()...)
 	}
 	if v.start.Remote {
 		out = append(out, "it connects to a remote server, which can change at any time")
@@ -741,13 +799,75 @@ func (v newVersions) lines(id string) []string {
 	return out
 }
 
+// waits says how long a release waits, after its name.
+func waits(w guard.Waiting) (name, text string) {
+	day := "2 January"
+	if until := w.Until.Local(); until.Year() != time.Now().Year() && until.Sub(time.Now()) > 60*24*time.Hour {
+		day += " 2006"
+	}
+	return strings.TrimSpace(w.Package + " " + w.Version), "waits until " + w.Until.Local().Format(day)
+}
+
+// skipped says why a security fix did not wait, after its version.
+const skipped = "did not wait, because it fixes a known security hole"
+
+// lookup says what npm said about the packages, as far as it matters.
+func (v newVersions) lookup() []string {
+	var out []string
+	r, now := v.releases, time.Now()
+	if f, ok := r.Skipped(now); ok {
+		out = append(out, f.Version+" "+skipped)
+	}
+	if v.private && !v.noLookup {
+		out = append(out, "npm is not asked about security fixes from this folder, because the server has npm settings of its own here")
+	}
+	switch k := r.Known; {
+	case v.noLookup:
+		return append(out, "npm is not asked about security fixes, so they wait too")
+	case k == nil && r.Asked.IsZero():
+		// It was not asked yet.
+	case k == nil:
+		out = append(out, "newest version not known, because npm did not say it when it was last asked")
+	default:
+		if k.NoAudit {
+			out = append(out, "npm could not say whether it has a known security hole, so a fix waits too")
+		}
+		for _, h := range k.Holes {
+			switch {
+			case h.Waits == guard.WaitsOld:
+				out = append(out, h.Version+" has a known security hole; "+h.Fix+" fixes it, but waits, because the hole was known already when MCPstet first saw this version")
+			case h.Waits == guard.WaitsTest:
+				out = append(out, h.Version+" has a known security hole; "+h.Fix+" fixes it, but waits, because "+h.Version+" is a test version")
+			case h.Waits == guard.WaitsRival:
+				out = append(out, h.Version+" has a known security hole; "+h.Fix+" fixes it, but waits, because another new version came out before it")
+			case h.Waits == guard.WaitsAgain:
+				out = append(out, h.Version+" has a known security hole; "+h.Fix+" fixes it, but waits, because an earlier fix for the same hole did not")
+			case slices.ContainsFunc(r.Fixed, func(f guard.Fixed) bool { return f.Version == h.Fix }):
+				// Said above.
+			case h.Fix == "":
+				out = append(out, h.Version+" has a known security hole, and no fixed version is named")
+			case v.start.Loose == "":
+				out = append(out, h.Version+" has a known security hole; "+h.Fix+" fixes it, but your settings name the version")
+			default:
+				out = append(out, h.Version+" has a known security hole; "+h.Fix+" fixes it, but npm does not take it for this command")
+			}
+		}
+		if k.Others > 0 {
+			out = append(out, plural(k.Others, "package")+" that it uses "+map[bool]string{true: "has", false: "have"}[k.Others == 1]+" a known security hole")
+		}
+	}
+	return out
+}
+
 // sayNewVersions says what happens from now on to the packages of servers that
 // were just protected.
-func (a app) sayNewVersions(servers []configured) {
+func (a app) sayNewVersions(servers []configured, noLookup bool) {
 	var wait, perhaps, atOnce []string
+	asks := false
 	for _, s := range servers {
 		v := newVersionsOf(s)
 		label := labelOf(s.Server)
+		asks = asks || v.waits && v.start.Node() && !noLookup && !v.noLookup && !v.private
 		if v.perhaps() && !slices.Contains(perhaps, label) {
 			perhaps = append(perhaps, label)
 		}
@@ -760,6 +880,9 @@ func (a app) sayNewVersions(servers []configured) {
 	}
 	if len(wait) > 0 {
 		a.say("From now on, new versions of %s wait 14 days.\n  To take one sooner: mcpstet guard update <server>\n", together(wait))
+	}
+	if asks {
+		a.say("  A named fix for a security hole does not wait. For that, your npm asks its\n  registry once a day. To leave that out: mcpstet guard on --no-lookup\n")
 	}
 	if len(perhaps) > 0 {
 		a.say("  For %s, this needs a registry that says when each version came out.\n  Yours may not be npm's public one, and MCPstet has not checked it.\n", together(perhaps))
@@ -801,11 +924,22 @@ func (a app) guardUpdate(c computer, in guardInput) (int, error) {
 			a.say("New versions of %s do not wait. It takes the newest one at each start.\n", label)
 			continue
 		}
-		if err := a.takeNewest(s, v.releases); err != nil {
+		// The version that guard status names, or else the newest one, whatever
+		// that is.
+		w, known := v.tooYoung()
+		if known {
+			err = takeVersion(s.ID, w)
+		} else {
+			err = a.takeNewest(s, v.releases)
+		}
+		if err != nil {
 			code = a.oneFailed(s.Name, failed(err), code)
 			continue
 		}
-		if v.start.Loose == "" {
+		if known {
+			name, _ := waits(w)
+			a.say("%s uses %s from its next start on. Later ones wait 14 days again.\n", label, name)
+		} else if v.start.Loose == "" {
 			a.say("%s stays at the version in your settings, and takes the newest versions of what it uses at its next start.\n", label)
 		} else {
 			a.say("%s takes its newest version at its next start. Later ones wait 14 days again.\n", label)
@@ -818,6 +952,16 @@ func (a app) guardUpdate(c computer, in guardInput) (int, error) {
 		a.say("To use it, %s\n", restart(app))
 	}
 	return code, nil
+}
+
+// takeVersion lets a version run that the person was shown.
+func takeVersion(id string, w guard.Waiting) error {
+	store, err := guard.Open(id)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	return store.Take(w)
 }
 
 func (a app) takeNewest(s configured, r guard.Releases) error {

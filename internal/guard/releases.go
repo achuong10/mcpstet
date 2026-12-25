@@ -37,7 +37,8 @@ var datedNPM, agingNPM = [2]int{7, 0}, [2]int{11, 10}
 // Why the start date of a server is what it is.
 const (
 	SinceOn      = "on"      // the guard was put in front
-	SinceUpdate  = "update"  // the user asked for the newest release
+	SinceUpdate  = "update"  // the user asked for a release that waited
+	SinceFix     = "fix"     // a security fix of the package came out
 	SinceCommand = "command" // another package or version was started
 	SinceMissing = "missing" // no date was saved, or it could not be used
 )
@@ -61,6 +62,17 @@ type Releases struct {
 	NPM            string   `json:"npm,omitzero"`
 	Settings       []string `json:"settings,omitzero"`
 	PublicRegistry bool     `json:"publicRegistry,omitzero"`
+	// Asked is when npm was last asked about the packages, and Trying when a
+	// session began to. Known is what it said, or nil if it said nothing.
+	Asked  time.Time `json:"asked,omitzero"`
+	Trying time.Time `json:"trying,omitzero"`
+	Known  *Known    `json:"known,omitzero"`
+	// Used is what npm took at the last question, if it answered that in full and
+	// the start date is still the same.
+	Used *Used `json:"used,omitzero"`
+	// Fixed are the security fixes that moved the start date, the last one at
+	// the end.
+	Fixed []Fixed `json:"fixed,omitzero"`
 }
 
 type releasesDocument struct {
@@ -92,13 +104,17 @@ func (s *Store) SetReleases(r Releases) error {
 }
 
 // ReviewedReleases saves what counted while a person read the tools. was is what
-// was saved when the reading began. A guard update since then stays.
+// was saved when the reading began. A guard update since then stays, and what
+// npm said.
 func (s *Store) ReviewedReleases(was *Releases, r Releases) error {
 	_, err := s.changeReleases(func(now *Releases) (Releases, bool) {
-		moved := now != nil && (was == nil || !now.Since.Equal(was.Since))
-		if moved && now.Program == r.Program && slices.Equal(now.Packages, r.Packages) && now.Since.After(r.Since) {
+		if now == nil || now.Program != r.Program || !slices.Equal(now.Packages, r.Packages) {
+			return r, true
+		}
+		if moved := was == nil || !now.Since.Equal(was.Since); moved && now.Since.After(r.Since) {
 			r.Since, r.Why = now.Since, now.Why
 		}
+		r.Asked, r.Trying, r.Known, r.Used, r.Fixed = now.Asked, now.Trying, now.Known, now.Used, now.Fixed
 		return r, true
 	})
 	return err
@@ -116,6 +132,10 @@ func (s *Store) changeReleases(change func(now *Releases) (Releases, bool)) (Rel
 	r, changed := change(now)
 	if !changed {
 		return r, nil
+	}
+	if now != nil && !now.Since.Equal(r.Since) {
+		// Another date brings other versions, which nobody has seen yet.
+		r.Used = nil
 	}
 	data, err := display.Marshal(releasesDocument{releasesFormat, s.id, r}, baseline.MaxBytes)
 	if err != nil {
@@ -441,6 +461,16 @@ func (s *session) dated(l Launch) []string {
 		s.note("%s: new releases do not wait before %s, because a clock was wrong; if that date is not right, run mcpstet guard on %s", s.ID, r.Since.Format("2 January 2006"), s.ID)
 	}
 	d := l.Dated(r, now)
-	s.date = d.Date
+	if s.date = d.Date; (d.Date.IsZero() || s.NoLookup) && r.Known != nil {
+		// Nothing waits any more, or nobody asks any more what does.
+		s.store.changeReleases(func(r *Releases) (Releases, bool) {
+			if r == nil {
+				return Releases{}, false
+			}
+			out := *r
+			out.Known, out.Used, out.Asked = nil, nil, time.Time{}
+			return out, true
+		})
+	}
 	return d.Command
 }

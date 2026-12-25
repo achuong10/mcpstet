@@ -96,7 +96,7 @@ func TestFindEveryApp(t *testing.T) {
 		if s.App != apps[i] {
 			t.Errorf("%s has app %s", s.Title, s.App)
 		}
-		if err := s.Protect(s.Servers[0], program, false); err != nil {
+		if err := s.Protect(s.Servers[0], program, Options{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -194,7 +194,7 @@ func TestSharedCursorServers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Protect(s.Servers[1], program, false); err != nil {
+	if err := s.Protect(s.Servers[1], program, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	found := c.finds(c.project, "Cursor:own", "Cursor:far", "Cursor:team")
@@ -243,7 +243,7 @@ func TestCursorVariables(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 		// The settings keep the text for Cursor to fill in.
-		if err := s.Protect(s.Servers[0], program, false); err != nil {
+		if err := s.Protect(s.Servers[0], program, Options{}); err != nil {
 			t.Fatal(err)
 		}
 		if data, _ := os.ReadFile(c.cursor()); !strings.Contains(string(data), `"`+name+`"`) {

@@ -151,7 +151,7 @@ A screen that differs each time it is loaded is held each time. That should be r
 
 ## The proxy (built)
 
-The client starts `mcpstet guard run --id <id> -- <original command>` instead of the server. That process starts the server and passes messages between the two, one JSON object per line. It has no network access of its own, and it ends with the session.
+The client starts `mcpstet guard run --id <id> -- <original command>` instead of the server. That process starts the server and passes messages between the two, one JSON object per line. It has no network access of its own, and it ends with the session. For a server that starts with `npx`, it runs the user's npm once a day in the background, which [asks its registry](v0.2/checked.md#security-fixes-do-not-wait-built) about versions and security holes.
 
 | Message | What the proxy does |
 | --- | --- |
@@ -253,7 +253,7 @@ Any other answer leaves everything held. `guard on <server>` for a protected ser
 - `held.json` records when the last one was shown, also after a review has emptied it. A client can end a session before the notification is out, or it can fail. Then the next session sends it. Two sessions that freeze something at the same moment can each send one.
 - The text is fixed apart from a count and the id. No text from a server is ever passed to a notification command.
 - Use what the system has: PowerShell toast on Windows, `osascript` on macOS, `notify-send` on Linux. Give it 5 seconds. A failure is noted on stderr and changes nothing else.
-- `guard on --no-notify` turns them off for the servers it protects, by adding the option to their `guard run` entry.
+- `guard on --no-notify` turns them off for the servers it protects, by adding the option to their `guard run` entry. `--no-lookup` works in the same way for the [daily question to npm](v0.2/checked.md#security-fixes-do-not-wait-built). Both stay when `guard on` runs again for the server, until `guard off`.
 - Everything new that is held is also noted on stderr with its count, and `guard status` always shows it.
 
 ## Rules and limits (built)
@@ -282,7 +282,7 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 | `changes.lock` | Empty. Locked while `found.json` or `held.json` is read and replaced, and while `guard review` writes an approval and takes it out of the held changes, so sessions that are open at once lose none of their entries. After 2 seconds of waiting, both count as not writable, but something newly frozen is saved without the lock, unless the file was replaced since it was read, and then once more with it. Whoever gets the lock removes temporary files of `found.json` that a killed program left | `guard run`, `guard on`, `guard review` |
 | `screens.json` | `formatVersion` 1, `server` and `screens`: `uri`, `sha256`, `bytes` and the three address lists | `guard on`, `guard review` |
 | `held.json` | `formatVersion` 1, `server`, `notified` with the time of the last notification, `tools` as baseline records, `definitions` and `screens` as above, and `instructions` only when they are held: the new text, or null if they are gone. Each item has `since`, the time when exactly this content was first seen, and the instructions have `instructionsSince`. `serverVersion` is the version of the session that last sent something that waits | `guard run` adds and removes. `guard on` and `guard review` clear. If `notified` is less than 7 days old, the file stays without items |
-| `releases.json` | `formatVersion` 1, `server`, `program` and `packages` as the command names them, `since` and `why`: the [start date](v0.2/checked.md#new-releases-wait-built) and how it came about, `undated` if the user agreed to do without a date or npm is too old for one, and what `guard on` asked npm: its version as `npm`, its settings files as `settings`, and `publicRegistry`, true if it gets the packages from npm's public registry | `guard on`, `guard update`. `guard run` if it is missing or damaged, or if the program or a package in the command changed |
+| `releases.json` | `formatVersion` 1, `server`, `program` and `packages` as the command names them, `since` and `why`: the [start date](v0.2/checked.md#new-releases-wait-built) and how it came about, `undated` if the user agreed to do without a date or npm is too old for one, and what `guard on` asked npm: its version as `npm`, its settings files as `settings`, and `publicRegistry`, true if it gets the packages from npm's public registry. From the daily question: `asked` and `trying`, when npm was asked last and when a session began to, `known`, what it said about versions and holes, `used`, which versions it took and which entries about holes there were when it first took them, missing from the beginning of a question until its full answer, and `fixed`, the security fixes that moved the start date | `guard on`, `guard update`, `Update now` in `guard review`. `guard run` if it is missing or damaged, if the program or a package in the command changed, and for the daily question |
 
 - Write each file to a temporary name, then rename it.
 - Each session saves only its own changes to `held.json`: what it holds now is added, and what it no longer holds is removed. Items of other sessions stay. If two sessions hold different versions of one item, the later one is saved, unless the earlier one is frozen.
@@ -296,14 +296,14 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 
 | Command | Options | Writes |
 | --- | --- | --- |
-| `guard on [server...]` (change 2) | `--app`, `--config`, `--timeout <seconds>`, `--no-notify`, `--terminal` | Approvals, client settings |
-| `guard update <server...>` | `--app`, `--config` | The start date, so that the newest release starts next time |
+| `guard on [server...]` (change 2) | `--app`, `--config`, `--timeout <seconds>`, `--no-notify`, `--no-lookup`, `--terminal` | Approvals, client settings |
+| `guard update <server...>` | `--app`, `--config` | The start date, so that the version that waits starts next time, or the newest one if none is known |
 | `guard off [server...]` | `--app`, `--config`, `--all` | Client settings. Approvals are kept |
-| `guard review [server]` | `--seen`, with a server; `--terminal` | Approvals |
+| `guard review [server]` | `--seen`, with a server; `--terminal` | Approvals. The start date, with `Update now` |
 | `guard status` | `--app`, `--config`, `--json` | Never |
 | `guard agent on` | `--app`, `--text` | Client settings: an entry called `mcpstet` |
 | `guard agent off` | `--app` | Client settings |
-| `guard run` | `--id`, `--shared <sha256>`, `--no-notify`, `--` | Held changes, and a start date that is missing. Used by the client, not by people |
+| `guard run` | `--id`, `--shared <sha256>`, `--no-notify`, `--no-lookup`, `--` | Held changes, a start date that is missing or that a security fix moves, and what npm said. Used by the client, not by people |
 | `mcp` | `--text`, `--new-list` | Never. [Tools for the user's agent](v0.2/reviewer.md#tools-for-the-users-agent-built-without-the-verdict-and-mcpstet_hold). Used by the client, not by people |
 
 `guard on`, `guard review` and `guard agent on` need an interactive terminal, and no option skips the question. The review itself opens [in the browser](v0.2/page.md#when-the-page-opens), or in the terminal with `--terminal`. `guard off` without a server or `--all` is an error.
@@ -312,7 +312,7 @@ Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard sta
 
 `guard status --json` prints one object with `formatVersion` 1 and `servers`. Each has `app` (`claude-code`, `claude-desktop`, `cursor` or `file`), `id` (absent if not protected), `name`, `state` (`protected`, `waiting`, `frozen` or `not protected`), `partly` (true or false), `held` as a count of all that waits or is frozen, `frozen` as a count of those that are frozen, `seenNotReviewed` as a count, `approvedVersion` and `waitingVersion` if the server gave a version that is known, and `reason` when there is something else to say. If the approvals cannot be read, `state` is `frozen` with a `reason`, because the server does not start.
 
-**The offline promise.** `snapshot`, `verify`, `diff` and `approve` still never start or contact a server. Of the packages about servers, only `internal/guard` may import `os/exec`, only `cmd/mcpstet/guard.go` and `review.go` may import `internal/guard`, `internal/gate` imports neither `os` nor `internal/guard`, and only `internal/page/page.go` may import `net` and `net/http`, to serve a review to this computer. `internal/page/browser.go` may also import `os/exec`, to open the browser. `internal/agent` and all that it imports have no way to a file, a program or the network, and what `mcpstet mcp` calls in `cmd/mcpstet` can only read.
+**The offline promise.** `snapshot`, `verify`, `diff` and `approve` still never start or contact a server, or run npm. Of the packages about servers, only `internal/guard` may import `os/exec`, only `cmd/mcpstet/guard.go` and `review.go` may import `internal/guard`, `internal/gate` imports neither `os` nor `internal/guard`, and only `internal/page/page.go` may import `net` and `net/http`, to serve a review to this computer. `internal/page/browser.go` may also import `os/exec`, to open the browser. `internal/agent` and all that it imports have no way to a file, a program or the network, and what `mcpstet mcp` calls in `cmd/mcpstet` can only read.
 
 ## Failure handling (built)
 
@@ -324,6 +324,7 @@ Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard sta
 | `guard on` cannot start or read one server | The reason and the server's last 20 stderr lines. It goes on with the others and exits 3 | That server is unchanged and unprotected |
 | No release of a server is old enough, or its registry gives no dates | The client shows the server as failed. Its log has the program's own reason and names `guard on <server>`, which asks before it tries a newer release or no date | The start date stays |
 | `releases.json` is missing or damaged | A line in `guard status` | The start date is the moment of the next start |
+| npm is missing, offline or too slow for the daily question | `newest version not known` in `guard status`, or that npm could not say whether there is a hole | The server starts as usual, and security fixes wait like every release. It is asked again a day later |
 | `guard on` saved approvals but could not change the settings | The reason, and that the server is not protected yet | Running it again is safe |
 | Claude Code overwrote the settings change | `guard status` shows the server as not protected | Running `guard on` again is safe |
 | The `mcpstet` file was moved or deleted | The client cannot start the server | Run `guard on` from the new location, or edit the entry by hand. The README says to run `guard off --all` before uninstalling |
@@ -334,7 +335,7 @@ The server is untrusted, and so are its tool list, instructions and every messag
 
 **Not protected against:**
 
-- **A server that turns bad without changing its tool list.** This is a known kind of attack. For most servers that start with `npx` or `uvx`, new releases [wait 14 days](v0.2/checked.md#new-releases-wait-built), in which others can find a bad one. `unpinned-package` warns where they do not. It is also why calls to a tool with a waiting change work: refusing them would not stop such a server.
+- **A server that turns bad without changing its tool list.** This is a known kind of attack. For most servers that start with `npx` or `uvx`, new releases [wait 14 days](v0.2/checked.md#new-releases-wait-built), in which others can find a bad one. `unpinned-package` warns where they do not. Someone who can publish the package can also publish the version that an entry about a hole names, if it is not out yet, and it then does not wait. Its texts are still checked. It is also why calls to a tool with a waiting change work: refusing them would not stop such a server.
 - **What a server does with a call while a change waits.** The AI sees the approved text, but the server may already do what the new text says.
 - **A hostile server after a tool was frozen.** It keeps running, and its other approved tools can be called.
 - **Two rare ways in which a frozen tool can be called without a review.** If the dangerous versions of one server are too large for `held.json` together (64 MiB, escaped), the largest are not saved, so only the session that saw them refuses calls. And if a session had to save without the lock while another program wrote an older file, other sessions can allow calls until the first one saves again, normally after a second, or not at all if it is killed before that.

@@ -260,6 +260,13 @@ func TestStricterThatCannotBeTrusted(t *testing.T) {
 		{"repaired", `{"minLength":-1}`, `{"minLength":5}`},
 		{"broken elsewhere", `{"minLength":1,"$defs":{"x":{"enum":[1,1.0]}}}`, `{"minLength":5,"$defs":{"x":{"enum":[1,1.0]}}}`},
 		{"broken input", `{"properties":{"a":{"minLength":1},"b":5}}`, `{"properties":{"a":{"minLength":5},"b":5}}`},
+		{"an empty list of items is gone", `{"additionalProperties":{"items":[]}}`, `{"additionalProperties":false}`},
+		{"a broken item is gone", `{"additionalProperties":{"items":[{},5]}}`, `{"additionalProperties":false}`},
+		{"an empty anyOf is gone", `{"additionalProperties":{"anyOf":[]}}`, `{"additionalProperties":false}`},
+		{"an anyOf without a list is gone", `{"additionalProperties":{"anyOf":{}}}`, `{"additionalProperties":false}`},
+		{"a broken allOf is gone", `{"additionalProperties":{"allOf":[{},5]}}`, `{"additionalProperties":false}`},
+		{"a not with a number is gone", `{"additionalProperties":{"not":5}}`, `{"additionalProperties":false}`},
+		{"a not with a list is gone", `{"additionalProperties":{"not":[{}]}}`, `{"additionalProperties":false}`},
 		{"a broken input is gone", `{"properties":{"a":{"pattern":"("}},"additionalProperties":false}`, `{"properties":{},"additionalProperties":false}`},
 		{"a pattern that clients read differently", `{"minLength":1,"pattern":"(?i)a"}`, `{"minLength":5,"pattern":"(?i)a"}`},
 		{"an escape that clients read differently", `{"minLength":1,"pattern":"\\pL"}`, `{"minLength":5,"pattern":"\\pL"}`},
@@ -276,6 +283,12 @@ func TestStricterThatCannotBeTrusted(t *testing.T) {
 		got = slices.DeleteFunc(got, func(k Kind) bool { return k == Text })
 		if slices.ContainsFunc(got, func(k Kind) bool { return k != Unclear }) || len(got) == 0 {
 			t.Errorf("%s: got %v", tc.name, got)
+		}
+	}
+	for _, inside := range []string{`"items":{}`, `"items":[{}]`, `"items":true`, `"anyOf":[{},true]`, `"not":{}`, `"not":false`} {
+		got := kinds(change(t, schema(`{"additionalProperties":{`+inside+`}}`), schema(`{"additionalProperties":false}`)))
+		if !slices.Equal(got, []Kind{AcceptsLess}) {
+			t.Errorf("%s: got %v", inside, got)
 		}
 	}
 	for _, draft := range []string{"http://json-schema.org/draft-06/schema#", "http://json-schema.org/draft-07/schema#", "https://json-schema.org/draft/2019-09/schema", "https://json-schema.org/draft/2020-12/schema"} {

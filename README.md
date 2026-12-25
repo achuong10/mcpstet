@@ -95,9 +95,16 @@ with this review. [docs/EVALUATION.md](docs/EVALUATION.md) has all results and e
   server can turn bad without changing a word of that. So a changed tool can still be called
   while its new text waits for you. For servers that start with `npx` or `uvx`, the guard
   therefore lets a new version run only 14 days after its release, so that others can find a
-  bad one first. `mcpstet guard update <server>` takes the newest one now, for example for a
-  security fix. A limit that you set in npm or uv yourself is left alone. Where versions cannot
-  wait, as with `bunx`, or where that is not sure, `guard on` and `guard status` say so.
+  bad one first. `mcpstet guard update <server>` takes a waiting one now. A limit that you set
+  in npm or uv yourself is left alone. Where versions cannot wait, as with `bunx`, or where that
+  is not sure, `guard on` and `guard status` say so.
+- **It does not know every security hole.** For servers that start with `npx`, your own npm asks
+  its registry once a day what is new and which known holes there are. If a new hole
+  in the version you use becomes known, its fix does not wait, if the entry about the hole
+  names the fixed version. Holes in the packages that a server uses are only shown. npm sends
+  the names and versions of the server and of those packages, as it also does when it installs
+  them. To leave the question out, use `mcpstet guard on --no-lookup`. Then fixes wait too, as
+  they do with `uvx`.
 - **It does not cover remote servers,** plugin servers, claude.ai connectors and Claude
   Desktop extensions. Prompts and resources are not compared.
 - **It cannot list every hidden tool.** Some servers offer only a few tools that find and run

@@ -57,6 +57,9 @@ func waitingList() List {
 		{Level: display.LevelLook, Rows: []Row{row("g", "github", "2 tools are new"), row("h", "hub", "1 tool is new")}},
 		{Level: display.LevelNone, Rows: []Row{row("d", "docs", "New wording in %q", "read"), row("f", "files", "1 tool changed"),
 			NewRow("s", "search", display.Sentence{Text: "1 tool changed"}, "v-s", "Keeps waiting")}},
+	}, Versions: []Version{
+		{ID: "w", Server: "wiki", Name: "1.3.0", Text: "waits until 7 January", Version: "v-w", Waits: true},
+		{ID: "p", Server: "pages", Name: "2.0.1", Text: "did not wait", Version: "v-p"},
 	}}
 }
 
@@ -70,9 +73,10 @@ func TestPickFromTheList(t *testing.T) {
 		body map[string]any
 		want Choice
 	}{
-		"look":  {map[string]any{"look": pick("g")}, Choice{Row: "g"}},
-		"all":   {map[string]any{"all": []any{pick("d"), pick("f")}}, Choice{All: []string{"d", "f"}}},
-		"later": {map[string]any{}, Choice{}},
+		"look":   {map[string]any{"look": pick("g")}, Choice{Row: "g"}},
+		"all":    {map[string]any{"all": []any{pick("d"), pick("f")}}, Choice{All: []string{"d", "f"}}},
+		"update": {map[string]any{"update": pick("w")}, Choice{Update: "w"}},
+		"later":  {map[string]any{}, Choice{}},
 	} {
 		id, chosen := b.choose(t.Context(), waitingList())
 		if s := b.state("0"); s.Kind != "list" || s.Review != id {
@@ -102,12 +106,20 @@ func TestPickFromTheList(t *testing.T) {
 			"all in another order":   {"all": []any{pick("f"), pick("d")}},
 			"all with a decided one": {"all": []any{pick("d"), pick("s")}},
 			"none":                   {"all": []any{}},
+			"another release":        {"update": other("w", "v-p")},
+			"one that did not wait":  {"update": pick("p")},
+			"an update of a change":  {"update": pick("g")},
+			"a look at a version":    {"look": pick("w")},
+			"all and a version":      {"all": []any{pick("d"), pick("f"), pick("w")}},
 		} {
 			if code, body := b.pick(id, bad); code != http.StatusConflict || body != "version" {
 				t.Errorf("%s: %d %s", what, code, body)
 			}
 		}
 		if code, body := b.pick(id, map[string]any{"look": pick("g"), "all": []any{pick("d"), pick("f")}}); code != http.StatusBadRequest {
+			t.Error(code, body)
+		}
+		if code, body := b.pick(id, map[string]any{"update": pick("w"), "all": []any{pick("d"), pick("f")}}); code != http.StatusBadRequest {
 			t.Error(code, body)
 		}
 		select {
@@ -120,7 +132,7 @@ func TestPickFromTheList(t *testing.T) {
 			t.Fatal(name, code, body)
 		}
 		got := <-chosen
-		if got.err != nil || got.Row != c.want.Row || strings.Join(got.All, " ") != strings.Join(c.want.All, " ") {
+		if got.err != nil || got.Row != c.want.Row || got.Update != c.want.Update || strings.Join(got.All, " ") != strings.Join(c.want.All, " ") {
 			t.Errorf("%s: %+v", name, got)
 		}
 		// It counts once.

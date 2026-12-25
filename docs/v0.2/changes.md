@@ -257,3 +257,18 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - A `guard update` during a review of the same server stays.
   - Open, and only 9g can solve it: npm does not always stay with the version in use. See [what stays open](checked.md#what-stays-open).
   - With a limit of the user's own, the first review no longer says that the newest version always runs.
+- Change 38, 2026-12-25: small gaps found while building step 9g, each settled closest to [checked](checked.md).
+  - A date moves to a fix only if npm then takes exactly the version that the entry names. The design let everything in that was released before the fix.
+  - An independent review found that an hour-old release could still pass as a fix: with an old entry whose fix was never published, and npm led to a version with that hole by a tag or a deprecation. Two rules that tried to see whether npm was led there had gaps too. Now a hole has to be news: MCPstet saves which version npm took and which entries there were, and only an entry that comes while that version is in use moves the date. The price is that a fix waits if its hole was known already when MCPstet first saw the version, if npm did not answer the question before, or if a test version is in use.
+  - A fix also waits if another young version without the hole, or one of another package in the command, came out before it, because a tag could name that one later.
+  - It also found that npm did not read its global settings file for the question, so that it could ask another registry than the server's start does, and that one folder with an `.npmrc` stopped the question for all others. Both are fixed.
+  - If the entry about a hole later names another fix, that one waits, because each entry moves the date once. `guard status` says so.
+  - The question also stays out if the command names a registry, a settings file or a folder for npm, not only if an `.npmrc` does.
+  - Every question has a folder and a `package.json` of its own. npm would otherwise take a folder above it, such as the home folder, for the project.
+  - `guard on` for a protected server keeps `--no-lookup`, and now also `--no-notify`, and says so. Before, it dropped them without a word. To change them, `guard off` comes first, and the text says that the newest version then runs at once.
+  - One decision still opens at once, without the list, also if a version waits.
+  - The user's AI gets the name of a version only if it has no other words than usual ones, such as `beta`. The name of a version can be a sentence.
+  - Where the registry does not say of each version when it came out, `guard status` says that some can run at once. If it does, new versions wait there too, and the text no longer has an `if`.
+  - After several decisions the page ends with `Done for now`. It said `All servers are reviewed`, also when changes were still waiting.
+  - The try of 9e with real servers is done. [What stays open](checked.md#what-stays-open) has its results, and what is new there.
+- Change 39, 2026-12-25: a fuzz run on GitHub found a wrong `accepts-less`. An empty list as the value of `items` is not valid in any draft, but counted as valid, so a change that repaired such a schema was said to accept less. The same went for broken values of `anyOf`, `allOf`, `oneOf`, `not` and the other keywords that hold schemas. Such a change is now `unclear`. Condition 5 in [review](review.md) names these keywords.

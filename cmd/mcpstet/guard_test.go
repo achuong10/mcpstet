@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // TestMain lets this test binary act as an MCP server that lists the tools in
@@ -231,6 +232,13 @@ func (l *log) String() string {
 // messages. It returns everything the client gets.
 func (d desk) connect(name string, messages ...string) outcome {
 	d.t.Helper()
+	return d.session(name, 0, nil, messages...)
+}
+
+// session is connect with a time after which npm is asked, and with something
+// to do before the app ends the session.
+func (d desk) session(name string, ask time.Duration, do func(), messages ...string) outcome {
+	d.t.Helper()
 	var doc struct {
 		MCPServers map[string]struct {
 			Command string   `json:"command"`
@@ -250,7 +258,7 @@ func (d desk) connect(name string, messages ...string) outcome {
 	var errs log
 	codes := make(chan int, 1)
 	go func() {
-		a := app{stdin: inR, stdout: outW, stderr: &errs, confirm: &typist{}}
+		a := app{stdin: inR, stdout: outW, stderr: &errs, confirm: &typist{}, askDelay: ask}
 		// No desktop notifications from tests.
 		args := slices.Insert(slices.Clone(server.Args), 2, "--no-notify")
 		code := a.run(args)
@@ -268,6 +276,9 @@ func (d desk) connect(name string, messages ...string) outcome {
 		if err != nil {
 			break
 		}
+	}
+	if do != nil {
+		do()
 	}
 	inW.Close()
 	io.Copy(&got, replies)

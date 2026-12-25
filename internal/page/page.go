@@ -486,6 +486,8 @@ func (p *Page) pick(w http.ResponseWriter, r *http.Request) {
 		Look *Pick `json:"look"`
 		// All are the rows to approve together.
 		All []Pick `json:"all"`
+		// Update is the version to take now.
+		Update *Pick `json:"update"`
 	}
 	if !read(w, r, &in) {
 		return
@@ -502,9 +504,15 @@ func (p *Page) pick(w http.ResponseWriter, r *http.Request) {
 	}
 	var choice Choice
 	switch {
-	case in.Look != nil && in.All != nil:
+	case in.Look != nil && in.All != nil, in.Update != nil && (in.Look != nil || in.All != nil):
 		refuse(w, http.StatusBadRequest, "unreadable")
 		return
+	case in.Update != nil:
+		if !now.list.waits(*in.Update) {
+			refuse(w, http.StatusConflict, "version")
+			return
+		}
+		choice.Update = in.Update.Row
 	case in.Look != nil:
 		if !now.list.open(*in.Look) {
 			refuse(w, http.StatusConflict, "version")

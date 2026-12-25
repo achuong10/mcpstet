@@ -30,6 +30,7 @@ func (facts) Servers() ([]agent.Server, []string, error) {
 	var list []agent.Server
 	for _, s := range c.servers() {
 		status := statusOf(s)
+		w, _ := newVersionsOf(s).tooYoung()
 		list = append(list, agent.Server{
 			ID: s.ID, App: s.from.App.String(), State: status.State,
 			Protected:  status.State != stateOpen,
@@ -37,6 +38,7 @@ func (facts) Servers() ([]agent.Server, []string, error) {
 			Waiting:    status.Held - status.Frozen, Frozen: status.Frozen,
 			Seen: status.SeenNotReviewed, Since: status.since,
 			Partly: status.Partly, Full: status.full, More: status.Reason != "",
+			Version: w.Version, Until: w.Until,
 		})
 	}
 	var unread []string

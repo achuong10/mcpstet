@@ -1,6 +1,6 @@
 # Updates without reading
 
-Status: designed on 2026-12-24. The user approved the plan, this design and its [mockup](checked-mockup.html) on 2026-12-24. An independent reviewer read it twice before, and what it found is worked in. Another review of the first step found that npm treats a date differently than this design assumed, which is worked in too. New releases wait is built, in [step 9e](slices.md#9e-new-releases-wait). The rest is not
+Status: designed on 2026-12-24. The user approved the plan, this design and its [mockup](checked-mockup.html) on 2026-12-24. An independent reviewer read it twice before, and what it found is worked in. Another review of the first step found that npm treats a date differently than this design assumed, which is worked in too. New releases wait is built, in [step 9e](slices.md#9e-new-releases-wait), and so are the security fixes and what waits, in [step 9g](slices.md#9g-security-fixes-and-what-waits). The AI check is not
 Owns: [decisions](decisions.md) 57 to 62; code: `internal/release`, `internal/reviewer`, `internal/gate`, `internal/guard`, `internal/page`
 Uses: [the AI reviewer](reviewer.md), [quiet](quiet.md), [the guard](../DESIGN-GUARD.md)
 
@@ -46,7 +46,7 @@ The start date moves only when
 
 - you choose `Update now`: to the release time of the version that the button named. `mcpstet guard update <server>` does the same. Where MCPstet does not know the newest version, as for `uvx`, it is the moment of the command;
 - the program, the package or the version in the command changed: to the first start with it. MCPstet stores and compares only these three, because the rest of a command can differ for each project and can hold secrets;
-- a security fix is out: to the release time of that fix, see [below](#security-fixes-do-not-wait).
+- a security fix is out: to the release time of that fix, see [below](#security-fixes-do-not-wait-built).
 
 `guard on` for a server that is protected already keeps the date and reads the tools with it. If the date is in the future, because a clock was wrong, it stays too, since a clock that is wrong now would otherwise take the version in use away. Then nothing waits, `guard status` says so, and `guard on <server>` sets a new one.
 
@@ -70,25 +70,29 @@ Where the table says `No`, `guard status` says that new versions run at once. Wi
 - **A server that cannot start with the date does not start without it.** Otherwise someone who removes the old versions could bring in a new one. The app's log says why, and names `mcpstet guard on <server>`. Only there, where a person is present, MCPstet tries without a date, for registries that give none, and asks first. If the date is older than today, it first asks about the newest release. `guard status` then says so. The yes holds for this package in any version, and for no other.
 - **MCPstet adds the date when it starts the server.** The settings file does not change, and `guard off` works as before.
 
-## Security fixes do not wait
+## Security fixes do not wait (built)
 
 This is for `npx` only. For `uvx` a fix waits up to 14 days, and `Update now` takes it earlier.
 
-At most once a day and in the background, MCPstet runs the user's own npm in an empty folder:
+At most once a day and in the background, MCPstet runs the user's own npm in new folders that it removes afterwards. A session first does so 10 seconds after its start. A session that ends does not wait for npm.
 
-1. `npm install --package-lock-only --ignore-scripts` with the date. It names the version in use and its dependencies. It downloads no server and runs no code of one.
-2. `npm audit --package-lock-only`. It says which of them have a known hole.
-3. `npm view`. It gives the versions with their dates.
+1. `npm view`. It gives the versions with their dates.
+2. `npm install --package-lock-only --ignore-scripts` with the date. It names the version in use and its dependencies. It downloads no server and runs no code of one. It takes no package from Git.
+3. `npm audit --package-lock-only`. It says which of them have a known hole.
+4. If the date is to move to a fix, the second question again, with that date.
 
-If the **server itself** has a known hole, and the entry about it names the release that fixes it, the start date moves to the release time of that one. This happens once for each hole. The new version still goes through the rules and the check.
+If a hole in the **server itself** becomes known, and the entry about it names the release that fixes it, the start date moves to the release time of that one. This happens once for each hole. If the same entry later names another fix, that one waits, and `guard status` says so. The new version still goes through the rules and the check.
 
 - **Only a named fix counts:** an entry for `all versions before 1.2.0` names 1.2.0. One for `all versions up to 1.1.0` names none. npm says `fix available` for both, because 1.2.0 is not on the list. Without this rule, a hijacker could publish 1.2.0 for a hole that nobody fixed, and it would skip the wait.
-- **What comes in with it:** everything released before the fix, also a young version of a dependency. Nothing released after it.
+- **The hole has to be news.** The date moves only if npm took the same version at an earlier question, and the entry was not there then. A hijacker could otherwise lead npm to a version with an old hole, by a tag or by taking versions back, and then publish the fix that the old entry names. They can use old entries, but not make a new one. So a fix waits up to 14 days if its hole was known already when MCPstet first saw the version, and `guard status` says so. That can happen when `guard on` is new, or when a version turns out to have a hole in the 14 days before it is used. After a question that npm did not answer in full, and after each new start date, the next answer counts as the first one, because another version can have been in use in between. While a test version is in use, every fix waits.
+- **Nothing else may come in with it.** If another version of the server without the hole, or a version of another package in the command, came out in the days that the date would skip, the fix waits. Whoever has the package could let a tag name that version later. Test versions and versions with the same hole do not count, because some packages have a new one every day. Such a version can come in that way.
+- **It has to be the fix that starts.** The date moves only if npm, asked with the new date, then takes exactly the version that the entry names.
+- **What comes in with it:** a young version of a dependency, if it was released before the fix. Nothing released after it.
 - **A hole in a dependency is only shown.** npm keeps a dependency that it has already, so another date would not fix it. Such holes are also frequent, and would switch the wait off for good.
 - **With an exact version** a hole is only shown too, and `guard status` names the fix. Another date cannot bring it.
-- **What is sent.** npm sends the names and versions of the server and its dependencies to the registry that you use. MCPstet itself still contacts nothing. If the server's folder, or one above it, has an `.npmrc` that is not the user's own one in the home folder, nothing is asked: its private packages could otherwise be looked up at the public registry. `mcpstet guard on --no-lookup` leaves it out everywhere. Without the question, fixes wait like every other release.
+- **What is sent.** npm sends the names and versions of the server and its dependencies to the registry that you use. MCPstet itself still contacts nothing. If the server's folder, or one above it, has an `.npmrc` that is not the user's own one in the home folder, nothing is asked from there: its private packages could otherwise be looked up at the public registry. A session of the same server in another folder can still ask. The same holds if the command names a registry, a settings file or a folder for npm. `mcpstet guard on --no-lookup` leaves it out everywhere, and stays when `guard on` runs again. Without the question, fixes wait like every other release.
 
-For a server without an exact version, the same answers say what waits: `1.3.0 waits until 7 January`, in `guard status`, in the list, and in `mcpstet_status` for the user's AI.
+For a server without an exact version, the same answers say what waits: `1.3.0 waits until 7 January`, in `guard status`, in the list, and in `mcpstet_status` for the user's AI. The AI gets the version only if it consists of numbers and a usual word such as `beta`. Where the command names a range, only npm knows which version is next, so nothing is named.
 
 ## The AI check
 
@@ -139,6 +143,7 @@ Turned off by you
 - **What the check let through is a decision of its own.** `Approve` for something else of the same server does not include it, and neither does `Approve all`.
 - **A tool that the check stopped** is `Worth a look`. Its summary says why in a fixed sentence, such as `The AI check says: it also sends data out`, and the page marks the words that the check named.
 - **No new notification.** Only something frozen notifies, as today.
+- **Only one decision opens at once,** without the list, also if a version waits. A version needs nobody.
 - `guard status` exits 1 only if something waits for a person or is frozen. What the check let through, and a version that waits, do not count.
 
 ## What was tested
@@ -183,7 +188,7 @@ On 2026-12-24, with throwaway programs that are not in the repository and made-u
 | The bad release waits 14 days before it does anything | It passes. The rules and the check still read its texts |
 | An order is split over tools or over updates | The check sees all of them together, and again if the server mixes texts that passed at different times |
 | Many updates, each a little further | Each run compares with the version that a person approved |
-| A hijacked release poses as the fix of a real hole | It has to have exactly the number that the entry names as the fix. Then the real fix is not out yet, which is rare |
+| A hijacked release poses as the fix of a real hole | It has to have exactly the number that the entry names as the fix, and the entry has to be newer than the use of the version that has the hole. Then the real fix is not out yet, which is rare |
 | A made-up entry about a hole | The registry's database is reviewed by its operator, not written by the package's author |
 | The old versions are removed, so that only the new one is left | The server does not start. MCPstet does not try without the date |
 | A new text at each start, to use up the user's plan | 5 runs in 24 hours. After that it waits |
@@ -254,10 +259,11 @@ No test asks a real registry or a real model. The made-up registries of the expe
 - **npm does not always stay with the version in use.** The date keeps newer releases out, but npm then picks for itself. This was tried with npm 11.
   - A server that has published only test versions, such as `1.0.0-beta.2`, does not start any more once the next one is out. The app's log says so, and `guard on` offers the newest release, or no date for good. In the recorded data, 59 of 5,190 npm servers have a test version as their current one, and only some of these have no other.
   - If a higher version was published beside the current one, such as 2.0.0 for early users, npm can take that one, once it is old enough. Its changes wait for the review like all others.
-  - A package named with `@latest` does better in both cases. The cure is to name the version in use in the command, which MCPstet knows only after 9g.
-- **Registries other than npm's public one.** 9g asks for the dates of all versions, and can then say whether they exist.
-- **How much slower a start gets.** With a date, npm loads the longer list of a package's versions. 9e measures it with real servers first.
-- **Starting without a network.** With npm 11 and a made-up registry, a server that had started once also started without a network, with the date. 9e checks it with real servers.
+  - A package named with `@latest` does better in both cases. The cure is to name the version in use in the command. Since 9g MCPstet knows it, but nobody has decided or built this yet.
+- **How much slower a start gets.** Measured on 2026-12-24 with one real server and npm 11: 1.4 seconds with and without a date. The first start after the version changes takes minutes, because npm installs it again, as it does without MCPstet. `guard on` can then hit its limit of 120 seconds, which `--timeout` raises. No server with `uvx` was tried.
+- **Starting without a network.** The same server started about 76 seconds late without a network, with and without a date. The wait is npm's own.
+- **A hole in the version that is in use, but not running.** The daily question asks about the version that the next start takes. A session that has been open since before the last move of the date can still run the one before it.
+- **npm behind a proxy.** npm gets no proxy from the variables, because they are not on the short list. With a proxy in npm's own settings it works. Otherwise `guard status` says `newest version not known`, and fixes wait.
 - **Dependencies in npm's cache.** If a fresh one is there already, npm 10 and 11 keep it. `uvx` does not.
 - **Known malware.** The registry's database also lists packages that are malware. Whether `npm audit` names them was not checked. If it does, a version in use that is listed should notify.
 - **How long and how much.** Nobody has measured a run of the check through Claude Code yet.

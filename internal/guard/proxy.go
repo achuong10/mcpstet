@@ -16,6 +16,7 @@ import (
 	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/display"
 	"github.com/achuong10/mcpstet/internal/gate"
+	"github.com/achuong10/mcpstet/internal/release"
 )
 
 const (
@@ -41,6 +42,10 @@ type Proxy struct {
 	Command []string
 	// Notify sends desktop notifications.
 	Notify bool
+	// NoLookup means that npm is not asked about new versions and security holes.
+	// AskDelay is for tests: when the first question starts, or zero.
+	NoLookup bool
+	AskDelay time.Duration
 
 	Stdin  io.Reader
 	Stdout io.Writer
@@ -128,7 +133,8 @@ func (p Proxy) Run() (int, error) {
 		return 0, fmt.Errorf("cannot read what is approved for %s (%w); run mcpstet guard on %s", p.ID, err, p.ID)
 	}
 	s.known, s.loads, s.was = s.state.Approved, s.state.LoadsTools(), s.state.Held
-	if s.server, err = start(launch{command: s.dated(Launch{Command: p.Command}), stderr: p.Stderr}); err != nil {
+	original := Launch{Command: p.Command}
+	if s.server, err = start(launch{command: s.dated(original), stderr: p.Stderr}); err != nil {
 		return 0, fmt.Errorf("cannot start the server: %w", err)
 	}
 	if p.Notify {
@@ -143,8 +149,20 @@ func (p Proxy) Run() (int, error) {
 	over := make(chan struct{})
 	defer close(over)
 	go s.watchFiles(fileCheck, over)
+	quit, asked := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(asked)
+		if !p.NoLookup && !s.date.IsZero() && release.Read(p.Command).Node() {
+			s.askDaily(original, quit)
+		}
+	}()
 	s.fromServer()
 	code := s.server.wait()
+	close(quit)
+	select {
+	case <-asked:
+	case <-time.After(stopGrace):
+	}
 	if !s.spoke && code != 0 && !s.date.IsZero() {
 		s.note("%s ended before it said anything. MCPstet lets it use only releases from before %s. If that is the reason, run mcpstet guard on %s", s.ID, s.date.Format("2 January 2006"), s.ID)
 	}

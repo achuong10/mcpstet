@@ -14,6 +14,24 @@ type List struct {
 	// Groups are in order, the most urgent first. Only the last level, the one
 	// where nothing unusual was found, can be approved together.
 	Groups []Group `json:"groups"`
+	// Versions are new versions of servers. They need nobody.
+	Versions []Version `json:"versions"`
+}
+
+// Version is a new version of a server that waits, or that did not have to.
+type Version struct {
+	// ID is made by the command and means nothing to the page.
+	ID     string `json:"id"`
+	Server string `json:"server"`
+	// Name is the version, which is untrusted, and Text goes on in fixed words.
+	Name string `json:"name"`
+	Text string `json:"text"`
+	// Version stands for exactly this release.
+	Version string `json:"version"`
+	// Waits means that it can be taken now.
+	Waits bool `json:"waits"`
+	// Decided says what happened to it in this run. Then it has no button.
+	Decided string `json:"decided"`
 }
 
 // Group is the rows of one level.
@@ -52,6 +70,8 @@ type Choice struct {
 	Row string
 	// All are the rows to approve together, as the page named them.
 	All []string
+	// Update is the version to take now.
+	Update string
 }
 
 // NewRow makes a row from the sentence that stands for it.
@@ -62,6 +82,12 @@ func NewRow(id, server string, text display.Sentence, version, decided string) R
 // offer fills in what can be approved together: the open rows of the level
 // without anything unusual, if there are at least two.
 func (l *List) offer() {
+	if l.Groups == nil {
+		l.Groups = []Group{}
+	}
+	if l.Versions == nil {
+		l.Versions = []Version{}
+	}
 	for i := range l.Groups {
 		g := &l.Groups[i]
 		g.Label, g.All = g.Level.Title(), []Pick{}
@@ -124,6 +150,16 @@ func (l *List) open(pick Pick) bool {
 			if same(r.ID, pick.Row) {
 				return r.Decided == "" && same(r.Version, pick.Version)
 			}
+		}
+	}
+	return false
+}
+
+// waits reports whether the list offers to take this version now.
+func (l *List) waits(pick Pick) bool {
+	for _, v := range l.Versions {
+		if same(v.ID, pick.Row) {
+			return v.Waits && same(v.Version, pick.Version)
 		}
 	}
 	return false

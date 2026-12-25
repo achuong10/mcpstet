@@ -186,6 +186,8 @@ type reviewing struct {
 	// done says what happened in this run, by key and version of a decision.
 	done  map[string]happened
 	order []string
+	// took says what happened to versions that were taken in this run.
+	took map[string]page.Version
 }
 
 // happened is a decision that was made in this run, for the list.
@@ -261,7 +263,7 @@ func (a app) guardReview(in guardInput) (int, error) {
 			return 0, invalid(fmt.Errorf("%d servers are named %s; use one of these instead: %s", len(chosen), name, strings.Join(chosen, ", ")))
 		}
 	}
-	r := &reviewing{app: a, ids: ids, chosen: chosen, failed: map[string]bool{}, done: map[string]happened{}}
+	r := &reviewing{app: a, ids: ids, chosen: chosen, failed: map[string]bool{}, done: map[string]happened{}, took: map[string]page.Version{}}
 	if in.seen {
 		id := chosen[0]
 		found, err := a.reviewSeen(id, r.labelOf(id), page.About{Command: page.GuardSeen, App: appName(appOf(id)), Number: 1, Of: 1})
@@ -278,13 +280,20 @@ func (a app) guardReview(in guardInput) (int, error) {
 	}
 
 	ds := r.load()
+	if len(ds) == 0 && len(in.servers) == 0 && r.code == exitOK && len(r.versions()) > 0 {
+		if a.tab == nil || a.tab.start == nil || r.onList(ds) {
+			a.sayList(r.list(ds))
+		}
+		return r.code, nil
+	}
 	if len(ds) == 0 {
 		if r.code == exitOK {
 			a.say("Nothing is waiting for a review.\n")
 		}
 		return r.code, nil
 	}
-	// One server, or one decision, needs no list.
+	// One server, or one decision, needs no list. A version that waits needs
+	// nobody, so it adds none.
 	if len(in.servers) == 0 && len(ds) > 1 {
 		if a.tab != nil && a.tab.start != nil {
 			if here := r.onList(ds); !here {
@@ -343,7 +352,10 @@ func (r *reviewing) list(ds []decision) page.List {
 			rows[o.level] = append(rows[o.level], page.NewRow(o.row(), o.label, o.text0(), o.version(), o.text))
 		}
 	}
+	l.Versions = r.versions()
 	switch {
+	case len(rows) == 0:
+		l.Title = "Nothing needs you."
 	case frozen == 0:
 		l.Title = "Nothing is frozen. These changes can wait."
 	case instructions:
@@ -374,6 +386,65 @@ func (r *reviewing) list(ds []decision) page.List {
 
 func (o happened) text0() display.Sentence { return o.decision.text }
 
+// versions are the new versions of the servers that wait, or that did not have
+// to. What was taken in this run stays, with what happened.
+func (r *reviewing) versions() []page.Version {
+	var out []page.Version
+	for _, s := range protectedHere() {
+		v := newVersionsOf(s)
+		if !v.waits || !slices.Contains(r.chosen, s.ID) {
+			continue
+		}
+		row := page.Version{ID: versionRow(s.ID, "waits"), Server: r.labelOf(s.ID)}
+		if w, ok := v.tooYoung(); ok {
+			row.Name, row.Text = waits(w)
+			row.Waits, row.Version = true, releaseRow(s.ID, w)
+			out = append(out, row)
+		} else if took, ok := r.took[row.ID]; ok {
+			out = append(out, took)
+		}
+		if f, ok := v.releases.Skipped(time.Now()); ok {
+			row.ID, row.Waits, row.Version = versionRow(s.ID, "fix"), false, ""
+			row.Name, row.Text = f.Version, skipped
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+func releaseRow(id string, w guard.Waiting) string {
+	return versionRow(id, w.Package, w.Version, w.Released.String())
+}
+
+// versionRow stands for a row, or for one release in it.
+func versionRow(parts ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(sum[:16])
+}
+
+// take lets a version run that the person was shown.
+func (r *reviewing) take(row page.Version) {
+	servers := protectedHere()
+	i := slices.IndexFunc(servers, func(s configured) bool { return versionRow(s.ID, "waits") == row.ID })
+	err := error(guard.ErrVersion)
+	if i >= 0 {
+		id := servers[i].ID
+		if w, ok := newVersionsOf(servers[i]).tooYoung(); ok && releaseRow(id, w) == row.Version {
+			err = takeVersion(id, w)
+		}
+	}
+	if err != nil {
+		r.code = r.oneFailed(row.Server, failed(err), r.code)
+		row.Decided = "Not taken: " + display.Line(err.Error())
+	} else {
+		row.Decided = "The next start uses " + row.Name + ". New texts still wait for your review"
+		r.say("%s uses %s from its next start on. What its tools say anew still waits for your\nreview. To use it, %s\n", display.Line(row.Server), display.Line(row.Name), restart(servers[i].from.App))
+		r.tab.say(row.Server+" uses "+row.Name+" from its next start on", "What its tools say anew still waits for your review.", "To use it, "+restart(servers[i].from.App))
+	}
+	row.Waits = false
+	r.took[row.ID] = row
+}
+
 func are(n int) string {
 	if n == 1 {
 		return " is "
@@ -394,12 +465,26 @@ func (a app) sayList(l page.List) {
 			a.say("  %-12s  %s\n", display.Line(row.Server), fmt.Sprintf(strings.ReplaceAll(row.Text.Text, "%q", "%s"), names...))
 		}
 	}
+	if len(l.Versions) > 0 {
+		a.say("\nNew versions\n")
+		for _, v := range l.Versions {
+			text := v.Decided
+			if text == "" {
+				text = display.Line(v.Name) + " " + v.Text
+			}
+			a.say("  %-12s  %s\n", display.Line(v.Server), text)
+			if v.Waits {
+				a.say("  %-12s  To take it now: mcpstet guard update %s\n", "", display.Line(v.Server))
+			}
+		}
+	}
 	a.say("\n")
 }
 
 // onList shows the list on the page until everything is decided or the person
 // is done. It reports whether the rest is to be asked in the terminal.
 func (r *reviewing) onList(ds []decision) (here bool) {
+	only := len(ds) == 0
 	for {
 		open := 0
 		rows := map[string]decision{}
@@ -409,7 +494,8 @@ func (r *reviewing) onList(ds []decision) (here bool) {
 				open++
 			}
 		}
-		if open == 0 {
+		versions := r.versions()
+		if open == 0 && (!only || !slices.ContainsFunc(versions, func(v page.Version) bool { return v.Waits }) && len(r.took) > 0) {
 			return false
 		}
 		if r.tab.start == nil {
@@ -440,6 +526,10 @@ func (r *reviewing) onList(ds []decision) (here bool) {
 					return false
 				}
 			}
+		case choice.Update != "":
+			if i := slices.IndexFunc(versions, func(v page.Version) bool { return v.ID == choice.Update }); i >= 0 {
+				r.take(versions[i])
+			}
 		case len(choice.All) > 0:
 			for _, row := range choice.All {
 				// As the list showed it. What came later is not part of it.
@@ -454,6 +544,10 @@ func (r *reviewing) onList(ds []decision) (here bool) {
 					r.code = r.oneFailed(d.label, err, r.code)
 				}
 			}
+		case open == 0:
+			r.say("Nothing needs you.\n")
+			r.tab.say("Nothing needs you", "Your AI keeps the tools that you approved.")
+			return false
 		default:
 			what := plural(open, "change") + " still wait"
 			if open == 1 {
@@ -493,7 +587,10 @@ func (r *reviewing) note(d decision, err error) {
 // wants to go on in the terminal.
 func (r *reviewing) chooseOnPage(l page.List, open int) (choice page.Choice, here bool, err error) {
 	what := plural(open, "change") + " wait for your review."
-	if open == 1 {
+	switch open {
+	case 0:
+		what = "Nothing needs you."
+	case 1:
 		what = "1 change waits for your review."
 	}
 	here, err = r.onPage(what+"\nThe list is open in your browser.", func(ctx context.Context, p *page.Page) error {
