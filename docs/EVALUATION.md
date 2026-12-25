@@ -56,13 +56,13 @@ Fewer rows do not show that people decide faster or better. That was not tested.
 
 ## Read by a person
 
-Not done yet. A person will read 100 changes, picked at random, and say for each whether the review on the page says what they want to know. The target is 90 of 100.
+Not done. A person was to read 100 changes, picked at random, and say for each whether the review on the page says what they want to know. That was stopped on 2026-12-23, because it took too long. Tests with attacks and a replay of the recorded changes take its place. They are not done yet.
 
-This is the second try. The first was about the terminal review, which said enough for 6 of 12 changes. So it was stopped, the page in the browser was built, and the person reads other changes with it. Those 12 answers are in [first-readings.jsonl](../eval/first-readings.jsonl).
+An earlier try was about the terminal review, which said enough for 6 of 12 changes. So it was stopped, and the page in the browser was built. Those 12 answers are in [first-readings.jsonl](../eval/first-readings.jsonl).
 
 ## Blocked changes
 
-Not judged yet. 21 of 17,760 changes were blocked. Even if every block were wrong, that is 0.12% of all changes. The target is under 0.5%.
+21 of 17,760 changes were blocked. The maintainer judged them, but the answers were lost before they were published, so there is no result on how many blocks were right. Even if every block were wrong, that is 0.12% of all changes. The target is under 0.5%.
 
 ## Planted attacks
 

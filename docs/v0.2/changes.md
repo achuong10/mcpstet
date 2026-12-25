@@ -84,7 +84,7 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - The commands to install with them stay out of the README until they worked on a clean computer, as Installing says.
 - Change 14, 2026-12-22: small gaps settled while preparing 4c, under change 3:
   - The published `results.json` is in Git, because it lists the `labelId` of every miss. `docs/EVALUATION.md` is written from it and from the answers, and a test fails if they differ.
-  - The verdicts are in `eval/verdicts.jsonl`, apart from the 100 labels, since the question is another one.
+  - The verdicts go in `eval/verdicts.jsonl`, apart from the 100 labels, since the question is another one.
   - `-read` asks the questions one by one. It shows the overview only after the reader typed what they want to know, and does not save those notes.
   - The page exists before the readings are done and says that they are missing. 4c stays open until then.
   - Shares of blocked and skipped changes are rounded up, not down.
@@ -142,7 +142,7 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - The README's picture is drawn from the page's own words and styles, and follows the light or dark mode of the reader. `go test ./internal/page -run TestReadmePicture -update` draws it again. It replaces the picture of change 16.
   - `mcpstet demo` and the live demo still show the terminal review.
   - The README, `SECURITY.md` and the design no longer say that only a person can approve. They say that no option does it for you, and that an AI agent that controls your browser can press the button.
-- Change 24, 2026-12-23: changed tools keep working, only dangerous changes interrupt, a summary and one list come before the details, and an optional AI reviewer may let short new wording through. The maintainer had found the readings too long to finish, and judged all 21 blocks as false alarms. [quiet.md](quiet.md) and [reviewer.md](reviewer.md) have the design, decisions 34 to 43 are new, the 100 readings stop, and steps 8a to 8h are added. v0.2.0 waits for them. The user approved the direction on 2026-12-23. The details marked as assumed in the decisions are not discussed yet.
+- Change 24, 2026-12-23: changed tools keep working, only dangerous changes interrupt, a summary and one list come before the details, and an optional AI reviewer may let short new wording through. The maintainer had found the readings too long to finish, and judged all 21 blocks as false alarms (those answers are [lost](quiet.md#why-change-the-review-again)). [quiet.md](quiet.md) and [reviewer.md](reviewer.md) have the design, decisions 34 to 43 are new, the 100 readings stop, and steps 8a to 8h are added. v0.2.0 waits for them. The user approved the direction on 2026-12-23. The details marked as assumed in the decisions are not discussed yet.
 - Change 25, 2026-12-23: small gaps in how changes wait and freeze, decided while building step 8a:
   - `weaker-hint` in the design is the name in a review. The rule that freezes is `permission-hint`.
   - While a tool is frozen, the first dangerous version stays the one to review, also if the server sends another one. So a server cannot swap the text that a person is about to read.

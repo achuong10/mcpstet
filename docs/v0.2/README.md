@@ -14,7 +14,7 @@ The guard decided what is held and what is blocked. Since 2026-12-23, [quiet](qu
 | The first review of Chrome DevTools MCP is 854 lines for 33 tools. Nobody reads that, so people approve blindly | One screen, riskiest first, with every tool one number away | [review](review.md) |
 | `guard on` finds Claude Code only, and fails if Claude Code was never started | It finds three apps and skips the ones that are missing | [apps](apps.md) |
 | Several other tools hold changed definitions too. Nothing shows that this review is better | Results on 23,821 recorded real changes, with the misses | [evaluation](evaluation.md) |
-| Reviews are too long to finish, and every one of 21 blocks was a false alarm | A short summary with the details behind clicks, one list for everything that waits, and one notification for what looks dangerous | [quiet](quiet.md) |
+| Reviews are too long to finish, and one blocked change stops the whole server | A short summary with the details behind clicks, one list for everything that waits, and one notification for what looks dangerous | [quiet](quiet.md) |
 | Fixed rules cannot say what a new wording means | An AI reviewer that can do nothing but answer in codes, and tools for the user's own agent | [reviewer](reviewer.md) |
 | Nothing tells a person about a new tool, and a review does not help to say whether a change was expected | The tools for the user's agent come first, and the summary gives the version that the server says | [reviewer](reviewer.md), [quiet](quiet.md) |
 | Approving means leaving the app | The app asks whether to open the review, and the page opens after a yes | [asking](asking.md) |

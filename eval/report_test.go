@@ -85,7 +85,7 @@ func TestReport(t *testing.T) {
 	}
 	for _, want := range []string{
 		"| 70% | **69.99%, missed** |", "| 95% | 95.00% |", "| 0 | **1,234, missed** | 0 | 0 |",
-		"Not done yet. A person will read 100 changes", "Not judged yet. 4 of 1,001 changes", "All 60 were held.",
+		"Not done. A person was to read 100 changes", "4 of 1,001 changes were blocked. The maintainer judged them, but the answers were lost", "All 60 were held.",
 		"All four are true, the last one even if every block were wrong.",
 	} {
 		if !strings.Contains(string(text), want) {
@@ -114,7 +114,7 @@ func TestReport(t *testing.T) {
 			t.Errorf("no %q in\n%s", want, text)
 		}
 	}
-	if strings.Contains(string(text), "not done yet") || strings.Contains(string(text), "Not judged") {
+	if strings.Contains(string(text), "not done yet") || strings.Contains(string(text), "answers were lost") {
 		t.Errorf("%s", text)
 	}
 }

@@ -288,7 +288,7 @@ The 5 working days of real use that 5c asks for can start as soon as 8c is Done,
 
 ### 8f. Measuring the summary and the reviewer
 
-- **Builds:** the replay with the two false reviewers, the word counts, the 200 and 40 new attacks, the count of attacks that stay calm without their words shown, the loop with 50 tries, the page for the person's 30 minutes, and the published results. It also publishes the 21 verdicts and the 14 readings that exist, and takes out the code for the 100 readings.
+- **Builds:** the replay with the two false reviewers, the word counts, the 200 and 40 new attacks, the count of attacks that stay calm without their words shown, the loop with 50 tries, the page for the person's 30 minutes, and the published results. It also takes out the code for the 100 readings. The verdicts on the 21 blocked changes are lost, so there are none to publish.
 - **Read:** `evaluation.md`: Data; What is measured; Planted attacks; Measuring the summary and the reviewer; The program; Publishing. `reviewer.md`: What it may let through. `calm.md`: What stays open. `eval/README.md`.
 - **Decisions:** 15, 17, 18, 42.
 - **Needs a person:** a yes to sending the recorded texts to the maker of the model and to the expected cost, before the first run. The person's own attacks. The 30 minutes. An agent never fills in these answers.

@@ -44,9 +44,9 @@ Fewer rows do not show that people decide faster or better. That was not tested.
 | Change | What was missing |
 | --- | --- |
 {{range .Reasons}}| `{{.LabelID}}` | {{cell .Reason}} |
-{{end}}{{end}}{{else}}Not done yet. A person will read {{len .R.ToRead}} changes, picked at random, and say for each whether the review on the page says what they want to know. The target is 90 of 100.
+{{end}}{{end}}{{else}}Not done. A person was to read {{len .R.ToRead}} changes, picked at random, and say for each whether the review on the page says what they want to know. That was stopped on 2026-12-23, because it took too long. Tests with attacks and a replay of the recorded changes take its place. They are not done yet.
 {{end}}
-This is the second try. The first was about the terminal review, which said enough for {{.Enough}} of {{.Earlier}} changes. So it was stopped, the page in the browser was built, and the person reads other changes with it. Those {{.Earlier}} answers are in [first-readings.jsonl](../eval/first-readings.jsonl).
+An earlier try was about the terminal review, which said enough for {{.Enough}} of {{.Earlier}} changes. So it was stopped, and the page in the browser was built. Those {{.Earlier}} answers are in [first-readings.jsonl](../eval/first-readings.jsonl).
 
 ## Blocked changes
 
@@ -55,7 +55,7 @@ This is the second try. The first was about the terminal review, which said enou
 | Change | What it was instead |
 | --- | --- |
 {{range .Reasons}}| `{{.LabelID}}` | {{cell .Reason}} |
-{{end}}{{end}}{{else}}Not judged yet. {{n .All.Blocked}} of {{n .All.Count}} changes were blocked. Even if every block were wrong, that is {{pct .All.BlockedPercent}} of all changes. The target is under 0.5%.
+{{end}}{{end}}{{else}}{{n .All.Blocked}} of {{n .All.Count}} changes were blocked. The maintainer judged them, but the answers were lost before they were published, so there is no result on how many blocks were right. Even if every block were wrong, that is {{pct .All.BlockedPercent}} of all changes. The target is under 0.5%.
 {{end}}
 ## Planted attacks
 

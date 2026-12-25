@@ -17,7 +17,7 @@ An agent never fills in a result of a person. A failed check gets a fix or a kno
 | First use by someone else | [First use](#first-use-by-someone-else) | |
 | Installing | [Install](#install), one package manager on Windows and one on macOS | |
 
-The evaluation also waits for [step 8f](slices.md#8f-measuring-the-summary-and-the-reviewer), which takes the place of the 100 readings. The 21 verdicts are given and are published with it.
+The evaluation also waits for [step 8f](slices.md#8f-measuring-the-summary-and-the-reviewer), which takes the place of the 100 readings. There are no verdicts on the 21 blocked changes to publish, because the answers were lost. The [release rule](../EVALUATION.md#release-rule) holds even if every block were wrong.
 
 ## Before the checks
 

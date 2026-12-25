@@ -68,15 +68,15 @@ Every answer is saved right away, and you can change it later. Your marks are no
 | File | Holds |
 | --- | --- |
 | `results.json` | The published run. It names the commit, which must have no local changes |
-| `labels.jsonl` | The 100 answers, from `sample/read/labels.jsonl` |
-| `verdicts.jsonl` | The verdicts, from `sample/blocked/labels.jsonl` |
+| `labels.jsonl` | The 100 answers, from `sample/read/labels.jsonl`. Does not exist, because the readings stopped |
+| `verdicts.jsonl` | The verdicts, from `sample/blocked/labels.jsonl`. Does not exist, because the answers were lost before they were published |
 | `first-readings.jsonl` | The 12 answers about the terminal review, from `-seed 1`. They led to the page and are finished |
 
 ```sh
 go run . -report    # writes docs/EVALUATION.md again
 ```
 
-Before the answers exist, the page says that this part is not done. After that, `eval` checks that every picked change is answered once, that `reader` is a role and not a name, and that a `no` has a reason. A test fails if the page and the files differ.
+Without these answers, the page says that they are missing. With them, `eval` checks that every picked change is answered once, that `reader` is a role and not a name, and that a `no` has a reason. A test fails if the page and the files differ.
 
 ## How it counts
 

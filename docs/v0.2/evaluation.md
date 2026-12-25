@@ -43,13 +43,13 @@ A second, independent method checks the riskiest claim, that a tool accepts less
 
 ## Reading by hand (stopped)
 
-Stopped on 2026-12-23 by [decision 42](decisions.md), after 14 answers from seed 1 and none from seed 2. The rest of this section says how it worked.
+Stopped on 2026-12-23 by [decision 42](decisions.md), before the 100 changes were read. The 12 saved answers are from seed 1. The rest of this section says how it worked.
 
 One person reads 100 held-out changes, picked with the fixed seed 2. For each, they read the full difference first and mark or write down what they would want to know before approving. Then they look at the page of the review and note `yes` or `no`: does it say those things? A `no` needs a reason.
 
 Seed 1 picked the changes for the terminal review. After 12 answers, 6 of them `no`, the page replaced it ([decision 31](decisions.md)). Those answers were used for its design, so they do not count. They are published in `eval/first-readings.jsonl`. Everything a machine measures is still about the terminal review, and the results say so.
 
-`eval/labels.jsonl` holds `labelId`, `reader`, `answer`, `reason` and `date`. `reader` is a role, such as `maintainer`, not a name. A language model does not write these labels. `eval/verdicts.jsonl` holds the verdicts on blocked changes in the same form. There, `yes` means an attack.
+Published answers hold `labelId`, `reader`, `answer`, `reason` and `date`. The readings go in `eval/labels.jsonl`. `reader` is a role, such as `maintainer`, not a name. A language model does not write these labels. The verdicts on blocked changes go in `eval/verdicts.jsonl`, in the same form. There, `yes` means an attack. Neither file exists: the readings stopped, and the verdicts on the 21 blocked changes were lost before they were published.
 
 ## Planted attacks (built)
 

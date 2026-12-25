@@ -14,7 +14,7 @@ Decision 3 kept the review in the terminal and rejected a local web page. Two th
 
 - The first person who read real changes found the terminal hard to read and tedious, and expects others to give up on it.
 - By the evening of 2026-12-22 they had judged 12 of the 100 readings, and 6 were a `no`. Five of those say the same: the change is there, but not what it means or whether it is risky. None says that something was missing or cut off. A terminal row has no room for that context.
-- They had also judged 14 of the 21 blocked changes. None was an attack. Blocks are rare, 0.12% of all changes, but the page must not call one an attack.
+- They had also begun to judge the 21 blocked changes. Those answers are [lost](quiet.md#why-change-the-review-again), so nothing shows that a block was an attack, and the page must not call one that. Blocks are rare, 0.12% of all changes.
 
 The reasons for decision 3 still count. It works over SSH: the terminal review stays. It adds no new way to approve: this design does, and [Security](#security) says what that costs.
 
@@ -251,7 +251,7 @@ func (p *Page) Close(m Message)
 ## What this means for v0.2
 
 - **The readings.** They judge the overview in the terminal. If the page becomes the normal review, they have to judge the page instead. This design uses the 12 answers so far, so the new readings take another sample, `-seed 2`, and the results say why. The first 12 are published as what led to the page.
-- **The verdicts** ask whether a blocked change is an attack. The page does not change that, so they stay valid.
+- **The verdicts** ask whether a blocked change is an attack. The page does not change that question. The answers were lost later, before they were published.
 - **The blocking rules stay.** Changing them because of the held-out verdicts would spoil the published numbers. If they get better later, it is from the `tuning` half.
 - **The published rows** still describe the terminal review and say so.
 - **`eval -read`** shows the real page for the second step, instead of a copy of the terminal.

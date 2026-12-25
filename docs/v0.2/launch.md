@@ -72,7 +72,7 @@ The page `/projects/mcpstet/` on the maintainer's site is for someone who gives 
 
 The three decisions:
 
-- **A change waits, and work goes on.** Decisions 35 to 37, with the 21 false alarms and the planted attacks that the rules did not catch as evidence.
+- **A change waits, and work goes on.** Decisions 35 to 37, with how rarely a change is blocked (21 of 17,760) and the planted attacks that the rules did not catch as evidence.
 - **What an AI may decide.** Decisions 39 to 41, with the attacks that got through as evidence.
 - **Say what a tool can newly do, and leave nothing out.** Decisions 5 and 6, with the check over all changes in the data set.
 
