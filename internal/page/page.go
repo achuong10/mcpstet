@@ -40,8 +40,9 @@ const (
 	goodbye  = 2 * time.Second
 	// header carries the second value.
 	header = "X-Mcpstet"
-	// maxBody is more than any request of the page needs.
-	maxBody = 4096
+	// maxBody is more than any request of the page needs. Approve all needs
+	// about 120 bytes for each row.
+	maxBody = 1 << 20
 )
 
 // Message is something the reader gets to know, such as what happened after a
