@@ -12,17 +12,18 @@ import (
 )
 
 // NewWords is one text of a changed tool, or the instructions, with the words
-// that are new in it. A summary shows them if there are few, because no rule
-// can say what they mean.
+// that are new in it and those that went. A summary shows them if there are
+// few, because no rule can say what they mean.
 type NewWords struct {
-	// Label says where the text is.
+	// Label says where the text is. The last one can instead count the words
+	// that went and that the row has no room for. It has no pieces.
 	Label Sentence
-	// Pieces are the new words in order. Around words that were replaced, they
-	// also have the old ones and some of the text that stayed. They are
-	// untrusted, with hidden characters made visible, and have no line breaks.
+	// Pieces are the new words in order. Around words that went, they also have
+	// those and some of the text that stayed. They are untrusted, with hidden
+	// characters made visible, and have no line breaks.
 	Pieces []Piece
 
-	// added and removed are the new and the replaced words alone, for a
+	// added and removed are the new words and those that went alone, for a
 	// terminal, which cannot cross words out. They are untrusted and not
 	// escaped.
 	added, removed string
@@ -31,42 +32,48 @@ type NewWords struct {
 // between stands for text that is left out between two shown stretches.
 const between = " … "
 
-// room is how many words a row of new words still has for the ones that were
-// replaced, and for the ones around them that stayed.
-type room struct{ gone, same int }
+// room is how many words a row of new words still has for the ones that went,
+// and for the ones around them that stayed. more counts those that went without
+// new ones in their place and did not fit.
+type room struct{ gone, same, more int }
 
-// newWords returns the new words of every changed tool and of changed
-// instructions, if they are at most [ability.MaxNew] together. A new tool has
-// none, because all of its text is new.
+// newWords returns the words that are new or went in every changed tool and in
+// changed instructions, if at most [ability.MaxNew] are new. If none is new, at
+// most that many went. A new tool has none, because all of its text is new.
 func (r Review) newWords() []NewWords {
 	if r.First {
 		return nil
 	}
-	total := 0
+	added, gone := 0, 0
 	for _, it := range r.Items {
-		if !it.changed() {
-			continue
-		}
-		for l := range it.every() {
-			if total += l.Words; l.Words > 0 && l.New == nil {
-				return nil
+		if it.changed() {
+			for l := range it.every() {
+				added += l.Words
+				gone += l.Gone
 			}
 		}
 	}
-	if total == 0 || total > ability.MaxNew {
+	if added > ability.MaxNew || added == 0 && (gone == 0 || gone > ability.MaxNew) {
 		return nil
 	}
-	left := room{ability.MaxNew, ability.MaxNew}
+	left := room{gone: ability.MaxNew, same: ability.MaxNew}
 	var out []NewWords
 	for _, it := range r.Items {
 		if !it.changed() {
 			continue
 		}
 		for l := range it.every() {
-			for _, t := range l.New {
-				out = append(out, it.newWords(t, &left))
+			for _, t := range l.Texts {
+				if w := it.newWords(t, &left); w.Pieces != nil {
+					out = append(out, w)
+				}
 			}
 		}
+	}
+	if left.more > 0 {
+		// One number for all of them, so that many small cuts cannot fill the
+		// summary.
+		out = append(out, NewWords{Label: Sentence{Text: "and " + plural(left.more, "other word") + " removed"}})
 	}
 	return out
 }
@@ -77,7 +84,7 @@ func (it Item) changed() bool {
 	return it.State == "changed" && (it.Title == "" || it.Title == TitleInstructions)
 }
 
-func (it Item) newWords(t ability.NewText, left *room) NewWords {
+func (it Item) newWords(t ability.ChangedText, left *room) NewWords {
 	var spots []spot
 	for _, f := range it.source.found {
 		if f.Path == t.Path && f.Text == t.After && f.Start < f.End {
@@ -131,7 +138,7 @@ func oneLine(s string) string {
 // pieces cuts a text into what a summary shows of it. A stretch that is only
 // new stands alone. A stretch that replaces words comes with them and with a
 // little of the text around it, as far as the row has room.
-func (left *room) pieces(t ability.NewText, spots []spot) (list []Piece, added, removed string) {
+func (left *room) pieces(t ability.ChangedText, spots []spot) (list []Piece, added, removed string) {
 	type stretch struct {
 		start, end int // in the new text
 		old        string
@@ -177,27 +184,24 @@ func (left *room) pieces(t ability.NewText, spots []spot) (list []Piece, added, 
 		return text
 	}
 	var news, olds []string
-	at := 0   // where the text that no piece shows yet starts
-	more := 0 // words that went without new ones, and that the row has no room for
+	at := 0 // where the text that no piece shows yet starts
 	for i, s := range all {
 		replaced, text := !blank(s.old), t.After[s.start:s.end]
-		if n := ability.Words(s.old); replaced && blank(text) && n > left.gone {
-			// One number at the end stands for all of them, so that many
-			// small cuts cannot fill the summary.
-			more += n
+		if n := ability.Words(s.old); blank(text) && n > left.gone {
+			left.more += n
 			continue
 		}
 		switch lead := t.After[at:s.start]; {
 		case replaced:
 			shown, _ := textBefore(t.After, at, s.start)
 			shown = same(shown)
-			if !blank(lead[:len(lead)-len(shown)]) && (i > 0 || shown != "") {
+			if !blank(lead[:len(lead)-len(shown)]) && (len(list) > 0 || shown != "") {
 				plain(between)
 			}
 			plain(oneLine(shown))
-		case i > 0 && !blank(lead):
+		case len(list) > 0 && !blank(lead):
 			plain(between)
-		case i > 0:
+		case len(list) > 0:
 			plain(" ")
 		}
 		if replaced {
@@ -247,14 +251,6 @@ func (left *room) pieces(t ability.NewText, spots []spot) (list []Piece, added, 
 			plain(between)
 		}
 	}
-	if more > 0 {
-		old := fmt.Sprintf("⟨%s elsewhere⟩", plural(more, "word"))
-		if len(list) > 0 {
-			plain(between)
-		}
-		add(Piece{Op: Removed, Text: old})
-		olds = append(olds, old)
-	}
 	trim()
 	return list, strings.Join(news, between), strings.Join(olds, between)
 }
@@ -281,8 +277,35 @@ func (s Summary) Rest() string {
 		return ""
 	}
 	rest := "and " + plural(s.More, "smaller change")
-	if s.MoreWords > 0 {
-		rest += ", with " + plural(s.MoreWords, "new word")
+	if n := wordCount(s.MoreWords, s.MoreGone); n != "" {
+		rest += ", with " + n
 	}
 	return rest
+}
+
+// wordCount says how many words are new and how many went, or is "".
+func wordCount(added, gone int) string {
+	switch {
+	case added > 0 && gone > 0:
+		return fmt.Sprintf("%s, %d removed", plural(added, "new word"), gone)
+	case added > 0:
+		return plural(added, "new word")
+	case gone > 0:
+		return plural(gone, "word") + " removed"
+	}
+	return ""
+}
+
+// Adds reports whether Words has a new word, and not only words that went.
+func (s Summary) Adds() bool {
+	return slices.ContainsFunc(s.Words, func(w NewWords) bool { return w.added != "" })
+}
+
+// QuestionWords stands before Words. It is no question, because they answer
+// none.
+func (s Summary) QuestionWords() string {
+	if s.Adds() {
+		return "The new words"
+	}
+	return "The removed words"
 }

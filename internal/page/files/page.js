@@ -114,7 +114,7 @@ async function start(id) {
     el("dl", { class: r.level === "high" ? "answers high" : "answers" }, ...r.answers.map(a => el("div", {}, el("dt", {}, a.question),
       // The new words look as on the cards. They are text of the server.
       el("dd", { class: a.places.length ? "review" : "" }, ...a.lines.map(l => el("p", { class: l.level }, ...words(l))),
-        ...a.places.map(p => el("div", { class: "part" }, el("h3", {}, ...words(p.label)), el("div", { class: "server", dir: "auto" }, ...p.pieces.map(mark)))),
+        ...a.places.map(p => el("div", { class: "part" }, el("h3", {}, ...words(p.label)), p.pieces.length ? el("div", { class: "server", dir: "auto" }, ...p.pieces.map(mark)) : null)),
         a.more ? el("button", { type: "button", class: "link", onclick: () => details(true) }, a.more) : null)))),
     el("div", { class: "acts" }, ...{ yes: ["yes", "show", "no"], show: ["show", "yes", "no"], no: ["no", "show", "yes"] }[r.main].filter(b => r[b]).map(b => acts[b])),
     el("div", { id: "details", hidden: true }));

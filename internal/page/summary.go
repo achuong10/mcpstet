@@ -95,8 +95,9 @@ func (a About) Summary(r display.Review) display.Summary {
 		s.ToDo = "Approve it to keep it protected."
 	case s.Level == display.LevelLook:
 		s.ToDo = display.ToDoLook
-	case len(s.Words) > 0:
-		// No rule can read them, so the reader does.
+	case s.Adds():
+		// No rule can read them, so the reader does. Words that only went are
+		// nothing that an AI could follow.
 		s.ToDo = display.ToDoWords
 	default:
 		s.ToDo = "Approve it if you expected these changes."

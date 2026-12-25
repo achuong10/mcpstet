@@ -23,11 +23,13 @@ const (
 	maxJudged = 400
 )
 
-// NewText is one text with what is new in it. All of it is untrusted.
-type NewText struct {
+// ChangedText is one text with the words that are new in it and those that
+// went. All of it is untrusted.
+type ChangedText struct {
 	// Path is where the text is, or "" if only its tool is known.
 	Path jsontext.Pointer
-	// Before is "" for a text that was added as a whole.
+	// Before is "" for a text that was added as a whole, and After for one that
+	// went as a whole.
 	Before, After string
 	// Edits are the stretches that differ, in order.
 	Edits []words.Edit

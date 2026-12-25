@@ -96,11 +96,11 @@ type Line struct {
 	Whole []string
 	// Others are the lines that this one only counts, without their Tool.
 	Others []Line
-	// Words counts the new words that the line stands for.
-	Words int
-	// New has the texts with those words, if they are at most MaxNew. Otherwise
-	// it is nil.
-	New []NewText
+	// Words counts the new words that the line stands for, and Gone the words
+	// that are no longer there.
+	Words, Gone int
+	// Texts are the texts with those words, or nil if more than MaxNew are new.
+	Texts []ChangedText
 	// NotEnglish is set on the first line with new words of a tool or of the
 	// instructions, if their new words together are in another language.
 	NotEnglish bool

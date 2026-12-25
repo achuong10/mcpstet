@@ -216,7 +216,8 @@ What it can newly do   New optional input in "get_css_styles":
                        New optional input in "take_screenshot":
                        "omitBackground" (yes or no), 19 new words
                        New wording in 3 tools: "get_css_styles",
-                       "list_console_messages", "resize_page", 100 new words
+                       "list_console_messages", "resize_page", 100 new words,
+                       31 removed
                        and 1 smaller change
 Is it risky            No known risky wording. MCPstet checks what tools say,
                        not what they do.

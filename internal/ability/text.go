@@ -178,41 +178,38 @@ func (c *comparison) describeTexts() {
 	added, removed := 0, 0
 	new, gone := -1, -1 // the texts to quote
 	byText := map[string]int{}
-	// few are the texts with new words, while those are at most MaxNew.
-	count := 0
-	var few []NewText
+	// changed are the texts with other words, while at most MaxNew are new.
+	count, lost := 0, 0
+	var changed []ChangedText
 	for i := range c.texts {
 		p := &c.texts[i]
 		edits := c.budget.Diff(p.before, p.after)
 		// A line break that moved puts the same words on both sides of an
-		// edit. Those are not new words.
-		var changed []words.Edit
-		var fresh []stretch
+		// edit. Those are neither new nor gone.
+		var other []words.Edit
 		for _, e := range edits {
 			p.added = appendStretch(p.added, p.after, e.NewStart, e.NewEnd)
 			p.removed = appendStretch(p.removed, p.before, e.OldStart, e.OldEnd)
 			if e, ok := narrow(p.before, p.after, e); ok {
-				changed = append(changed, e)
-				fresh = appendStretch(fresh, p.after, e.NewStart, e.NewEnd)
+				other = append(other, e)
+				fresh := p.after[e.NewStart:e.NewEnd]
+				count += Words(fresh)
+				c.fresh.add(fresh)
+				lost += Words(p.before[e.OldStart:e.OldEnd])
 			}
+		}
+		if len(other) > 0 && count <= MaxNew {
+			t := ChangedText{Before: p.before, After: p.after, Edits: other}
+			if p.listed {
+				t.Path = p.path
+			}
+			changed = append(changed, t)
 		}
 		if p.listed {
 			paths = append(paths, p.path)
 		}
 		if len(p.added) > 0 {
 			added++
-			before := count
-			for _, s := range fresh {
-				count += Words(p.after[s.start:s.end])
-				c.fresh.add(p.after[s.start:s.end])
-			}
-			if count <= MaxNew && count > before {
-				t := NewText{Before: p.before, After: p.after, Edits: changed}
-				if p.listed {
-					t.Path = p.path
-				}
-				few = append(few, t)
-			}
 			if new < 0 || p.own {
 				new = i
 			}
@@ -242,11 +239,11 @@ func (c *comparison) describeTexts() {
 		}
 		return fmt.Sprintf("in %d places", n)
 	}
+	if count > MaxNew {
+		changed = nil
+	}
 	if new >= 0 {
-		l := line{Line: Line{Kind: Text, Tool: c.tool, Paths: paths, What: "new text", Rest: places(added), Words: count}}
-		if count <= MaxNew {
-			l.New = few
-		}
+		l := line{Line: Line{Kind: Text, Tool: c.tool, Paths: paths, What: "new text", Rest: places(added), Words: count, Gone: lost, Texts: changed}}
 		c.quote(&l, c.texts[new].after, c.texts[new].added)
 		l.Whole = whole(c.texts, new, func(p place) (string, []stretch) { return p.after, p.added })
 		c.lines = append(c.lines, l)
@@ -254,6 +251,10 @@ func (c *comparison) describeTexts() {
 	}
 	if gone >= 0 {
 		l := line{Line: Line{Kind: Text, Tool: c.tool, Paths: paths, What: "removed text", Rest: places(removed)}}
+		if new < 0 {
+			// Otherwise the line about new text has them.
+			l.Gone, l.Texts = lost, changed
+		}
 		// Findings are about new text only.
 		quoteFrom(&l.Line, c.texts[gone].before, c.texts[gone].removed, c.texts[gone].removed[0].start, 0)
 		l.Whole = whole(c.texts, gone, func(p place) (string, []stretch) { return p.before, p.removed })
