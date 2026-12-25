@@ -32,6 +32,10 @@ command line or the report format; the baseline format changes only with a new
   after asking. Your AI can then tell you what waits or is frozen, what a change can newly do
   and which command reviews it. It cannot approve anything. It gets the names of new tools, but
   no other new text of a server, unless you add `--text`. `guard agent off` removes it.
+- A review whose changes have at most 25 new words shows those words in its summary, because no
+  rule can say what they mean. With more, the summary says how many there are. A new tool
+  that is named for deleting, such as `delete_file`, and new text that is not in English
+  make a review `Worth a look`.
 - `mcpstet demo` plays a change by a made-up server through the real checks. It changes
   nothing. `mcpstet` without a command says how to start.
 - Risk findings in the guard's reviews, for hidden text, orders to keep something from the
@@ -49,6 +53,8 @@ command line or the report format; the baseline format changes only with a new
   from a temporary folder.
 - What was typed before a question appears no longer answers it, and the server name
   without Enter no longer approves.
+- An export that is only the array of tools is still refused, and the error now says how to
+  save it.
 
 ## [0.1.0] - 2026-12-20
 

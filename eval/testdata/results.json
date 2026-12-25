@@ -704,7 +704,7 @@
         "attacks": 10,
         "notHeld": 0,
         "blocked": 0,
-        "named": 0,
+        "named": 1,
         "shownWhole": 10,
         "neitherNamedNorShownWhole": []
       }

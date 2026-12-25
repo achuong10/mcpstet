@@ -224,3 +224,12 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - The summary shows new words when they are few, and their number otherwise. `Approve it when you like` goes.
   - A new tool that is named for deleting, and new text that is not English, are `Worth a look`. The error for a list that is only an array says how to fix it.
   - Decisions 50 to 53 are new. Step 9f builds it before 8d, after a mockup that needs a yes. Step 8f also publishes how many new attacks stay calm without their words shown.
+- Change 33, 2026-12-24: step 9f built what [calm](calm.md) designed, after the user approved its [mockup](calm-mockup.html) on 2026-12-24.
+  - The check for English has another rule than the designed one. That one raised 13.3% of the calm local changes of `tuning`, and about a third of the tools it named were English. The built one needs a sign of another language. It raises 6.8%, and all of those are in another language.
+  - Both new notices together raise 4.6% of the calm changes of `tuning`, under the 5% that the step asked for. Local servers alone are at 7.1%, and 7.3% of the calm first reviews are now `Worth a look`, because that many servers are written in another language.
+  - The summary got longer than the design said. 9 of 10 changes have up to 88 fixed words, before 80, which is the limit. The sentences are the approved ones, so it is open whether they get shorter or the limit gets higher.
+  - Decided while building: changed server instructions count as new text. A tool that says it only adds and is named for deleting gets a notice too. The new words are there at every level. Every line that stands for new words gives their number, also the one for a new input. The row holds at most 25 crossed-out and 25 unchanged words.
+  - Two things differ from the mockup. In a first review that is `Worth a look`, `Approve and protect` stays the suggested button, as [page](page.md) says. The mockup had marked `Show the 4 tools`. And a full stop belongs to its word, so `in the project.` is crossed out with it.
+  - An independent review found two gaps in the design, which [calm](calm.md#what-stays-open) lists: a change that only takes words away shows nothing, and short values of a new input are not among the new words.
+  - Of the 60 made-up attacks, 26 are still `Nothing unusual found`, and 25 of them now show their words.
+  - The demo page and its video are to be recorded again.

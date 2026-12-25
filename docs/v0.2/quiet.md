@@ -110,7 +110,8 @@ What to do             If you did not expect this, keep it frozen.
 
 | Question | Where the words come from |
 | --- | --- |
-| What it can newly do | The [lines](review.md#what-a-tool-can-newly-do-built) of all items, the same ones joined and counted, by rank. At most 3, then `and 4 smaller changes`, which opens the details. A changed start, new instructions and a tool that newly says it can delete always have their line, so a danger elsewhere cannot push them out |
+| What it can newly do | The [lines](review.md#what-a-tool-can-newly-do-built) of all items, the same ones joined and counted, by rank. At most 3, then `and 4 smaller changes`, which opens the details. A changed start, new instructions, a tool that newly says it can delete and a new tool that is [named for deleting](calm.md#a-new-tool-that-is-named-for-deleting-built) always have their line, so a danger elsewhere cannot push them out |
+| The new words | Only if what changed has at most 25 new words: [those words](calm.md#the-new-words-built), as the cards show them. It is no question, and the server wrote its answer |
 | Is it risky | The findings, with the names of their tools. All that are high, and others up to 3 lines. Then the AI opinion, if there is one. Without a finding about wording: `No known risky wording. MCPstet checks what tools say, not what they do.` |
 | What to do | One fixed sentence for each level |
 
@@ -119,10 +120,10 @@ What to do             If you did not expect this, keep it frozen.
 | Level | When | What to do |
 | --- | --- | --- |
 | `Needs you` | Something is frozen, or a high finding where nothing can be frozen: in a first review, `snapshot` and `approve` | If you did not expect this, keep it frozen. The other tools keep working. Or: do not approve it |
-| `Worth a look` | A notice, a new or approved tool that newly says it can delete, an input rule that is looser or unclear, new instructions, or an AI opinion other than `own use` | Look at the marked parts first |
-| `Nothing unusual found` | Everything else | Approve it when you like. Where something waits for it, such as CI: Approve it if you expected these changes |
+| `Worth a look` | A notice, a new or approved tool that newly says it can delete, a new tool that is named for deleting, an input rule that is looser or unclear, new instructions, or an AI opinion other than `own use` | Look at the marked parts first |
+| `Nothing unusual found` | Everything else | With the new words shown: Approve it if these words are fine for your AI to follow. Else: Approve it if you expected these changes ([calm](calm.md#the-new-words-built)) |
 
-No level is called safe, low risk or clean. New tools that do not say whether they can delete are counted in the summary, but do not raise the level, because most tools say nothing. A first review always says `Approve it if you trust who makes this server`, unless it has a high finding.
+No level is called safe, low risk or clean. New tools that do not say whether they can delete are counted in the summary, but do not raise the level, because most tools say nothing. The one exception is a new tool that is [named for deleting](calm.md#a-new-tool-that-is-named-for-deleting-built). A first review always says `Approve it if you trust who makes this server`, unless it has a high finding.
 
 **The server's version (built).** Under the title, one fixed line gives what the server says about itself, because it helps to answer whether a change was expected:
 
@@ -166,6 +167,17 @@ These numbers are made up.
 | First reviews, limit 120 | 7,606 | 82 | 82 | 0 |
 
 So the limit just holds for all changes together, but not for local servers alone. Step 8f measures the other half. Without the line it is 74 for 9 of 10 changes, and 77 for local servers.
+
+**After step 9f** the same count, on 2026-12-24. The [new words](calm.md#the-new-words-built) themselves are not counted, because they are the server's. Their heading, the places and the longer sentence are:
+
+| What | Number | Median | 9 of 10 have at most | Over the limit |
+| --- | --- | --- | --- | --- |
+| Changes, limit 80 | 4,142 | 73 | 88 | 841 (20.3%) |
+| Of these, local servers | 488 | 77 | 94 | 195 (40.0%) |
+| Of these, with the new words shown | 1,209 | 75 | 81 | 123 (10.2%) |
+| First reviews, limit 120 | 7,606 | 82 | 89 | 0 |
+
+So the limit of 80 no longer holds for 9 of 10 changes. The sentence about what to do got 2 words longer, or 7 with the new words shown, and every line that gives a number of new words got 3 longer.
 
 The recorded lists hold almost no hints such as `destructiveHint`, so these numbers do not show how often a review speaks about deleting or reading, or freezes a tool because a hint got weaker.
 

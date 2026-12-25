@@ -129,7 +129,9 @@ func TestParseRejects(t *testing.T) {
 	for name, tc := range map[string]struct{ in, want string }{
 		"empty file":           {"", "empty"},
 		"only spacing":         {" \n", "empty"},
-		"not an object":        {"[]", "not a JSON object"},
+		"not an object":        {`"tools"`, "the export is not a JSON object"},
+		"only the array":       {`[{"name":"a","inputSchema":{"type":"object"}}]`, `the export is a JSON array; if it is the list of tools, save it as {"tools": [...]}, or save the server's whole answer`},
+		"array as the result":  {`{"result":[]}`, "result is not a JSON object"},
 		"null":                 {"null", "not a JSON object"},
 		"no tools":             {"{}", "no tools array"},
 		"null tools":           {`{"tools":null}`, "no tools array"},

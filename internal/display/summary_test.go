@@ -137,7 +137,7 @@ func TestSummaryKnowsWhatALongItemLeavesOut(t *testing.T) {
 	if got := saidAll(r.Summary()); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
-	if n := len(r.facts()); n != more+1 {
+	if n := len(r.facts(false)); n != more+1 {
 		t.Errorf("%d changes", n)
 	}
 }
@@ -218,7 +218,8 @@ func TestSummaryAddsUp(t *testing.T) {
 		}
 	})
 	for s := range subjects {
-		if !kinds[s] && s != aboutMissingInstructions && s != aboutRepeating && s != aboutOutside && s != aboutDeleting && s != aboutAdding && s != aboutKeeping {
+		// The names of the random tools are letters, so TestNamedForDeleting has that one.
+		if !kinds[s] && s != aboutMissingInstructions && s != aboutRepeating && s != aboutOutside && s != aboutDeleting && s != aboutAdding && s != aboutKeeping && s != aboutNamedDeleting {
 			t.Errorf("no random review has %q, so nothing tested it", subjects[s].one)
 		}
 	}
@@ -258,7 +259,7 @@ func addsUp(t *testing.T, m maker, n int) map[subject]bool {
 				t.Fatalf("counted %d of %d tools:\n%s", counted, r.Counts.Added, saidAll(sum))
 			}
 		} else {
-			facts := r.facts()
+			facts := r.facts(false)
 			if counted != len(facts) {
 				t.Fatalf("counted %d of %d changes:\n%s", counted, len(facts), saidAll(sum))
 			}

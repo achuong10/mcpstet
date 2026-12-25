@@ -48,6 +48,7 @@ main { flex: 1; min-height: 0; overflow-y: auto; scroll-padding-block: 5.5rem 1r
 .answers dd { display: grid; gap: .3rem; justify-items: start; }
 .answers .high { color: var(--bad); font-weight: 600; }
 .answers .look { color: var(--note); font-weight: 600; }
+.answers dd.review { gap: .7rem; justify-items: stretch; max-width: none; margin: 0; }
 /* The buttons stay in view on both sides of the summary, without a script. */
 .acts { position: sticky; top: 0; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: .6rem; padding: .75rem 0; background: var(--page); }
 #details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }

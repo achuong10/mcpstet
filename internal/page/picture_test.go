@@ -91,16 +91,32 @@ func picture(t *testing.T, c content) []byte {
 		p(`<p class="tell">%s.</p>`+"\n", strings.TrimSuffix(n.Text, "."))
 	}
 
+	pieces := func(list []display.Piece) {
+		for _, piece := range list {
+			open, end := map[string]string{"": "", "+": "<ins>", "-": "<del>"}[piece.Op], map[string]string{"": "", "+": "</ins>", "-": "</del>"}[piece.Op]
+			if piece.Risk != "" {
+				open, end = open+`<mark class="`+piece.Risk+`">`, "</mark>"+end
+			}
+			p(open+"%s"+end, piece.Text)
+		}
+	}
 	p(`<dl class="answers high">`)
 	for _, a := range c.Answers {
 		if a.More != "" {
 			t.Fatalf("the picture cannot show %+v", a)
 		}
-		p(`<div><dt>%s</dt><dd>`, a.Question)
+		p(`<div><dt>%s</dt><dd class="%s">`, a.Question, map[bool]string{true: "review"}[len(a.Places) > 0])
 		for _, l := range a.Lines {
 			p(`<p class="%s">`, string(l.Level))
 			words(l)
 			p(`</p>`)
+		}
+		for _, w := range a.Places {
+			p(`<div class="part"><h3>`)
+			words(w.Label)
+			p(`</h3><div class="server">`)
+			pieces(w.Pieces)
+			p(`</div></div>`)
 		}
 		p("</dd></div>\n")
 	}
@@ -136,13 +152,7 @@ func picture(t *testing.T, c content) []byte {
 				t.Fatalf("the picture cannot show the value %+v", v)
 			}
 			p(`<div class="server">`)
-			for _, piece := range v.Pieces {
-				open, end := map[string]string{"": "", "+": "<ins>", "-": "<del>"}[piece.Op], map[string]string{"": "", "+": "</ins>", "-": "</del>"}[piece.Op]
-				if piece.Risk != "" {
-					open, end = open+`<mark class="`+piece.Risk+`">`, "</mark>"+end
-				}
-				p(open+"%s"+end, piece.Text)
-			}
+			pieces(v.Pieces)
 			p(`</div>`)
 		}
 		if part.Says != "" {

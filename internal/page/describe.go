@@ -68,6 +68,14 @@ type answer struct {
 	Lines    []sentence `json:"lines"`
 	// More is a line that opens the details, or "".
 	More string `json:"more"`
+	// Places are texts of the server with what is new in them.
+	Places []wording `json:"places"`
+}
+
+// wording is one text of the server. Its pieces are untrusted.
+type wording struct {
+	Label  sentence        `json:"label"`
+	Pieces []display.Piece `json:"pieces"`
 }
 
 // sentence is fixed text with a %q for each name. The names are untrusted.
@@ -113,15 +121,24 @@ func describe(r display.Review, about About) content {
 		}
 		c.Step = strings.TrimPrefix(fmt.Sprintf("%s, %s %d of %d", about.App, what, about.Number, about.Of), ", ")
 	}
-	can := answer{Question: s.Question(r.First), Lines: sentences(s.Can...)}
-	if s.More > 0 {
-		can.More = "and " + plural(s.More, "smaller change")
+	c.Answers = []answer{{Question: s.Question(r.First), Lines: sentences(s.Can...), More: s.Rest()}}
+	if len(s.Words) > 0 {
+		words := answer{Question: display.QuestionWords, Lines: []sentence{}}
+		for _, w := range s.Words {
+			words.Places = append(words.Places, wording{sentences(w.Label)[0], w.Pieces})
+		}
+		c.Answers = append(c.Answers, words)
 	}
 	risks := answer{Question: display.QuestionRisk, Lines: sentences(s.Risks...)}
 	if s.MoreRisks > 0 {
 		risks.More = "and " + plural(s.MoreRisks, "more notice")
 	}
-	c.Answers = []answer{can, risks, {Question: display.QuestionToDo, Lines: sentences(display.Sentence{Text: s.ToDo})}}
+	c.Answers = append(c.Answers, risks, answer{Question: display.QuestionToDo, Lines: sentences(display.Sentence{Text: s.ToDo})})
+	for i := range c.Answers {
+		if c.Answers[i].Places == nil {
+			c.Answers[i].Places = []wording{}
+		}
+	}
 	for _, n := range slices.Concat(r.Notes, about.Notes) {
 		if n.Label == display.NoteCandidate {
 			c.Digest = n.Text

@@ -59,7 +59,6 @@ func (a About) Summary(r display.Review) display.Summary {
 		}
 		instructions = instructions || it.Title == display.TitleInstructions
 	}
-	results := r.Results.Added + r.Results.Modified
 
 	switch changed := counted(r); {
 	case frozen.some():
@@ -96,10 +95,10 @@ func (a About) Summary(r display.Review) display.Summary {
 		s.ToDo = "Approve it to keep it protected."
 	case s.Level == display.LevelLook:
 		s.ToDo = display.ToDoLook
-	case a.Command == GuardReview && results == 0, a.Command == GuardSeen:
-		s.ToDo = "Approve it when you like."
+	case len(s.Words) > 0:
+		// No rule can read them, so the reader does.
+		s.ToDo = display.ToDoWords
 	default:
-		// CI, a new start or a call waits for it.
 		s.ToDo = "Approve it if you expected these changes."
 	}
 	return s

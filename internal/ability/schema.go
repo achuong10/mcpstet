@@ -9,6 +9,7 @@ import (
 
 	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/diff"
+	"github.com/achuong10/mcpstet/internal/words"
 )
 
 const inputSchema = jsontext.Pointer("/inputSchema")
@@ -208,6 +209,10 @@ func (s *schemas) addInput(paths []jsontext.Pointer, name, key string, schema js
 	l := line{Line: Line{Kind: NewInput, Tool: s.tool, Paths: paths, What: "new input %q, " + kind + ", " + when, Names: []string{name}}}
 	if added := appendStretch(nil, description, 0, len(description)); added != nil {
 		s.quote(&l, description, added)
+		s.fresh.add(description)
+		if l.Words = Words(description); l.Words <= MaxNew {
+			l.New = []NewText{{Path: paths[0].AppendToken("description"), After: description, Edits: []words.Edit{{NewEnd: len(description)}}}}
+		}
 	}
 	if rest > 0 {
 		l.Rest = "and " + plural(rest, "more value")

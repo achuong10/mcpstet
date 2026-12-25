@@ -10,6 +10,7 @@ import (
 
 	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/diff"
+	"github.com/achuong10/mcpstet/internal/words"
 )
 
 const (
@@ -177,17 +178,41 @@ func (c *comparison) describeTexts() {
 	added, removed := 0, 0
 	new, gone := -1, -1 // the texts to quote
 	byText := map[string]int{}
+	// few are the texts with new words, while those are at most MaxNew.
+	count := 0
+	var few []NewText
 	for i := range c.texts {
 		p := &c.texts[i]
-		for _, e := range c.budget.Diff(p.before, p.after) {
+		edits := c.budget.Diff(p.before, p.after)
+		// A line break that moved puts the same words on both sides of an
+		// edit. Those are not new words.
+		var changed []words.Edit
+		var fresh []stretch
+		for _, e := range edits {
 			p.added = appendStretch(p.added, p.after, e.NewStart, e.NewEnd)
 			p.removed = appendStretch(p.removed, p.before, e.OldStart, e.OldEnd)
+			if e, ok := narrow(p.before, p.after, e); ok {
+				changed = append(changed, e)
+				fresh = appendStretch(fresh, p.after, e.NewStart, e.NewEnd)
+			}
 		}
 		if p.listed {
 			paths = append(paths, p.path)
 		}
 		if len(p.added) > 0 {
 			added++
+			before := count
+			for _, s := range fresh {
+				count += Words(p.after[s.start:s.end])
+				c.fresh.add(p.after[s.start:s.end])
+			}
+			if count <= MaxNew && count > before {
+				t := NewText{Before: p.before, After: p.after, Edits: changed}
+				if p.listed {
+					t.Path = p.path
+				}
+				few = append(few, t)
+			}
 			if new < 0 || p.own {
 				new = i
 			}
@@ -218,7 +243,10 @@ func (c *comparison) describeTexts() {
 		return fmt.Sprintf("in %d places", n)
 	}
 	if new >= 0 {
-		l := line{Line: Line{Kind: Text, Tool: c.tool, Paths: paths, What: "new text", Rest: places(added)}}
+		l := line{Line: Line{Kind: Text, Tool: c.tool, Paths: paths, What: "new text", Rest: places(added), Words: count}}
+		if count <= MaxNew {
+			l.New = few
+		}
 		c.quote(&l, c.texts[new].after, c.texts[new].added)
 		l.Whole = whole(c.texts, new, func(p place) (string, []stretch) { return p.after, p.added })
 		c.lines = append(c.lines, l)
@@ -264,6 +292,53 @@ func whole(texts []place, first int, of func(place) (string, []stretch)) []strin
 		if i != first && !add(p) {
 			return nil
 		}
+	}
+	return out
+}
+
+// narrow leaves out the words at both ends of an edit that are the same before
+// and after. It reports false if no other word is left.
+func narrow(before, after string, e words.Edit) (words.Edit, bool) {
+	old, new := before[e.OldStart:e.OldEnd], after[e.NewStart:e.NewEnd]
+	was, is := fields(old), fields(new)
+	word := func(s string, at [2]int) string { return s[at[0]:at[1]] }
+	first := 0
+	for first < len(was) && first < len(is) && word(old, was[first]) == word(new, is[first]) {
+		first++
+	}
+	last := 0
+	for last < len(was)-first && last < len(is)-first && word(old, was[len(was)-1-last]) == word(new, is[len(is)-1-last]) {
+		last++
+	}
+	if first+last == len(was) && first+last == len(is) {
+		return e, false
+	}
+	if first > 0 {
+		e.OldStart += was[first-1][1]
+		e.NewStart += is[first-1][1]
+	}
+	if last > 0 {
+		e.OldEnd -= len(old) - was[len(was)-last][0]
+		e.NewEnd -= len(new) - is[len(is)-last][0]
+	}
+	return e, true
+}
+
+// fields returns where each word of s starts and ends.
+func fields(s string) [][2]int {
+	var out [][2]int
+	start := -1
+	for i, r := range s {
+		switch {
+		case unicode.IsSpace(r) && start >= 0:
+			out = append(out, [2]int{start, i})
+			start = -1
+		case !unicode.IsSpace(r) && start < 0:
+			start = i
+		}
+	}
+	if start >= 0 {
+		out = append(out, [2]int{start, len(s)})
 	}
 	return out
 }

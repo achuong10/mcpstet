@@ -153,7 +153,7 @@ function quiet(v) {
 }
 
 // mark shows what a piece is in more than one way, never by color alone.
-function mark(p) {
+export function mark(p) {
   let inside = p.text;
   if (p.risk) inside = el("mark", { class: p.risk }, inside);
   if (p.op === "+") return el("ins", {}, inside);
