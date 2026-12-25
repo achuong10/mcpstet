@@ -271,3 +271,4 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - Where the registry does not say of each version when it came out, `guard status` says that some can run at once. If it does, new versions wait there too, and the text no longer has an `if`.
   - After several decisions the page ends with `Done for now`. It said `All servers are reviewed`, also when changes were still waiting.
   - The try of 9e with real servers is done. [What stays open](checked.md#what-stays-open) has its results, and what is new there.
+- Change 39, 2026-12-25: a fuzz run on GitHub found a wrong `accepts-less`. An empty list as the value of `items` is not valid in any draft, but counted as valid, so a change that repaired such a schema was said to accept less. The same went for broken values of `anyOf`, `allOf`, `oneOf`, `not` and the other keywords that hold schemas. Such a change is now `unclear`. Condition 5 in [review](review.md) names these keywords.
