@@ -60,6 +60,7 @@ jobs:
       - run: go test ./internal/gate -run '^$' -fuzz '^FuzzList$' -fuzztime 20s
       - run: go test ./internal/gate -run '^$' -fuzz '^FuzzResult$' -fuzztime 20s
       - run: go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
+      - run: go test ./internal/release -run '^$' -fuzz '^FuzzRead$' -fuzztime 20s
 
   # The evaluation is a module of its own. It runs on made-up data here.
   eval:

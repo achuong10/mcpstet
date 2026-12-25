@@ -48,7 +48,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 9b | The server's version in the summary | 8c | | | Done (ee16be4) |
 | 9c | Asking inside the app: experiment and design | 8c | | 8g, 9a | Done (d3d25fe). The chat of Claude Desktop and Cursor were not tried |
 | 9d | Asking inside the app: build | 9c, 8g | | | to do, needs a person for the tries in the apps |
-| 9e | New releases wait | 9b | | 9a, 9d | to do, needs a person for a try with their own servers |
+| 9e | New releases wait | 9b | | 9a, 9d | Built (67907e7). Needs a person for the try with their own servers |
 | 9f | What a calm review shows | 8c, 9b | | 9a, 9e | Done (920fde7, 07e71a1) |
 | 9g | Security fixes, and what waits | 9e | | 8d, 9a, 9d | to do |
 
@@ -365,7 +365,7 @@ What is known, read on 2026-12-23 and not tried:
 
 - **Builds:** `internal/release`: finding the program, the package and its version in a command, the date, and the flag. `releases.json`. The start date in `guard on`, `guard run` and `guard off`. `guard update <server>`. Finding a limit that the user set. The lines in `guard status` and in the first review.
 - **Read:** `checked.md`: New releases wait; How it fits the code; Failure handling; Tests; What stays open. `docs/DESIGN-GUARD.md`: Finding and changing client settings; Starting and stopping servers; Data; Threat model. `internal/risk/risk.go` (`Package`). `internal/guard/launch.go`, `read.go`, `proxy.go` (`Run`). `cmd/mcpstet/guard.go`.
-- **Decisions:** 57; guard decisions 18, 28.
+- **Decisions:** 57; guard decision 18.
 - **Needs a person:** a yes to starting their own servers with the date, for the last criterion.
 - **Done when:** the rows of `checked.md`: Tests about commands, limits, releases and the start date pass, each as a named test, without a real registry. A server never gets another argument or variable than before. Then a try with real servers shows how much slower a start is and whether one still starts without a network, and `checked.md` says what was found.
 - **Tests:** the worst faults are a server that no longer starts, and a fresh release that starts although the user was told that it waits.

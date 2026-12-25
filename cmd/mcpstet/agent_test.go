@@ -365,7 +365,7 @@ func TestAgentCannotWrite(t *testing.T) {
 		}
 	}
 	slices.Sort(packages)
-	if want := []string{"internal/ability", "internal/agent", "internal/catalog", "internal/diff", "internal/display", "internal/risk", "internal/words"}; !slices.Equal(packages, want) {
+	if want := []string{"internal/ability", "internal/agent", "internal/catalog", "internal/diff", "internal/display", "internal/release", "internal/risk", "internal/words"}; !slices.Equal(packages, want) {
 		t.Errorf("internal/agent reaches %v, want %v", packages, want)
 	}
 

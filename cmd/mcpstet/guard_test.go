@@ -27,6 +27,10 @@ func TestMain(m *testing.M) {
 		fakeServer(os.Args[2])
 		return
 	}
+	if len(os.Args) > 3 && os.Args[1] == "fake-program" {
+		fakeProgram(os.Args[2], os.Args[3], os.Args[4:])
+		return
+	}
 	if os.Getenv(slowly) != "" {
 		runInConsole()
 	}
@@ -605,7 +609,7 @@ func TestGuardArguments(t *testing.T) {
 		args []string
 		want string
 	}{
-		{nil, "needs on, off, review, status or agent"},
+		{nil, "needs on, off, update, review, status or agent"},
 		{[]string{"onn"}, `unknown command "guard onn"`},
 		{[]string{"on", "--yes"}, "always asks a person"},
 		{[]string{"on", "--no-notfy"}, "did you mean --no-notify"},
@@ -614,6 +618,9 @@ func TestGuardArguments(t *testing.T) {
 		{[]string{"on", "far"}, "remote"},
 		{[]string{"off"}, "needs the names"},
 		{[]string{"off", "--all", "tickets"}, "needs the names"},
+		{[]string{"update"}, "needs the name of a server"},
+		{[]string{"update", "tickets"}, "tickets is not protected"},
+		{[]string{"update", "--all"}, "--all"},
 		{[]string{"status", "x"}, "takes no server name"},
 		{[]string{"review", "x"}, "is protected"},
 		{[]string{"review", "x", "y"}, "takes one server"},
@@ -732,6 +739,10 @@ func TestImportRules(t *testing.T) {
 				case "os", "internal/guard", "internal/clients", "internal/baseline", "internal/files":
 					allowed = false
 				}
+			}
+			if strings.HasPrefix(rel, "internal/release/") {
+				// It works on text, so that it can start and read nothing.
+				allowed = !strings.HasPrefix(name, module) && !strings.Contains(name, ".") && name != "os"
 			}
 			if strings.HasPrefix(rel, "internal/ability/") {
 				// It describes changes, so it needs nothing that reads or

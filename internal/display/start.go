@@ -18,6 +18,9 @@ type Start struct {
 	Env []string
 	// Package is what the command downloads without an exact version, or "".
 	Package string
+	// Waits means that new releases of the package wait before they run, and
+	// OwnLimit that they do so by a limit of the person's own.
+	Waits, OwnLimit bool
 	// Before is how it started when it was approved, or nil if its entry is the
 	// same. NewValues are the variables in both with another value.
 	Before    *Start
@@ -28,7 +31,13 @@ type Start struct {
 func (b *builder) start(s Start) {
 	it := Item{Title: TitleStart, Names: s.Command, rank: rankStart, source: source{start: &s}}
 	if s.Package != "" {
-		const rule = "unpinned-package"
+		rule := "unpinned-package"
+		switch {
+		case s.OwnLimit:
+			rule = "limited-package"
+		case s.Waits:
+			rule = "waiting-package"
+		}
 		it.Findings = []Finding{{Rule: rule, What: risk.Meaning(rule), Match: s.Package}}
 	}
 	old := s

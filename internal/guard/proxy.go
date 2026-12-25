@@ -103,6 +103,10 @@ type session struct {
 	full bool
 	// ended is why the guard itself ended the session, if it did.
 	ended error
+	// date is the one that the server's releases have to be older than, or zero.
+	// spoke means that the server sent something.
+	date  time.Time
+	spoke bool
 }
 
 // Run passes messages between the client and the server until one of them
@@ -124,7 +128,7 @@ func (p Proxy) Run() (int, error) {
 		return 0, fmt.Errorf("cannot read what is approved for %s (%w); run mcpstet guard on %s", p.ID, err, p.ID)
 	}
 	s.known, s.loads, s.was = s.state.Approved, s.state.LoadsTools(), s.state.Held
-	if s.server, err = start(launch{command: p.Command, stderr: p.Stderr}); err != nil {
+	if s.server, err = start(launch{command: s.dated(Launch{Command: p.Command}), stderr: p.Stderr}); err != nil {
 		return 0, fmt.Errorf("cannot start the server: %w", err)
 	}
 	if p.Notify {
@@ -141,6 +145,9 @@ func (p Proxy) Run() (int, error) {
 	go s.watchFiles(fileCheck, over)
 	s.fromServer()
 	code := s.server.wait()
+	if !s.spoke && code != 0 && !s.date.IsZero() {
+		s.note("%s ended before it said anything. MCPstet lets it use only releases from before %s. If that is the reason, run mcpstet guard on %s", s.ID, s.date.Format("2 January 2006"), s.ID)
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -449,6 +456,7 @@ func (s *session) fromServer() {
 		if len(line) == 0 {
 			continue
 		}
+		s.spoke = true
 		m, err := parse(line)
 		if err != nil {
 			s.note("dropped a line from the server: %v", err)

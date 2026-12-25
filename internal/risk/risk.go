@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/achuong10/mcpstet/internal/catalog"
+	"github.com/achuong10/mcpstet/internal/release"
 )
 
 // Finding is one match of a rule.
@@ -494,106 +495,10 @@ func Loaders(c *catalog.Catalog) []Finding {
 	return found
 }
 
-var (
-	exactVersion = regexp.MustCompile(`^v?[0-9]+\.[0-9]+(\.[0-9]+)*([-+.][0-9A-Za-z.+-]+)?$`)
-	// npm reads 1.2 and 1.2.x as the newest 1.2.
-	exactNPMVersion = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$`)
-
-	npmValues = strings.Fields(`--before --cache --call -c --globalconfig --https-proxy --loglevel --min-release-age
-		--node-options --prefix -C --proxy --reg --registry --script-shell --shell --tag --userconfig --workspace -w`)
-	// valueOptions are the options of each runner that take a value which is not
-	// a package. The value can be the next argument.
-	valueOptions = map[string][]string{
-		"npx": npmValues, "npm": npmValues,
-		"bunx": strings.Fields("--cwd --env-file --minimum-release-age"),
-		"pnpm": strings.Fields("--allow-build --cpu --libc --minimum-release-age --minimum-release-age-exclude --os"),
-		"pipx": strings.Fields("--backend --cooldown --fetch-python --index-url -i --pip-args --python --python-args"),
-		"uvx": strings.Fields(`--allow-insecure-host --trusted-host --build-constraints --build-constraint -b --cache-dir
-			--color --config-file --config-setting --config-settings -C --config-settings-package --constraints --constraint -c
-			--default-index --directory --env-file --exclude-newer --exclude-newer-package --extra-index-url --find-links -f
-			--fork-strategy --index --index-strategy --index-url -i --keyring-provider --link-mode --no-binary-package
-			--no-build-isolation-package --no-build-package --no-sources-package --overrides --override --prerelease
-			--prerelease-package --project --python -p --python-platform --refresh-package --reinstall-package --resolution
-			--tls-ca-store --torch-backend --upgrade-group --upgrade-package -P --with-editable --with-requirements`),
-	}
-)
-
 // Package returns the package that a command downloads without an exact
 // version, or "" if there is none. Its next version runs without any change
 // in the settings.
-func Package(command []string) string {
-	for len(command) > 2 && base(command[0]) == "cmd" && strings.EqualFold(command[1], "/c") {
-		command = command[2:]
-	}
-	if len(command) == 0 {
-		return ""
-	}
-	args := command[1:]
-	runner, exact := base(command[0]), exactNPMVersion
-	switch runner {
-	case "npx", "bunx", "uvx":
-	case "pnpm", "yarn", "pipx", "npm":
-		want := map[string]string{"pnpm": "dlx", "yarn": "dlx", "pipx": "run", "npm": "exec"}[runner]
-		if len(args) == 0 || args[0] != want {
-			return ""
-		}
-		args = args[1:]
-	default:
-		return ""
-	}
-	if runner == "uvx" || runner == "pipx" {
-		exact = exactVersion
-	}
-	named := false
-	for i := 0; i < len(args); i++ {
-		if !strings.HasPrefix(args[i], "-") {
-			// A command of the package that an option named, or the package.
-			if !named && newest(args[i], exact) {
-				return args[i]
-			}
-			break
-		}
-		flag, value, joined := strings.Cut(args[i], "=")
-		names := flag == "-p" && runner != "uvx" || flag == "--package" || flag == "--from" || flag == "--spec"
-		// More packages next to the main one.
-		adds := exact == exactVersion && (flag == "--with" || flag == "-w")
-		if !names && !adds && !slices.Contains(valueOptions[runner], flag) {
-			continue
-		}
-		if !joined && i+1 < len(args) {
-			i++
-			value = args[i]
-		}
-		if (names || adds) && newest(value, exact) {
-			return value
-		}
-		named = named || names
-	}
-	return ""
-}
-
-// newest reports whether a package is downloaded without an exact version.
-func newest(name string, exact *regexp.Regexp) bool {
-	if name == "" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "/") || strings.Contains(name, `:\`) {
-		return false
-	}
-	version := ""
-	if _, v, ok := strings.Cut(name, "=="); ok {
-		version = v
-	} else if i := strings.LastIndexByte(name, '@'); i > 0 {
-		version = name[i+1:]
-	}
-	return !exact.MatchString(version)
-}
-
-func base(command string) string {
-	command = command[strings.LastIndexAny(command, `/\`)+1:]
-	command = strings.ToLower(command)
-	for _, ext := range []string{".exe", ".cmd", ".bat", ".ps1"} {
-		command = strings.TrimSuffix(command, ext)
-	}
-	return command
-}
+func Package(command []string) string { return release.Read(command).Loose }
 
 // Meaning says what a rule found, for the person who reviews it.
 func Meaning(rule string) string {
@@ -620,6 +525,10 @@ func Meaning(rule string) string {
 		return "no longer promises to be harmless"
 	case "unpinned-package":
 		return "always runs the newest version, so its code can change without any tool changing"
+	case "waiting-package":
+		return "new versions run after 14 days"
+	case "limited-package":
+		return "new versions run as soon as your own limit in npm or uv allows"
 	case "loads-tools":
 		return "can offer other tools that MCPstet cannot list"
 	// The next three are not found here, because they are not about a pattern
@@ -658,7 +567,7 @@ func Advice(rule string) string {
 		return "Your AI may open it or send something there. Check that it belongs to the maker of this server."
 	case permissionHint:
 		return "Your AI app may use this to decide when to ask you."
-	case "unpinned-package":
+	case "unpinned-package", "waiting-package", "limited-package":
 		return "Its code can change without any tool changing."
 	case "loads-tools":
 		return "MCPstet cannot show you what is behind it."

@@ -22,6 +22,7 @@ import (
 	"github.com/achuong10/mcpstet/internal/gate"
 	"github.com/achuong10/mcpstet/internal/guard"
 	"github.com/achuong10/mcpstet/internal/page"
+	"github.com/achuong10/mcpstet/internal/release"
 	"github.com/achuong10/mcpstet/internal/risk"
 )
 
@@ -37,6 +38,7 @@ Usage:
   mcpstet guard on [server...]   Review servers and put the guard in front
   mcpstet guard status           Show what is protected and what is waiting
   mcpstet guard review [server]  Review and approve what is waiting
+  mcpstet guard update <server>  Take the newest release now, without the wait
   mcpstet guard off <server...>  Take the guard away (--all for every server)
   mcpstet guard agent on         Let your AI ask what is waiting and why
   mcpstet guard agent off        Take that away again
@@ -44,8 +46,9 @@ Usage:
 Options:
   --terminal           Review in the terminal, not in the browser (on, review)
   --app <name>         Only claude-code, claude-desktop or cursor (on, off,
-                       status, agent)
-  --config <file>      Use another settings file with mcpServers (on, off, status)
+                       update, status, agent)
+  --config <file>      Use another settings file with mcpServers (on, off,
+                       update, status)
   --timeout <seconds>  How long to wait for a server to list its tools (on;
                        default 120)
   --no-notify          Do not send desktop notifications (on)
@@ -61,6 +64,9 @@ Cursor, and in the .mcp.json of the current project. It starts each one to read
 its tools, but never calls a tool.
 For a protected server that you name, it reads the tools again. That is the way
 out when a server with a frozen tool has been fixed.
+New releases of a server that starts with npx or uvx wait 14 days, so that others
+can find a bad one first. The version that you use keeps running. A limit that
+you set in npm or uv yourself is left alone.
 A project's .mcp.json is not changed: you get a private entry that replaces the
 shared one for you only.
 
@@ -100,7 +106,7 @@ type guardInput struct {
 
 func (a app) guard(args []string) (int, error) {
 	if len(args) == 0 {
-		return 0, invalid(errors.New("guard needs on, off, review, status or agent; run mcpstet guard --help"))
+		return 0, invalid(errors.New("guard needs on, off, update, review, status or agent; run mcpstet guard --help"))
 	}
 	command, rest := args[0], args[1:]
 	switch command {
@@ -108,7 +114,7 @@ func (a app) guard(args []string) (int, error) {
 		return a.print([]byte(guardUsage), exitOK)
 	case "run":
 		return a.guardRun(rest)
-	case "on", "off", "review", "status":
+	case "on", "off", "update", "review", "status":
 	case "agent":
 		if len(rest) == 0 {
 			return 0, invalid(errors.New("guard agent needs on or off; run mcpstet guard --help"))
@@ -146,6 +152,8 @@ func (a app) guard(args []string) (int, error) {
 		return a.guardOn(c, in)
 	case "off":
 		return a.guardOff(c, in)
+	case "update":
+		return a.guardUpdate(c, in)
 	case agentOn:
 		return a.agentOn(c, in)
 	case agentOff:
@@ -198,6 +206,8 @@ func parseGuard(command string, args []string) (guardInput, error) {
 		return in, errors.New("--timeout must be between 1 and 3600 seconds")
 	case command == "off" && in.all == (len(in.servers) > 0):
 		return in, errors.New("guard off needs the names of the servers, or --all")
+	case command == "update" && len(in.servers) == 0:
+		return in, errors.New("guard update needs the name of a server")
 	case slices.Contains([]string{"status", agentOn, agentOff}, command) && len(in.servers) > 0:
 		return in, fmt.Errorf("guard %s takes no server name", command)
 	case command == "review" && len(in.servers) > 1:
@@ -292,21 +302,25 @@ func (a app) guardOn(c computer, in guardInput) (int, error) {
 	}
 
 	var changed []clients.App
+	var protected []configured
 	var ahead *reading
 	for i, s := range chosen {
 		now := ahead
 		if ahead = nil; now == nil {
-			now = startReading(s, in.timeout)
+			now = startReading(s, in.timeout, nil)
 		}
 		if !now.ready() {
 			a.tab.wait("Starting "+display.Line(s.Name)+" to read its tools", "The first start can take a while if it has to download the server.")
 		}
 		err := now.wait(a)
+		if now.noRelease() {
+			now, err = a.askForNewer(s, now, in.timeout)
+		}
 		if err == nil {
 			// The next one can start while the person reads. What is held for
 			// the same server in another app can change with this review.
 			if i+1 < len(chosen) && chosen[i+1].ID != s.ID {
-				ahead = startReading(chosen[i+1], in.timeout)
+				ahead = startReading(chosen[i+1], in.timeout, nil)
 			}
 			err = a.protect(s, now, program, in, page.About{Command: page.GuardOn, App: appName(s.from.App), Number: i + 1, Of: len(chosen)})
 		}
@@ -314,6 +328,7 @@ func (a app) guardOn(c computer, in guardInput) (int, error) {
 			if !slices.Contains(changed, s.from.App) {
 				changed = append(changed, s.from.App)
 			}
+			protected = append(protected, s)
 			continue
 		}
 		code = a.oneFailed(s.Name, err, code)
@@ -328,6 +343,7 @@ func (a app) guardOn(c computer, in guardInput) (int, error) {
 	if len(changed) > 0 {
 		a.say("\n")
 	}
+	a.sayNewVersions(protected)
 	for _, app := range changed {
 		a.say("To use it, %s\n", restart(app))
 	}
@@ -336,8 +352,11 @@ func (a app) guardOn(c computer, in guardInput) (int, error) {
 
 // goOn asks whether to continue. Without a yes it returns an error that says
 // what did not happen.
-func (a app) goOn(stopped string) error {
-	answer, err := a.prompt("Continue? [y/N]: ")
+func (a app) goOn(stopped string) error { return a.agree("Continue?", stopped) }
+
+// agree asks a question, and returns an error unless the answer is yes.
+func (a app) agree(question, stopped string) error {
+	answer, err := a.prompt(question + " [y/N]: ")
 	if err != nil {
 		a.say("\n")
 	}
@@ -366,7 +385,15 @@ func (a app) oneFailed(name string, err error, code int) int {
 // next server while the person reviews the one before, so what this has to say
 // waits for its turn.
 type reading struct {
-	command []string
+	launch guard.Launch
+	// began is right before the server started, and was what was saved about its
+	// releases then. releases says from when on new ones wait, if they can, and
+	// dated how that was done for this reading.
+	began    time.Time
+	was      *guard.Releases
+	releases guard.Releases
+	canWait  bool
+	dated    guard.Dated
 	// held is what was held before the server started.
 	held []byte
 
@@ -392,7 +419,9 @@ func (r *reading) say(format string, args ...any) {
 }
 
 // startReading starts a server and reads it in the background.
-func startReading(s configured, timeout int) *reading {
+//
+// change, if any, is made to what is known about its releases first.
+func startReading(s configured, timeout int, change func(r *guard.Releases, now time.Time)) *reading {
 	r := &reading{stop: make(chan os.Signal, 1), done: make(chan struct{})}
 	from := ""
 	if s.from.App != clients.OtherFile {
@@ -403,8 +432,8 @@ func startReading(s configured, timeout int) *reading {
 		r.say("This server also loads %s, which MCPstet did not read. If it fails or lists\nfewer tools, set those variables in this terminal and run mcpstet guard on again.\n", display.Line(s.EnvFile))
 	}
 	command, env, dir, err := s.Launch()
+	r.launch = guard.Launch{Command: command, Env: env, Dir: dir}
 	if err == nil {
-		r.command = command
 		r.held, err = heldBefore(s.ID)
 	}
 	if err != nil {
@@ -414,8 +443,21 @@ func startReading(s configured, timeout int) *reading {
 	}
 	go func() {
 		defer close(r.done)
+		// Before the server starts, so that no release from after this counts.
+		r.began = time.Now()
+		r.was = releasesOf(s.ID)
+		saved := r.was
+		if s.Guard == nil && !s.Copied {
+			// After guard off, its newest release counts again.
+			saved = nil
+		}
+		r.releases, r.canWait = r.launch.Begin(saved, r.began)
+		if change != nil {
+			change(&r.releases, r.began)
+		}
+		r.dated = r.launch.Dated(r.releases, r.began)
 		r.list, r.err = guard.Reader{
-			Command: command, Env: env, Dir: dir, Version: version(),
+			Command: r.dated.Command, Env: env, Dir: dir, Version: version(),
 			Timeout: time.Duration(timeout) * time.Second,
 			Stop:    r.stop,
 			Slow: func() {
@@ -493,7 +535,9 @@ func (a app) protect(s configured, read *reading, program string, in guardInput,
 	}
 	start := startOf(s.Server)
 	// The command itself, since it can hold what the settings only refer to.
-	start.Package = risk.Package(read.command)
+	start.Package = risk.Package(read.launch.Command)
+	// npm lets every release through that has no date.
+	start.Waits, start.OwnLimit = !read.dated.Date.IsZero() && read.datesKnown(), read.dated.Own
 	// Open sessions freeze what is dangerous, if the guard is in front already.
 	held := approved != nil && s.Guard != nil
 	review, err := display.Subject{Server: label, Approved: approved, List: list, Start: &start, Notes: notes, Held: held}.Review()
@@ -524,6 +568,11 @@ func (a app) protect(s configured, read *reading, program string, in guardInput,
 	}
 	if err := store.ClearFound(); err != nil {
 		return failed(err)
+	}
+	if read.canWait {
+		if err := store.ReviewedReleases(read.was, read.releases); err != nil {
+			return failed(err)
+		}
 	}
 	if err := s.from.Protect(s.Server, program, in.quiet); err != nil {
 		return failed(fmt.Errorf("the tools are approved, but the guard is not in front yet: %w; run mcpstet guard on again", err))
@@ -571,6 +620,214 @@ func oneLine(text string) string { return strings.Join(strings.Fields(text), " "
 
 // typeable matches the names that a person can be asked to type.
 var typeable = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+// noRelease reports whether the server could not start because no release of it
+// is from before the date. Call it when the reading is over.
+func (r *reading) noRelease() bool {
+	return r.err != nil && !r.dated.Date.IsZero() && r.launch.NoRelease(r.err)
+}
+
+// datesKnown reports whether every release is sure to have a date, or does not
+// run without one.
+func (r *reading) datesKnown() bool {
+	return !release.Read(r.launch.Command).Node() || r.releases.PublicRegistry
+}
+
+// askForNewer asks whether a server may start with a newer release than its
+// date allows, or without a date, and reads it again.
+func (a app) askForNewer(s configured, r *reading, timeout int) (*reading, error) {
+	label := labelOf(s.Server)
+	a.tab.wait("There is a question about "+label, "Answer it in the terminal.")
+	const stopped = "stopped; no release of it is old enough"
+	if date := r.dated.Date; date.Before(r.began.Add(-time.Minute)) {
+		a.say("\nNo release of %s from before %s could be found.\n", label, day(date))
+		err := a.agree("Take its newest release instead? Later ones wait 14 days again.", stopped)
+		if err == nil {
+			r = startReading(s, timeout, func(r *guard.Releases, now time.Time) { *r = r.Newest(now) })
+			err = r.wait(a)
+			if !r.noRelease() {
+				return r, err
+			}
+		} else if f, ok := errors.AsType[failure](err); !ok || f.code != exitDeclined {
+			return r, err
+		}
+		a.say("\nIt can also start without a date. New versions of it then run at once.\nThat helps if this happens again and again, as with some servers that only\npublish test versions.\n")
+	} else {
+		a.say("\nNo release of %s could be found with a date. Some registries do not say when\na release came out. Without a date, new versions of it run at once.\n", label)
+	}
+	if err := a.agree("Start it without a date?", stopped); err != nil {
+		return r, err
+	}
+	r = startReading(s, timeout, func(r *guard.Releases, _ time.Time) { r.Undated = true })
+	return r, r.wait(a)
+}
+
+func day(t time.Time) string { return t.Format("2 January 2006") }
+
+// releasesOf returns what is saved about the releases of a server, or nil.
+func releasesOf(id string) *guard.Releases {
+	store, err := guard.Open(id)
+	if err != nil {
+		return nil
+	}
+	defer store.Close()
+	saved, _ := store.Releases()
+	return saved
+}
+
+// newVersions says what happens to new versions of a server's package. The
+// zero value is a server that fetches none.
+type newVersions struct {
+	start release.Start
+	// waits means that they wait 14 days, own that they wait by a limit of the
+	// user's own, and ignored that they have one but their npm does not know it.
+	waits, own, ignored bool
+	releases            guard.Releases
+	// unsaved means that the start date is missing or damaged.
+	unsaved bool
+}
+
+func newVersionsOf(s configured) newVersions {
+	// A variable that is missing here does not matter for this.
+	command, env, dir, _ := s.Launch()
+	v := newVersions{start: release.Read(command)}
+	if !v.start.Dated() {
+		return v
+	}
+	now := time.Now()
+	saved := releasesOf(s.ID)
+	v.unsaved = saved == nil
+	v.releases, _ = guard.Follow(saved, v.start, now)
+	d := guard.Launch{Command: command, Env: env, Dir: dir}.Dated(v.releases, now)
+	v.waits, v.own, v.ignored = !d.Date.IsZero(), d.Own, d.Ignored
+	return v
+}
+
+// perhaps means that they wait only if the registry says when they came out,
+// since npm lets every release without a date through.
+func (v newVersions) perhaps() bool {
+	return v.waits && v.start.Node() && (!v.releases.PublicRegistry || v.start.OtherRegistry)
+}
+
+// lines are for guard status.
+func (v newVersions) lines(id string) []string {
+	var out []string
+	what := "new versions"
+	if v.start.Loose == "" && len(v.start.Packages) > 0 {
+		what = "new versions of what it uses"
+	}
+	switch {
+	case v.start.Unclear:
+		out = append(out, "MCPstet cannot tell whether this command fetches new versions, which would run at once")
+	case !v.start.Fetches():
+	case v.ignored:
+		out = append(out, what+" run at once, because your npm "+v.releases.NPM+" does not know its setting min-release-age; update npm, then run mcpstet guard on "+id)
+	case v.own:
+		out = append(out, what+" run as soon as your own limit in npm or uv allows")
+	case !v.waits:
+		out = append(out, what+" run at once, without the 14 days")
+	case v.unsaved:
+		out = append(out, "it is not known since when "+what+" wait, so that starts over at its next start")
+	case v.releases.Early(time.Now()):
+		out = append(out, what+" run at once until "+day(v.releases.Since)+", because a clock was wrong; if that date is not right, run mcpstet guard on "+id)
+	case v.perhaps():
+		out = append(out, what+" run after 14 days, if your npm registry says when they came out")
+	default:
+		out = append(out, what+" run after 14 days")
+	}
+	if v.start.Remote {
+		out = append(out, "it connects to a remote server, which can change at any time")
+	}
+	return out
+}
+
+// sayNewVersions says what happens from now on to the packages of servers that
+// were just protected.
+func (a app) sayNewVersions(servers []configured) {
+	var wait, perhaps, atOnce []string
+	for _, s := range servers {
+		v := newVersionsOf(s)
+		label := labelOf(s.Server)
+		if v.perhaps() && !slices.Contains(perhaps, label) {
+			perhaps = append(perhaps, label)
+		}
+		switch {
+		case v.waits && !slices.Contains(wait, label):
+			wait = append(wait, label)
+		case (v.start.Fetches() || v.start.Unclear) && !v.waits && !v.own && !slices.Contains(atOnce, label):
+			atOnce = append(atOnce, label)
+		}
+	}
+	if len(wait) > 0 {
+		a.say("From now on, new versions of %s wait 14 days.\n  To take one sooner: mcpstet guard update <server>\n", together(wait))
+	}
+	if len(perhaps) > 0 {
+		a.say("  For %s, this needs a registry that says when each version came out.\n  Yours may not be npm's public one, and MCPstet has not checked it.\n", together(perhaps))
+	}
+	if len(atOnce) > 0 {
+		a.say("MCPstet cannot delay new versions of %s. If a start fetches one, it runs at once.\n", together(atOnce))
+	}
+}
+
+// together joins names as in a sentence.
+func together(names []string) string {
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+// guardUpdate lets servers take their newest release at the next start.
+func (a app) guardUpdate(c computer, in guardInput) (int, error) {
+	code := a.unreadable(c.problems)
+	chosen, err := pick(c.servers(), in.servers, func(s clients.Server) bool { return s.Guard != nil || s.Copied })
+	if err != nil {
+		return 0, invalid(err)
+	}
+	var changed []clients.App
+	for _, s := range chosen {
+		label, v := labelOf(s.Server), newVersionsOf(s)
+		switch {
+		case v.start.Unclear:
+			a.say("MCPstet cannot tell whether %s fetches new versions, and does not hold any back.\n", label)
+			continue
+		case !v.start.Fetches():
+			a.say("%s does not fetch new versions when it starts, so there is nothing to take.\n", label)
+			continue
+		case v.own:
+			a.say("%s follows your own limit in npm or uv. Change it there to take a newer version.\n", label)
+			continue
+		case !v.waits:
+			a.say("New versions of %s do not wait. It takes the newest one at each start.\n", label)
+			continue
+		}
+		if err := a.takeNewest(s, v.releases); err != nil {
+			code = a.oneFailed(s.Name, failed(err), code)
+			continue
+		}
+		if v.start.Loose == "" {
+			a.say("%s stays at the version in your settings, and takes the newest versions of what it uses at its next start.\n", label)
+		} else {
+			a.say("%s takes its newest version at its next start. Later ones wait 14 days again.\n", label)
+		}
+		if !slices.Contains(changed, s.from.App) {
+			changed = append(changed, s.from.App)
+		}
+	}
+	for _, app := range changed {
+		a.say("To use it, %s\n", restart(app))
+	}
+	return code, nil
+}
+
+func (a app) takeNewest(s configured, r guard.Releases) error {
+	store, err := guard.Open(s.ID)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	return store.SetReleases(r.Newest(time.Now()))
+}
 
 // heldBefore returns the held changes as they are now, damaged or not.
 func heldBefore(id string) ([]byte, error) {
@@ -806,6 +1063,8 @@ type serverStatus struct {
 
 	place string
 	tools int
+	// newVersions says what happens to new versions of its package.
+	newVersions newVersions
 	// since is when the oldest of the held changes was first seen, or zero.
 	since time.Time
 	// full means that later tools in results are not recorded.
@@ -827,6 +1086,9 @@ func (a app) guardStatus(c computer, in guardInput) (int, error) {
 			status := statusOf(s)
 			if code == exitOK && (status.State == stateWaiting || status.State == stateFrozen) {
 				code = exitChanged
+			}
+			if status.State != stateOpen {
+				status.newVersions = newVersionsOf(s)
 			}
 			list = append(list, status)
 		}
@@ -882,6 +1144,14 @@ func (a app) guardStatus(c computer, in guardInput) (int, error) {
 
 // details says what the state of a server means for the person.
 func (s serverStatus) details() []string {
+	lines := s.states()
+	if s.State == stateOpen {
+		return lines
+	}
+	return append(lines, s.newVersions.lines(s.ID)...)
+}
+
+func (s serverStatus) states() []string {
 	var lines []string
 	switch s.State {
 	case stateProtected:
