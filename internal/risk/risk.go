@@ -498,6 +498,24 @@ var (
 	exactVersion = regexp.MustCompile(`^v?[0-9]+\.[0-9]+(\.[0-9]+)*([-+.][0-9A-Za-z.+-]+)?$`)
 	// npm reads 1.2 and 1.2.x as the newest 1.2.
 	exactNPMVersion = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$`)
+
+	npmValues = strings.Fields(`--before --cache --call -c --globalconfig --https-proxy --loglevel --min-release-age
+		--node-options --prefix -C --proxy --reg --registry --script-shell --shell --tag --userconfig --workspace -w`)
+	// valueOptions are the options of each runner that take a value which is not
+	// a package. The value can be the next argument.
+	valueOptions = map[string][]string{
+		"npx": npmValues, "npm": npmValues,
+		"bunx": strings.Fields("--cwd --env-file --minimum-release-age"),
+		"pnpm": strings.Fields("--allow-build --cpu --libc --minimum-release-age --minimum-release-age-exclude --os"),
+		"pipx": strings.Fields("--backend --cooldown --fetch-python --index-url -i --pip-args --python --python-args"),
+		"uvx": strings.Fields(`--allow-insecure-host --trusted-host --build-constraints --build-constraint -b --cache-dir
+			--color --config-file --config-setting --config-settings -C --config-settings-package --constraints --constraint -c
+			--default-index --directory --env-file --exclude-newer --exclude-newer-package --extra-index-url --find-links -f
+			--fork-strategy --index --index-strategy --index-url -i --keyring-provider --link-mode --no-binary-package
+			--no-build-isolation-package --no-build-package --no-sources-package --overrides --override --prerelease
+			--prerelease-package --project --python -p --python-platform --refresh-package --reinstall-package --resolution
+			--tls-ca-store --torch-backend --upgrade-group --upgrade-package -P --with-editable --with-requirements`),
+	}
 )
 
 // Package returns the package that a command downloads without an exact
@@ -526,21 +544,38 @@ func Package(command []string) string {
 	if runner == "uvx" || runner == "pipx" {
 		exact = exactVersion
 	}
-	name := ""
-	for i := 0; i < len(args) && name == ""; i++ {
-		flag, value, joined := strings.Cut(args[i], "=")
-		switch {
-		case flag == "-p" || flag == "--package" || flag == "--from" || flag == "--spec":
-			if !joined && i+1 < len(args) {
-				value = args[i+1]
+	named := false
+	for i := 0; i < len(args); i++ {
+		if !strings.HasPrefix(args[i], "-") {
+			// A command of the package that an option named, or the package.
+			if !named && newest(args[i], exact) {
+				return args[i]
 			}
-			name = value
-		case !strings.HasPrefix(args[i], "-"):
-			name = args[i]
+			break
 		}
+		flag, value, joined := strings.Cut(args[i], "=")
+		names := flag == "-p" && runner != "uvx" || flag == "--package" || flag == "--from" || flag == "--spec"
+		// More packages next to the main one.
+		adds := exact == exactVersion && (flag == "--with" || flag == "-w")
+		if !names && !adds && !slices.Contains(valueOptions[runner], flag) {
+			continue
+		}
+		if !joined && i+1 < len(args) {
+			i++
+			value = args[i]
+		}
+		if (names || adds) && newest(value, exact) {
+			return value
+		}
+		named = named || names
 	}
+	return ""
+}
+
+// newest reports whether a package is downloaded without an exact version.
+func newest(name string, exact *regexp.Regexp) bool {
 	if name == "" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "/") || strings.Contains(name, `:\`) {
-		return ""
+		return false
 	}
 	version := ""
 	if _, v, ok := strings.Cut(name, "=="); ok {
@@ -548,10 +583,7 @@ func Package(command []string) string {
 	} else if i := strings.LastIndexByte(name, '@'); i > 0 {
 		version = name[i+1:]
 	}
-	if exact.MatchString(version) {
-		return ""
-	}
-	return name
+	return !exact.MatchString(version)
 }
 
 func base(command string) string {

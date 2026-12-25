@@ -1,7 +1,7 @@
 # AI reviewer and tools for agents
 
 Status: designed on 2026-12-23. The user approved the direction. Built in [steps 8d to 8g](slices.md#8d-the-ai-check-gives-an-opinion), the tools for agents first ([decision 45](decisions.md)). Letting changes through is only offered if [the attack tests](evaluation.md#measuring-the-summary-and-the-reviewer-designed) pass
-Owns: [decisions](decisions.md) 39 to 41 and 45; code: `internal/reviewer`, `internal/gate`, `internal/guard`, `cmd/mcpstet/mcp.go`
+Owns: [decisions](decisions.md) 39 to 41 and 45; code: `internal/reviewer`, `internal/agent`, `internal/gate`, `internal/guard`, `cmd/mcpstet/agent.go`, `cmd/mcpstet/mcp.go`
 Changed by: [checked](checked.md), approved on 2026-12-24. The reviewer is called the AI check there, its commands are `guard check on` and `off`, and [What it may let through](#what-it-may-let-through) no longer holds
 Uses: [quiet](quiet.md), [the threat model](../DESIGN-GUARD.md#threat-model-built)
 

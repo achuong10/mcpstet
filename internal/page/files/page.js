@@ -165,11 +165,11 @@ async function choose(body) {
   } catch (e) {
     if (over) return;
     if (!(e instanceof Refused)) return end("The review ended", "The program did not confirm your choice. The terminal says what happened.");
-    // The list is not the one that the program has. Nothing was approved.
-    if (e.message === "version") {
-      review.sent = false;
-      broken();
-    }
+    if (e.message === "over" || e.message === "old") return; // Another state follows.
+    // The list is not the one that the program has, or it cannot read the
+    // choice. Nothing was approved.
+    review.sent = false;
+    broken();
   }
 }
 

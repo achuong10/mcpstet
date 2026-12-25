@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/achuong10/mcpstet/internal/catalog"
@@ -91,6 +92,19 @@ func TestEscapeJSONKeepsTheValue(t *testing.T) {
 		if err != nil || !bytes.Equal(before, after) {
 			t.Errorf("value changed: %v\n%+q\n%+q", err, before, after)
 		}
+	}
+}
+
+// The time must not grow with the square of the text. A report can have 64 MiB.
+func TestEscapeJSONTime(t *testing.T) {
+	text := bytes.Repeat([]byte("read the page ##["), 1<<20/17)
+	start := time.Now()
+	escaped := escapeJSON(text, true)
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("%d bytes took %v", len(text), took)
+	}
+	if bytes.Contains(escaped, []byte("##[")) {
+		t.Error("##[ is still raw")
 	}
 }
 

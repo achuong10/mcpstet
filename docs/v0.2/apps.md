@@ -18,7 +18,7 @@ Uses: [Finding and changing client settings](../DESIGN-GUARD.md#finding-and-chan
 - **One file under two names.** A program that Claude Desktop starts can see the packaged file under both Windows paths. Files that `os.SameFile` calls the same are read once, under the first path in the table.
 - **Folders that Claude Desktop left.** On Windows it moved its data to `Claude-Data` and leaves a file `.user-data-left.<package>` in the old folder. A folder with such a file is skipped, because the app no longer reads it.
 - **Two different Claude Desktop files** are both read. The second one is shown as `Claude Desktop, packaged app`.
-- `--app claude-code`, `claude-desktop` or `cursor` limits `on`, `off` and `status` to one app. Another value is an error, exit 2. It cannot be used with `--config`.
+- `--app claude-code`, `claude-desktop` or `cursor` limits `on`, `off`, `status` and `agent` to one app. Another value is an error, exit 2. It cannot be used with `--config`.
 - `--config <file>` still reads only that file. If it is one of the files above, it is treated as that app.
 - Servers in the files of Claude Desktop and Cursor get the id that `--config` gives them today, with scope `file`. So a server that was protected with `--config` stays protected, with its approvals.
 

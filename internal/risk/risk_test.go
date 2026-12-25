@@ -343,6 +343,30 @@ func TestPackage(t *testing.T) {
 		{"npx ./local", ""},
 		{"node server.js", ""},
 		{"npx", ""},
+		// The value of another option is not the package.
+		{"npx --registry https://r.example pkg@1.2.3", ""},
+		{"npx --registry=https://r.example pkg", "pkg"},
+		{"npx -y --cache dir -w docs pkg@latest", "pkg@latest"},
+		{"npx -c run-it -p pkg@1.0.0", ""},
+		{"npm exec --userconfig file -- pkg", "pkg"},
+		{"bunx --bun --cwd dir pkg@1.2.3", ""},
+		{"pnpm dlx -c --allow-build esbuild pkg@1.2.3", ""},
+		{"uvx -p 3.12 pkg==1.0.0", ""},
+		{"uvx --python 3.12 pkg", "pkg"},
+		{"uvx --index-url https://r.example/simple --from pkg==1.0 pkg-mcp", ""},
+		{"uvx --with-requirements more.txt pkg", "pkg"},
+		{"uvx --offline pkg==1.0", ""},
+		{"pipx run --python 3.12 --pip-args=-q pkg==1.0", ""},
+		// What --with adds runs too, but it is not the only package.
+		{"uvx --with other==1.0 pkg", "pkg"},
+		{"uvx --with ./other pkg", "pkg"},
+		{"uvx --with other pkg==1.0", "other"},
+		{"uvx -w other==1.0 pkg==1.0", ""},
+		{"pipx run --with=other pkg==1.0", "other"},
+		{"uvx --from pkg==1.0 --with other pkg-mcp", "other"},
+		{"npx -p pkg@1.0.0 -p other run-it", "other"},
+		{"npx -y pkg@1.0.0 --package other", ""}, // an argument of the server
+		{"uvx --python", ""},
 	} {
 		if got := Package(strings.Fields(c.command)); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.command, got, c.want)

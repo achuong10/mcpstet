@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -156,5 +157,26 @@ func TestPickFromTheList(t *testing.T) {
 	}
 	if code, _ := b.pick(id, map[string]any{}); code != http.StatusConflict {
 		t.Error(code)
+	}
+}
+
+// Approve all names every row, so the request grows with the list.
+func TestApproveAllOfALongList(t *testing.T) {
+	b := openTab(t)
+	b.enter()
+	var rows []Row
+	var picks []any
+	for i := range 1000 {
+		// As long as the ones of guard review.
+		id, version := strings.Repeat("r", 28)+strconv.Itoa(1000+i), strings.Repeat("v", 64)
+		rows = append(rows, NewRow(id, "docs", display.Sentence{Text: "1 tool changed"}, version, ""))
+		picks = append(picks, map[string]any{"row": id, "version": version})
+	}
+	id, chosen := b.choose(t.Context(), List{Groups: []Group{{Level: display.LevelNone, Rows: rows}}})
+	if code, body := b.pick(id, map[string]any{"all": picks}); code != 200 {
+		t.Fatal(code, body)
+	}
+	if got := <-chosen; got.err != nil || len(got.All) != len(rows) {
+		t.Errorf("%d rows, %v", len(got.All), got.err)
 	}
 }

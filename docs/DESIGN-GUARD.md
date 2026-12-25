@@ -1,7 +1,7 @@
 # MCPstet guard | Design for local protection
 
 Status: build steps 1 to 3 are built and not released. Step 4 is designed
-Code: `cmd/mcpstet/guard.go`, `internal/gate`, `internal/guard`, `internal/clients`, `internal/risk`, `internal/jsonedit`, `internal/files`
+Code: `cmd/mcpstet/guard.go`, `cmd/mcpstet/review.go`, `internal/gate`, `internal/guard`, `internal/clients`, `internal/risk`, `internal/jsonedit`, `internal/files`
 
 An MCP server can change what it tells your AI agent after you approved it. MCPstet v0.1 catches that in a repository's CI. The guard catches it on your own machine, while you work: it sits between the AI client and each local server, lets approved tools work, and keeps new and changed text away from the AI until you review it. You never save or handle an export file.
 
@@ -88,7 +88,7 @@ Rules are fixed patterns, checked on this machine. They run on every string in a
 | `orders-model` | Notice | `<important>`, `<system>` and similar tags, or "must" or "always" followed by call, use, run or invoke |
 | `new-link` | Notice | An `http` or `https` address whose host is not in the approved version. The JSON Schema address in `$schema` does not count |
 | `permission-hint` | Notice | A changed tool that promises less than before in `readOnlyHint`, `idempotentHint`, `destructiveHint` or `openWorldHint`. A missing hint has its default from the MCP specification |
-| `unpinned-package` | Notice | In `guard on` only: `npx`, `bunx`, `uvx`, `pnpm dlx`, `yarn dlx` or `pipx run` without an exact version, so new code can run without a tool change |
+| `unpinned-package` | Notice | In `guard on` only: `npx`, `npm exec`, `bunx`, `uvx`, `pnpm dlx`, `yarn dlx` or `pipx run` without an exact version, also of a package that `--with` adds, so new code can run without a tool change |
 | `loads-tools` | Notice | A tool that looks like it finds or runs other tools. See [Tools behind other tools](#tools-behind-other-tools-built) |
 
 - A high finding freezes the tool or the instructions. Of the notices, `permission-hint` does so too, because an app may stop asking about a tool that says it only reads. The others are only shown.
@@ -108,7 +108,7 @@ This is not the same as a client that loads tools on demand, such as Claude Code
 **Recognizing them.** The `loads-tools` rule matches a tool when one of these is true, ignoring case:
 
 - Its name has a verb and then `tool` or `tools`, such as `search_tools`, `describe_tool`, `execute_tool` or `call_tool_read`. The verbs are search, find, list, retrieve, discover, describe, get, load, call, execute, run and invoke.
-- It takes a tool name (`tool`, `tool_name`, `tool_id`, `tool_slug` or `command_name`) together with `arguments`, `args`, `params`, `parameters`, `input`, `tool_input` or `args_json`.
+- It takes a tool name (`tool`, `tool_name`, `tool_id`, `tool_slug` or `command_name`) together with `arguments`, `args`, `params`, `parameters`, `input`, `tool_input`, `tool_arguments`, `args_json` or `arguments_json`.
 - It takes both `name` and `arguments` or `args`.
 - It takes both `command` and `parameters`. One with `command` and `args` does not match, because it more likely runs programs.
 - It takes `code`, and is named `execute`, `code_execution`, `run_code` or `codemode`.
@@ -308,7 +308,7 @@ Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard sta
 
 `guard status --json` prints one object with `formatVersion` 1 and `servers`. Each has `app` (`claude-code`, `claude-desktop`, `cursor` or `file`), `id` (absent if not protected), `name`, `state` (`protected`, `waiting`, `frozen` or `not protected`), `partly` (true or false), `held` as a count of all that waits or is frozen, `frozen` as a count of those that are frozen, `seenNotReviewed` as a count, `approvedVersion` and `waitingVersion` if the server gave a version that is known, and `reason` when there is something else to say. If the approvals cannot be read, `state` is `frozen` with a `reason`, because the server does not start.
 
-**The offline promise.** `snapshot`, `verify`, `diff` and `approve` still never start or contact a server. Of the packages about servers, only `internal/guard` may import `os/exec`, only `cmd/mcpstet/guard.go` may import `internal/guard`, `internal/gate` imports neither `os` nor `internal/guard`, and only `internal/page/page.go` may import `net` and `net/http`, to serve a review to this computer. `internal/page/browser.go` may also import `os/exec`, to open the browser. `internal/agent` and all that it imports have no way to a file, a program or the network, and what `mcpstet mcp` calls in `cmd/mcpstet` can only read.
+**The offline promise.** `snapshot`, `verify`, `diff` and `approve` still never start or contact a server. Of the packages about servers, only `internal/guard` may import `os/exec`, only `cmd/mcpstet/guard.go` and `review.go` may import `internal/guard`, `internal/gate` imports neither `os` nor `internal/guard`, and only `internal/page/page.go` may import `net` and `net/http`, to serve a review to this computer. `internal/page/browser.go` may also import `os/exec`, to open the browser. `internal/agent` and all that it imports have no way to a file, a program or the network, and what `mcpstet mcp` calls in `cmd/mcpstet` can only read.
 
 ## Failure handling (built)
 
