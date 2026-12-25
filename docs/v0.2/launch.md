@@ -12,7 +12,7 @@ This is what stands between a working guard and a stranger who uses it: installi
 | --- | --- |
 | Homebrew, macOS and Linux | `brew install achuong10/tap/mcpstet` |
 | winget, Windows | `winget install achuong10.mcpstet` |
-| Go | `go install github.com/achuong10/mcpstet/cmd/mcpstet@latest`, as today |
+| Go | `git clone https://github.com/alx-chuong/mcpstet.git`, then `go install ./cmd/mcpstet` in that folder, as today |
 | Archive | From the release page, with checksums and attestation, as today |
 
 - Each way is in the README only after it was used on a clean computer. Until then the README lists the others.
@@ -48,10 +48,10 @@ MCPstet holds back changes to your AI's tools until you approve them.
 
 In this order:
 
-1. One sentence: "MCP servers can change what they tell your AI after you approved them. MCPstet stops the change, shows you what is new on one screen, and asks."
-2. A picture of the [overview](review.md#the-overview-built) with a blocked change, and a link to the browser demo.
+1. One sentence: "MCP servers can change what they tell your AI after you approved them. MCPstet keeps the new text away from your AI, shows you what is new in your browser, and asks."
+2. A picture of [the page](page.md#what-the-page-shows) with a frozen change, and a link to the browser demo.
 3. Install, `mcpstet demo`, `mcpstet guard on`. Three commands for each system.
-4. What it does with a change: passes, held, blocked. One table.
+4. What it does with a change: passes, waits, freezes. One table.
 5. How well it works: four numbers from [Publishing](evaluation.md#publishing-designed), one of them a miss.
 6. What it does not do: remote servers, what a tool's code does, tools it cannot list.
 7. Which apps, and which of them were checked by hand.
@@ -91,7 +91,7 @@ v0.2.0 is released when all of these are true. The release notes list the result
 
 | Gate | Done when |
 | --- | --- |
-| Tests | CI passes on Windows, macOS and Linux |
+| Tests | CI passes on Windows and Linux, and `mac.yml` on macOS |
 | Evaluation | `docs/EVALUATION.md` exists for this version. "Nothing left out" and "Wrong accepts less" are 0, all 60 planted attacks are held, and wrongly frozen changes are under 0.5%. The targets for the [summary](evaluation.md#measuring-the-summary-and-the-reviewer-designed) are met. Letting changes through is offered only if its targets are met too |
 | Real use | The maintainer used the guard on at least 5 working days, with at least 2 servers, one of them in Claude Desktop or Cursor. The log says how many notifications, reviews and wrongly frozen tools there were, how long the list took, and what was fixed. Every wrongly frozen tool is fixed or listed as a known limit |
 | By hand | Set up, change, use the changed tool, freeze, review, approve and `guard off`, with the page and with `--terminal`, on Windows and on macOS |

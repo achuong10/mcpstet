@@ -46,6 +46,8 @@ Samples stay out of Git, because they hold texts that belong to the authors of t
 
 ## Read by hand
 
+Stopped on 2026-12-23 by [decision 42](../docs/v0.2/decisions.md), before the 100 changes were read. The rest of this section says how it works.
+
 A person reads 100 changes and judges the blocked ones. **A language model must not answer any of these questions.**
 
 ```sh
