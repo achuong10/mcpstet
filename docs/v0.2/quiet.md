@@ -30,7 +30,7 @@ People do not read long reviews, and they should not have to. A change no longer
 | A definition found inside a result | As today | As today |
 | The first list of a server | Nothing until it is approved | The summary |
 
-- **Text that nobody approved still never reaches the AI.** The one exception is what the [AI reviewer](reviewer.md#what-it-may-let-through) may let through, if the user turns that on.
+- **Text that nobody approved still never reaches the AI.** [Checked](checked.md), not built yet, adds the one exception: what an AI check has read, if the user turns that on.
 - **No server is stopped because of its list.** Broken messages and lists that cannot be read are handled as today.
 - **Frozen lasts until a person decides,** also if the server sends the approved version again. `guard on <server>` reads it again, as it does for a block today.
 - **`weaker-hint` freezes** because apps may skip their own question for a tool that says it only reads. It is rare: 0 of 488 changes in the measurement below.

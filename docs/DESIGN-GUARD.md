@@ -51,7 +51,7 @@ mcpstet guard off       # take the guard out again
 
 ## What happens to each change (built)
 
-A change **waits**, or is **frozen** if it looks dangerous. Both are held until a review. Why it works like this is in [quiet](v0.2/quiet.md).
+A change **waits**, or is **frozen** if it looks dangerous. Both are held until a review. Why it works like this is in [quiet](v0.2/quiet.md). [Checked](v0.2/checked.md), not built yet, lets an AI check decide about what waits.
 
 | Change | Result |
 | --- | --- |
@@ -481,7 +481,7 @@ You -> AI client -> [ Apps support -> Code Mode -> gate ] -> real MCP servers
 
 **MCP Apps.** MCPstet passes screens through and checks them. The client displays them. A Code Mode layer would have to keep each screen connected to its own server.
 
-**Other later work,** in rough order: remote servers, other clients by default (Codex first), prompts and other resources, and rules shared by an organization. Locking package versions is no longer later work: it is [step 9e of v0.2](v0.2/slices.md#9e-locking-the-version-of-a-package). The optional review by a language model is now designed in [v0.2](v0.2/reviewer.md).
+**Other later work,** in rough order: remote servers, other clients by default (Codex first), prompts and other resources, and rules shared by an organization. Locking package versions is replaced by a wait for new releases, [step 9e of v0.2](v0.2/slices.md#9e-new-releases-wait). The optional review by a language model is now designed in [v0.2](v0.2/reviewer.md).
 
 ## Edits to other files at approval
 
@@ -497,13 +497,13 @@ Made together with build step 1.
 1. **A small drop-in guard first, not a gateway.** Established gateways already exist, and review quality is where MCPstet is strong. Rejected: a full MCPProxy rival, which is far larger, and not building it. Approved by the user 2026-12-20, and confirmed the same day as "guard first, then layer".
 2. **One program with `guard` commands.** One install. Rejected: a second program, which keeps the offline promise whole but adds setup. Approved by the user 2026-12-20.
 3. **Hold only new and changed tools, and block the whole server on a high finding.** Extended by [decisions 32 and 33 of v0.2](v0.2/decisions.md): a changed tool stays in the list with its approved definition, and open sessions announce an approval. Decisions 35 and 36 of v0.2 changed the rest: calls to a changed tool work, and a high finding freezes one tool instead of blocking the server. Routine updates do not stop work. Rejected: blocking the server on any change. Approved by the user 2026-12-20.
-4. **Accept only reordering and removed tools without a review.** [Decision 40 of v0.2](v0.2/decisions.md) adds one exception that the user can turn on. Rejected: accepting changes that pass a scan, because a reworded attack would pass. Approved by the user 2026-12-20.
+4. **Accept only reordering and removed tools without a review.** [Decision 59 of v0.2](v0.2/decisions.md), not built yet, adds one exception that the user can turn on: what an AI check has read. Rejected: accepting changes that pass a scan, because a reworded attack would pass. Approved by the user 2026-12-20.
 5. **Review before the first use.** Rejected: trusting the first list seen, which misses a server that is bad from the start. Assumed: it follows from the user's request to review the first snapshot.
 6. *(Replaced by [decision 36 of v0.2](v0.2/decisions.md).)* **Blocking stops the server process.** A server that shows signs of an attack should not keep running. Rejected: keeping it running with no tools. Assumed: the stricter reading of "block".
 7. **The proxy never writes approvals.** Only a review can, and a person starts it at a terminal. Since [decision 28](v0.2/decisions.md) of v0.2, its page in the browser can approve too. [Decision 48 of v0.2](v0.2/decisions.md), not built yet, lets a yes in the app open a review too. Rejected: automatic new snapshots, which are not needed. Assumed: it follows from decision 4.
 8. **Held instructions are replaced by the approved text.** Rejected: sending none, which could drop safety guidance the user relies on. Assumed: instructions were not part of the question.
 9. **Edit the client's settings in place, without a backup copy.** The file can hold secrets, and the change can be undone from the entry itself. Rejected: a backup folder. Assumed: small and reversible.
-10. *(Extended by [decisions 39 and 40 of v0.2](v0.2/decisions.md): an optional AI reviewer, under the fixed rules.)* **Fixed rules only, no language model.** They work offline and cannot be talked round. Rejected: a model review in the first version. Assumed: the user accepted this order when it was proposed.
+10. *(Extended by [decisions 39 and 59 of v0.2](v0.2/decisions.md): an optional AI check, under the fixed rules.)* **Fixed rules only, no language model.** They work offline and cannot be talked round. Rejected: a model review in the first version. Assumed: the user accepted this order when it was proposed.
 11. **Claude Code and local servers first.** Rejected: many clients at once. Assumed: see Assumptions. Extended by [decision 2 of v0.2](v0.2/decisions.md): Claude Desktop and Cursor follow.
 12. **Store data in the home folder, not `%APPDATA%`.** Rejected: the usual Windows place, which packaged apps see differently. Assumed: technical.
 13. **Say "partly protected", record definitions when first seen, and hold them when they change.** Rejected: holding every new one, which makes searching unusable, and only warning, which misses changes that can be caught. Assumed: proposed to the user, who chose the direction but did not discuss the details.
@@ -544,4 +544,5 @@ None.
 - Change 11, 2026-12-22: changed tools stay in the list, open sessions announce approvals, and a blocked server notifies at each start (decision 3; in Setup and daily use, What happens to each change, The proxy, Notifications and Tests). The user approved it on 2026-12-22. The details are assumed, see change 22 of the [v0.2 changes](v0.2/changes.md).
 - Change 12, 2026-12-23: the [v0.2 design](v0.2/README.md) changes what happens to a changed or dangerous tool and adds an optional AI reviewer (decisions 34 to 43 there; pointers in What happens to each change, Layers on top and decisions 3, 4, 6, 10 and 29). Nothing of it is built yet. The user approved it on 2026-12-23.
 - Change 13, 2026-12-23: step 8a of v0.2 is built. Changed tools keep working, a dangerous change freezes one tool, no server is stopped because of its list, and only something frozen notifies (in Setup and daily use, What happens to each change, Risk rules, The proxy, Reviewing, Notifications, Rules and limits, Data, Interfaces, Failure handling, Threat model, Tests, and decisions 3, 6 and 29). The user approved the design on 2026-12-23. The details are in change 25 of the [v0.2 changes](v0.2/changes.md).
-- Change 14, 2026-12-23: locking package versions moves from later work into [v0.2](v0.2/slices.md#9e-locking-the-version-of-a-package), as a design that needs its own approval (decision 47 there; in Layers on top). The user approved it on 2026-12-23.
+- Change 14, 2026-12-23: locking package versions moves from later work into [v0.2](v0.2/slices.md#9e-new-releases-wait), as a design that needs its own approval (decision 47 there; in Layers on top). The user approved it on 2026-12-23.
+- Change 15, 2026-12-24: the [v0.2 design](v0.2/checked.md) adds a wait for new releases and an AI check that can decide about what waits (decisions 57 to 62 there; pointers in What happens to each change and decisions 4 and 10). Nothing of it is built yet. The user approved it on 2026-12-24.

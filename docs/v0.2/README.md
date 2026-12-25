@@ -19,7 +19,8 @@ The guard decided what is held and what is blocked. Since 2026-12-23, [quiet](qu
 | Nothing tells a person about a new tool, and a review does not help to say whether a change was expected | The tools for the user's agent come first, and the summary gives the version that the server says | [reviewer](reviewer.md), [quiet](quiet.md) |
 | Approving means leaving the app | The app asks whether to open the review, and the page opens after a yes | [asking](asking.md) |
 | 27 of the 60 made-up attacks got `Nothing unusual found` and `Approve it when you like`, and the summary did not show their words | The summary shows new words when they are few, and says what the rules could not check | [calm](calm.md) |
-| A server's code can change while its tools say the same, and the guard only warns | Locking the version of a package | [step 9e](slices.md#9e-locking-the-version-of-a-package), design to come |
+| A server's code can change while its tools say the same, and the guard only warns | New releases wait 14 days, except for security fixes | [checked](checked.md) |
+| Every new tool waits until a person has read it, and few people will read every update | An AI check decides about new and changed tools, and a person only about what it stops | [checked](checked.md) |
 | The value is clear only to people who know MCP well | A demo that shows a server changing, in a browser or with one command | [demo](demo.md) |
 | The guard is unreleased and needs Go to build. The README starts with CI and export files | Package managers, a new README and a project page | [launch](launch.md) |
 
@@ -51,6 +52,7 @@ The guard decided what is held and what is blocked. Since 2026-12-23, [quiet](qu
 | [reviewer.md](reviewer.md) | The AI reviewer, what it may let through, and tools for agents | designed. The tools for agents are built, without the verdict and `mcpstet_hold` |
 | [asking.md](asking.md) | A question in the app that opens the review | designed |
 | [calm.md](calm.md) | What the summary shows when no rule matched | built |
+| [checked.md](checked.md) | New releases that wait, and an AI check in place of routine reading | designed |
 | [apps.md](apps.md) | Finding and protecting servers in Claude Code, Claude Desktop and Cursor | built, not tried by hand yet |
 | [evaluation.md](evaluation.md) | Measuring the review on real changes, and publishing the result | built and [published](../EVALUATION.md). Measuring the summary and the reviewer is designed |
 | [demo.md](demo.md) | `mcpstet demo` and the browser demo | built, except the page of the browser demo |
@@ -79,3 +81,8 @@ Made on 2026-12-23 for [change 27](changes.md):
 Made on 2026-12-24 for [asking](asking.md), only as pointers. Step 9d changes [the texts themselves](asking.md#decisions).
 
 - `docs/DESIGN-GUARD.md`: guard decision 7.
+
+Made on 2026-12-24 for [checked](checked.md), only as pointers. Steps 9e, 9g, 8e and 8h change the texts themselves, also the README's promise.
+
+- `docs/DESIGN-GUARD.md`: What happens to each change, and guard decision 4.
+- `reviewer.md`, `quiet.md` and `evaluation.md`: what the check may decide, and its targets.

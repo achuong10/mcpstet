@@ -1,7 +1,8 @@
 # AI reviewer and tools for agents
 
-Status: designed on 2026-12-23. The user approved the direction. Built in [steps 8d to 8g](slices.md#8d-the-ai-reviewer-gives-an-opinion), the tools for agents first ([decision 45](decisions.md)). Letting changes through is only offered if [the attack tests](evaluation.md#measuring-the-summary-and-the-reviewer-designed) pass
+Status: designed on 2026-12-23. The user approved the direction. Built in [steps 8d to 8g](slices.md#8d-the-ai-check-gives-an-opinion), the tools for agents first ([decision 45](decisions.md)). Letting changes through is only offered if [the attack tests](evaluation.md#measuring-the-summary-and-the-reviewer-designed) pass
 Owns: [decisions](decisions.md) 39 to 41 and 45; code: `internal/reviewer`, `internal/gate`, `internal/guard`, `cmd/mcpstet/mcp.go`
+Changed by: [checked](checked.md), approved on 2026-12-24. The reviewer is called the AI check there, its commands are `guard check on` and `off`, and [What it may let through](#what-it-may-let-through) no longer holds
 Uses: [quiet](quiet.md), [the threat model](../DESIGN-GUARD.md#threat-model-built)
 
 An AI reads every change in full, so that a person does not have to. It works alone, without tools, and can only answer with fixed codes. A second part gives the user's own agent the facts about all changes, so that it can explain them and hold them back.
@@ -63,6 +64,8 @@ claude -p --safe-mode --tools "" --strict-mcp-config --disallowedTools "mcp__*"
 **What we can still say.** MCPstet itself contacts nothing outside your computer. If you turn the reviewer on, the program that you chose gets the changed texts and may send them to its maker. Without the reviewer nothing changes.
 
 ## What it may let through
+
+*(Replaced by [checked](checked.md#the-ai-check) on 2026-12-24, before any of it was built. Kept for its reasons.)*
 
 Off by default, even with the reviewer on: `guard reviewer on --release`. The option exists only in a version whose attack tests passed. Then the new version of a tool reaches the AI without a person if all of this is true:
 

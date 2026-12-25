@@ -1,6 +1,6 @@
 # Review page
 
-Status: proposed on 2026-12-22, revised the same day after an [adversarial review](#what-the-adversarial-review-changed), approved by the user on 2026-12-22. Built in [steps 7a to 7e](slices.md#7a-changes-as-cards). Not tried on macOS yet. Since step 8b it starts with [the summary](quiet.md#the-summary-built), and one click approves from there. [Quiet](quiet.md#the-list) also puts a list in front of it, which is not built yet
+Status: proposed on 2026-12-22, revised the same day after an [adversarial review](#what-the-adversarial-review-changed), approved by the user on 2026-12-22. Built in [steps 7a to 7e](slices.md#7a-changes-as-cards). Not tried on macOS yet. Since step 8b it starts with [the summary](quiet.md#the-summary-built), and one click approves from there. [Quiet](quiet.md#the-list-built) also puts a list in front of it, which is not built yet
 Owns: [decisions](decisions.md) 27 to 33; code: `internal/page`
 Uses: [review](review.md), [the display rules](../DESIGN.md#display-rules), [the threat model](../DESIGN-GUARD.md#threat-model-built)
 
