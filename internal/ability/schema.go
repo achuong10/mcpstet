@@ -211,7 +211,7 @@ func (s *schemas) addInput(paths []jsontext.Pointer, name, key string, schema js
 		s.quote(&l, description, added)
 		s.fresh.add(description)
 		if l.Words = Words(description); l.Words <= MaxNew {
-			l.New = []NewText{{Path: paths[0].AppendToken("description"), After: description, Edits: []words.Edit{{NewEnd: len(description)}}}}
+			l.Texts = []ChangedText{{Path: paths[0].AppendToken("description"), After: description, Edits: []words.Edit{{NewEnd: len(description)}}}}
 		}
 	}
 	if rest > 0 {

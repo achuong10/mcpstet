@@ -49,7 +49,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 9c | Asking inside the app: experiment and design | 8c | | 8g, 9a | Done (d3d25fe). The chat of Claude Desktop and Cursor were not tried |
 | 9d | Asking inside the app: build | 9c, 8g | | | to do, needs a person for the tries in the apps |
 | 9e | Locking the version of a package: design, then build | 9b | | 9a | to do, needs a person for the design |
-| 9f | What a calm review shows | 8c, 9b | | 9a, 9e | Done (920fde7). The summary is over its limit of 80 words more often, and a change that only takes words away shows nothing: both wait for a decision |
+| 9f | What a calm review shows | 8c, 9b | | 9a, 9e | Done (920fde7, 07e71a1) |
 
 Tier is filled by a difficulty rating, or left blank. Status is `to do`, `blocked (finding N)` while a design finding it depends on is unsettled, or `Done (<commit>)`.
 
@@ -372,7 +372,7 @@ What is known, read on 2026-12-23 and not tried:
 
 - **Builds:** first a mockup of the summary with its new row, for approval. Then: the row `The new words` and the number of new words in `display.Summary`, on the page and in the terminal. The two sentences that replace `Approve it when you like`. The name check in `internal/ability`, with its line, its count in a first review and its notice. The check for text that is not English, with its notice. The error for an array in `internal/catalog`.
 - **Read:** `calm.md`, all of it. `quiet.md`: The summary; Approving. `review.md`: Text that counts; What a new tool says about itself. `docs/DESIGN.md`: Input and comparison rules; Display rules. `internal/display/summary.go`. `internal/page/summary.go`. `internal/ability/ability.go` (`Says`). `internal/catalog/catalog.go` (`readEnvelope`).
-- **Decisions:** 6, 34, 38, 50 to 53.
+- **Decisions:** 6, 34, 38, 50 to 56.
 - **Needs a person:** a yes to the mockup, before any code.
 - **Done when:** a test shows that the row never holds more than 25 words, hidden characters or markup, and that no notification and no tool for agents has it. The softer attack in `mcpstet demo` shows its words. Random reviews still add up, as the test of `quiet.md` asks. The check for English was tuned on `tuning` only, and the two new notices together raise at most 5% of its calm changes. `docs/DESIGN.md` has the new error, and the summary's fixed words are counted again on `tuning`.
 - **Tests:** the worst fault is server text that reaches a place where it is read as more than text. Besides the listed cases, a fuzz test puts random text into the row.
@@ -419,4 +419,4 @@ What is known, read on 2026-12-23 and not tried:
 | asking: all sections | the design 9c; the build 9d |
 | calm: all sections | 9f; the new attacks 8f |
 | Locking the version of a package, which has no module yet | 9e |
-| Decisions 1 to 53 | In the entries that cite them |
+| Decisions 1 to 56 | In the entries that cite them |

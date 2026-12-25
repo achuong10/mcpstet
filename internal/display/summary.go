@@ -48,8 +48,9 @@ type Sentence struct {
 	Count int
 	// stays means that no other line takes its place.
 	stays bool
-	// words counts the new words that it stands for and says so.
-	words int
+	// words counts the new words that it stands for, and gone those that went.
+	// The text says both.
+	words, gone int
 }
 
 // Summary is what a review says before its details. The commands add what
@@ -65,10 +66,11 @@ type Summary struct {
 	// leaves out.
 	Can  []Sentence
 	More int
-	// Words are the new words of what changed, if they are few. MoreWords
-	// counts those of the changes in More, if Words does not show them.
-	Words     []NewWords
-	MoreWords int
+	// Words are the words that are new or went in what changed, if they are
+	// few. MoreWords and MoreGone count those of the changes in More, if Words
+	// does not show them.
+	Words               []NewWords
+	MoreWords, MoreGone int
 	// Risks are what the rules found, or that they found nothing, and MoreRisks
 	// counts what it leaves out. A high finding is never left out.
 	Risks     []Sentence
@@ -100,7 +102,7 @@ func (r Review) Summary() Summary {
 		s.Can = r.offers()
 	} else {
 		s.Words = r.newWords()
-		// A line gives the number of its new words if nothing shows them.
+		// A line gives the number of its words if nothing shows them.
 		s.Can = joined(r.facts(s.Words == nil))
 		if len(s.Can) > maxCan {
 			rest := s.Can[maxCan:]
@@ -111,6 +113,7 @@ func (r Review) Summary() Summary {
 				} else {
 					s.More += left.Count
 					s.MoreWords += left.words
+					s.MoreGone += left.gone
 				}
 			}
 		}
@@ -224,8 +227,9 @@ type fact struct {
 	tool, input string
 	// note is fixed text after the input.
 	note string
-	// words counts the new words of the change, if the line is to say so.
-	words int
+	// words counts the new words of the change, and gone those that went, if
+	// the line is to say so.
+	words, gone int
 }
 
 var weakerHints = map[string]subject{
@@ -236,14 +240,14 @@ var weakerHints = map[string]subject{
 }
 
 // facts lists every change, and the same one of an item once. Only how a server
-// starts has none, if it starts as before. With counted, a fact has the number
-// of its new words.
+// starts has none, if it starts as before. With counted, a fact has the numbers
+// of its words that are new and that went.
 func (r Review) facts(counted bool) []fact {
 	var out []fact
 	seen := map[fact]int{}
 	for i, it := range r.Items {
 		f := fact{item: i, first: it.Level() == LevelHigh}
-		words := 0
+		words, gone := 0, 0
 		add := func(about subject, input, note string) {
 			f.subject, f.input, f.note = about, input, note
 			// A new wording can have one line for what came and one for what
@@ -256,6 +260,7 @@ func (r Review) facts(counted bool) []fact {
 			}
 			if counted && it.changed() {
 				out[at].words += words
+				out[at].gone += gone
 			}
 		}
 		switch {
@@ -267,6 +272,7 @@ func (r Review) facts(counted bool) []fact {
 		case it.Title == TitleInstructions:
 			for l := range it.every() {
 				words += l.Words
+				gone += l.Gone
 			}
 			switch it.State {
 			case "new":
@@ -311,7 +317,7 @@ func (r Review) facts(counted bool) []fact {
 			if len(l.Names) > 0 {
 				input = l.Names[0]
 			}
-			words = l.Words
+			words, gone = l.Words, l.Gone
 			switch l.Kind {
 			case ability.WeakerHint:
 				about, ok := weakerHints[l.What]
@@ -447,6 +453,7 @@ func (s subject) line(facts []fact) Sentence {
 	seen, known := map[int]bool{}, map[string]bool{}
 	for _, f := range facts {
 		out.words += f.words
+		out.gone += f.gone
 		if s == aboutGone || !seen[f.item] {
 			tools = append(tools, f.tool)
 			seen[f.item] = true
@@ -487,8 +494,8 @@ func (s subject) line(facts []fact) Sentence {
 			out.list(tools)
 		}
 	}
-	if out.words > 0 {
-		out.Text += ", " + plural(out.words, "new word")
+	if n := wordCount(out.words, out.gone); n != "" {
+		out.Text += ", " + n
 	}
 	return out
 }
@@ -729,15 +736,23 @@ func (r Review) Opening(s Summary, width int) []byte {
 	var words []Sentence
 	for _, w := range s.Words {
 		// A terminal cannot cross words out, so it names them.
-		quotes[len(words)] = w.added
-		words = append(words, Sentence{Text: w.Label.Text + ":", Names: w.Label.Names})
-		if w.removed != "" {
+		switch {
+		case w.added != "":
+			quotes[len(words)] = w.added
+			words = append(words, Sentence{Text: w.Label.Text + ":", Names: w.Label.Names})
+			if w.removed != "" {
+				quotes[len(words)] = w.removed
+				words = append(words, Sentence{Text: "removed there:"})
+			}
+		case w.removed != "":
 			quotes[len(words)] = w.removed
-			words = append(words, Sentence{Text: "removed there:"})
+			words = append(words, Sentence{Text: w.Label.Text + ", removed:", Names: w.Label.Names})
+		default:
+			words = append(words, w.Label)
 		}
 	}
 	if len(words) > 0 {
-		answer(QuestionWords, words)
+		answer(s.QuestionWords(), words)
 	}
 	clear(quotes)
 	risks := slices.Clone(s.Risks)
@@ -766,12 +781,10 @@ func (r Review) Opening(s Summary, width int) []byte {
 	return r.join(blocks...)
 }
 
-// The questions that a summary answers. QuestionWords is no question: it
-// stands before the new words, which answer nothing.
+// The questions that a summary answers.
 const (
-	QuestionWords = "The new words"
-	QuestionRisk  = "Is it risky"
-	QuestionToDo  = "What to do"
+	QuestionRisk = "Is it risky"
+	QuestionToDo = "What to do"
 )
 
 // What to do if something is worth a look, and if the new words are shown and

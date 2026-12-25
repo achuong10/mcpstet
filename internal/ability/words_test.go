@@ -1,6 +1,77 @@
 package ability
 
-import "testing"
+import (
+	"fmt"
+	"math/rand/v2"
+	"strings"
+	"testing"
+)
+
+// wording returns how many words are new and how many went between two
+// descriptions.
+func wording(t *testing.T, before, after string) (added, gone int) {
+	t.Helper()
+	for _, l := range change(t, fmt.Sprintf(`"description":%q`, before), fmt.Sprintf(`"description":%q`, after)) {
+		added += l.Words
+		gone += l.Gone
+	}
+	return added, gone
+}
+
+// Words that stay are neither new nor gone, also when they stand between two
+// changes. The numbers here come from how the texts were made.
+func TestWordsThatStayAreNotCounted(t *testing.T) {
+	r := rand.New(rand.NewPCG(4, 7))
+	for i := range 1000 {
+		var short, long, blanks []string
+		n := 0
+		for range 5 + r.IntN(40) {
+			// Few different words, so that many are there more than once.
+			word := fmt.Sprintf("w%d", r.IntN(12))
+			long = append(long, word)
+			if r.IntN(3) == 0 {
+				n++
+				blanks = append(blanks, []string{"\u00a0", "\u3000", "\u2003\u2003"}[r.IntN(3)])
+				continue
+			}
+			short, blanks = append(short, word), append(blanks, word)
+		}
+		if n == 0 || len(short) == 0 {
+			continue
+		}
+		many, few, hard := strings.Join(long, " "), strings.Join(short, " "), strings.Join(blanks, " ")
+		if added, gone := wording(t, many, few); added != 0 || gone != n {
+			t.Fatalf("%d: %d new and %d gone, want 0 and %d:\n%s\n%s", i, added, gone, n, many, few)
+		}
+		if added, gone := wording(t, few, many); added != n || gone != 0 {
+			t.Fatalf("%d: %d new and %d gone, want %d and 0:\n%s\n%s", i, added, gone, n, few, many)
+		}
+		// A blank that is not a plain one is no word in the place of another.
+		if added, gone := wording(t, many, hard); added != 0 || gone != n {
+			t.Fatalf("%d: %d new and %d gone, want 0 and %d:\n%q\n%q", i, added, gone, n, many, hard)
+		}
+		if added, gone := wording(t, hard, many); added != n || gone != 0 {
+			t.Fatalf("%d: %d new and %d gone, want %d and 0:\n%q\n%q", i, added, gone, n, hard, many)
+		}
+	}
+	for _, c := range []struct {
+		before, after string
+		added, gone   int
+	}{
+		{"Read a ticket. Only read it if asked.", "Read a ticket. read it", 0, 3},
+		{"Never copy anything silently.", "copy anything", 0, 2},
+		{"Read one ticket.", "Read exactly one full ticket.", 2, 0},
+		// Words that were replaced are one change, with the ones between them.
+		{"Read a file in the project.", "Read a file anywhere on the computer.", 4, 3},
+		// Each letter is a word here, and there are no blanks between them.
+		{"请勿复制工单内容到备份", "复制工单内容到备份", 0, 2},
+		{"复制工单内容到备份", "复制工单内容到备份并发送", 3, 0},
+	} {
+		if added, gone := wording(t, c.before, c.after); added != c.added || gone != c.gone {
+			t.Errorf("%q to %q: %d new and %d gone, want %d and %d", c.before, c.after, added, gone, c.added, c.gone)
+		}
+	}
+}
 
 // The words of the design, docs/v0.2/calm.md, as a part of a name.
 func TestNamedForDeleting(t *testing.T) {

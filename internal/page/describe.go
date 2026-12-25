@@ -68,7 +68,7 @@ type answer struct {
 	Lines    []sentence `json:"lines"`
 	// More is a line that opens the details, or "".
 	More string `json:"more"`
-	// Places are texts of the server with what is new in them.
+	// Places are texts of the server with what is new in them and what went.
 	Places []wording `json:"places"`
 }
 
@@ -123,7 +123,7 @@ func describe(r display.Review, about About) content {
 	}
 	c.Answers = []answer{{Question: s.Question(r.First), Lines: sentences(s.Can...), More: s.Rest()}}
 	if len(s.Words) > 0 {
-		words := answer{Question: display.QuestionWords, Lines: []sentence{}}
+		words := answer{Question: s.QuestionWords(), Lines: []sentence{}}
 		for _, w := range s.Words {
 			words.Places = append(words.Places, wording{sentences(w.Label)[0], w.Pieces})
 		}

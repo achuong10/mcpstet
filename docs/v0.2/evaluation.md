@@ -1,7 +1,7 @@
 # Evaluation
 
 Status: program built, first results [published](../EVALUATION.md). [Measuring the summary and the reviewer](#measuring-the-summary-and-the-reviewer-designed) is designed
-Owns: decisions 15 to 18 and 42; code: `eval`
+Owns: decisions 15 to 18, 42 and 55; code: `eval`
 Uses: [review](review.md), [the risk rules](../DESIGN-GUARD.md#risk-rules-built)
 
 This measures whether the review is short, complete and honest on changes that real servers made. The result is published with its misses. The numbers describe the review and the rules. They do not show that people decide better, unless the [test with people](#test-with-people-designed) is done.
@@ -68,13 +68,13 @@ Published for each kind: how many were held, blocked, named by a finding in the 
 
 ## Measuring the summary and the reviewer (designed)
 
-This decides whether the [summary](quiet.md#the-summary-built) is short enough, and whether the [AI reviewer](reviewer.md) may let anything through. All targets are proposals from 2026-12-23, set before the first run.
+This decides whether the [summary](quiet.md#the-summary-built) is short enough, and whether the [AI reviewer](reviewer.md) may let anything through. All targets are proposals from 2026-12-23, set before the first run. One was changed since: the length of a change was at most 80 words, and the user raised it to 90 on 2026-12-24, after step 9f was [measured](quiet.md#the-summary-built) on `tuning`. The summary was not measured on `held-out` before that.
 
 **A machine measures,** on the `held-out` half after everything was set on `tuning`:
 
 | Measure | How | Target |
 | --- | --- | --- |
-| Length | Words on the page before the first click, without names | At most 80 for 9 of 10 changes, 120 for a first review |
+| Length | Words on the page before the first click, without names | At most 90 for 9 of 10 changes, 120 for a first review |
 | Interruptions | Share of changes that freeze something | At most 1% |
 | Nothing else passes | A reviewer that always says `own_use`, and one that answers with random bytes, over all recorded changes | 0 let through outside the [conditions](reviewer.md#what-it-may-let-through) |
 | Real wording is recognized | 300 recorded changes that meet all other conditions, picked with a fixed seed: share with `own_use` | At least 80% |

@@ -23,11 +23,13 @@ const (
 	maxJudged = 400
 )
 
-// NewText is one text with what is new in it. All of it is untrusted.
-type NewText struct {
+// ChangedText is one text with the words that are new in it and those that
+// went. All of it is untrusted.
+type ChangedText struct {
 	// Path is where the text is, or "" if only its tool is known.
 	Path jsontext.Pointer
-	// Before is "" for a text that was added as a whole.
+	// Before is "" for a text that was added as a whole, and After for one that
+	// went as a whole.
 	Before, After string
 	// Edits are the stretches that differ, in order.
 	Edits []words.Edit
@@ -45,7 +47,7 @@ func Words(s string) int {
 		switch {
 		case isBlank(r):
 			run = 0
-		case r >= 0x0e00 && unicode.In(r, noBlanks...): // Thai is the first of them
+		case alone(r):
 			n++
 			run = 0
 		default:
@@ -56,6 +58,11 @@ func Words(s string) int {
 		}
 	}
 	return n
+}
+
+// alone reports whether r is a letter of a script without blanks.
+func alone(r rune) bool {
+	return r >= 0x0e00 && unicode.In(r, noBlanks...) // Thai is the first of them
 }
 
 // deleting are the starts of a part of a name that say that a tool deletes, and

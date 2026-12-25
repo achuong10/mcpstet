@@ -613,4 +613,29 @@ func TestNewWordsOnThePage(t *testing.T) {
 			t.Errorf("%s: %q", command, line)
 		}
 	}
+
+	// Words that only went are not for the AI to follow.
+	less := describe(changedTo(t, strings.Replace(before, "Reads a ticket.", "Reads ticket.", 1)), About{Command: GuardReview})
+	sent, err = json.Marshal(less.Answers[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = `{"question":"The removed words","lines":[],"more":"","places":[{"label":{"text":"%q","names":["read"],"level":""},"pieces":[{"op":"","text":"Reads ","risk":""},{"op":"-","text":"a","risk":""},{"op":"","text":" ticket.","risk":""}]}]}`
+	if todo := less.Answers[len(less.Answers)-1].Lines[0].Text; string(sent) != want || todo != "Approve it if you expected these changes." {
+		t.Errorf("got\n%s\nwant\n%s\nand %q", sent, want, todo)
+	}
+	// A place that is only a number has no pieces, and is no null on the page.
+	r, err := display.NewReview("tickets",
+		parse(t, strings.Replace(before, "Reads a ticket.", "Reads a ticket. "+strings.Repeat("It is the one that you have. ", 6)+"Returns all of its comments.", 1)),
+		parse(t, strings.Replace(before, "Reads a ticket.", "Reads a ticket. Returns all of its comments. Now.", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent, err = json.Marshal(describe(r, About{Command: GuardReview}).Answers[1].Places); err != nil {
+		t.Fatal(err)
+	}
+	want = `[{"label":{"text":"%q","names":["read"],"level":""},"pieces":[{"op":"+","text":"Now.","risk":""}]},{"label":{"text":"and 42 other words removed","names":[],"level":""},"pieces":[]}]`
+	if string(sent) != want {
+		t.Errorf("got\n%s\nwant\n%s", sent, want)
+	}
 }
