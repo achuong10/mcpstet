@@ -68,6 +68,7 @@ All commands take a file and a required logical server name. The name selects a 
 | `--name` | Required server name |
 | `--dir` | Project folder that holds `.mcpstet/`. Defaults to the working directory |
 | `--json` | On `verify` and `diff`, print one JSON object on stdout |
+| `--terminal` | On `snapshot` and `approve`, review [in the terminal](v0.2/review.md) and not in the browser. Not in v0.1.0 |
 | `-` as the file | On `verify` and `diff`, read the export from standard input |
 
 Flags work before or after the file. Go's `flag` package stops at the first positional argument, so parsing must resume after it.
@@ -343,6 +344,9 @@ Still not checked: prompts, resources, `serverInfo` and capabilities.
 | `internal/baseline` | Baseline format and safe storage |
 | `internal/diff` | Pure comparison, no I/O |
 | `internal/display` | Escaping, the review screen and the JSON report |
+| `internal/words` | Word by word comparison of two texts. No I/O |
+| `internal/risk` | Fixed patterns for dangerous text |
+| `internal/ability` | What a new or changed tool can newly do, by fixed rules. No I/O |
 | `internal/page` | The review in the browser, served to this computer only. The only package that uses the network |
 | `internal/demo` | The made-up server and its changes, for `mcpstet demo` and the project page. No I/O |
 | `cmd/demo-wasm` | The same demo as a program for a web page |

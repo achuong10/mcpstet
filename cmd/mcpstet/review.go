@@ -412,6 +412,10 @@ func (r *reviewing) onList(ds []decision) (here bool) {
 		if open == 0 {
 			return false
 		}
+		if r.tab.start == nil {
+			// The review of a row moved to the terminal, and the page is gone.
+			return true
+		}
 		choice, here, err := r.chooseOnPage(r.list(ds), open)
 		switch {
 		case here:

@@ -41,9 +41,10 @@ func CountHidden(s string) int {
 func escapeJSON(data []byte, forLogs bool) []byte {
 	var out bytes.Buffer
 	out.Grow(len(data))
-	for i, r := range string(data) {
+	text := string(data) // once, since a copy for each character takes too long
+	for i, r := range text {
 		switch {
-		case forLogs && startsCommand(string(data[:i]), r):
+		case forLogs && startsCommand(text[:i], r):
 			out.WriteString(`\u005b`)
 		case isBlank(r) || !Hidden(r):
 			out.WriteRune(r)

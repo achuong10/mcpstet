@@ -1256,6 +1256,25 @@ func TestReaderStops(t *testing.T) {
 	}
 }
 
+// The answers to a server that never reads them fill its input. The time limit
+// and Ctrl+C still end the reading then.
+func TestReaderLeavesADeafServer(t *testing.T) {
+	command := play(t, scenario{Pings: 20000, Deaf: true})
+	const limit = 2 * time.Second
+	for name, stop := range map[string]chan os.Signal{"time limit": nil, "Ctrl+C": make(chan os.Signal, 1)} {
+		timeout, want := limit, "--timeout"
+		if stop != nil {
+			timeout, want = time.Minute, ErrStopped.Error()
+			time.AfterFunc(limit, func() { stop <- os.Interrupt })
+		}
+		began := time.Now()
+		_, err := Reader{Command: command, Timeout: timeout, Version: "test", Stop: stop}.Read()
+		if took := time.Since(began); err == nil || !strings.Contains(err.Error(), want) || took < limit || took > limit+2*time.Second {
+			t.Errorf("%s: ended after %v with %v", name, took, err)
+		}
+	}
+}
+
 // Whatever lines a server writes, the client gets only approved tools and
 // instructions, and at most one answer to each request. A frozen tool cannot be
 // called afterwards.

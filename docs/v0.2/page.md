@@ -1,6 +1,6 @@
 # Review page
 
-Status: proposed on 2026-12-22, revised the same day after an [adversarial review](#what-the-adversarial-review-changed), approved by the user on 2026-12-22. Built in [steps 7a to 7e](slices.md#7a-changes-as-cards). Not tried on macOS yet. Since step 8b it starts with [the summary](quiet.md#the-summary-built), and one click approves from there. [Quiet](quiet.md#the-list) also puts a list in front of it, which is not built yet
+Status: proposed on 2026-12-22, revised the same day after an [adversarial review](#what-the-adversarial-review-changed), approved by the user on 2026-12-22. Built in [steps 7a to 7e](slices.md#7a-changes-as-cards). Not tried on macOS yet. Since step 8b it starts with [the summary](quiet.md#the-summary-built), and one click approves from there. Since step 8c, `guard review` without a server puts [a list](quiet.md#the-list-built) in front of it
 Owns: [decisions](decisions.md) 27 to 33; code: `internal/page`
 Uses: [review](review.md), [the display rules](../DESIGN.md#display-rules), [the threat model](../DESIGN-GUARD.md#threat-model-built)
 
@@ -192,6 +192,9 @@ func (p *Page) Reopen() error
 // known, and which of how many servers this is.
 func (p *Page) Ask(ctx context.Context, r display.Review, about About) (approved bool, err error)
 
+// Choose shows the list of what waits, and waits for what the person picks.
+func (p *Page) Choose(ctx context.Context, l List) (Choice, error)
+
 // Wait says what happens while there is nothing to decide.
 func (p *Page) Wait(m Message)
 
@@ -216,7 +219,7 @@ func (p *Page) Close(m Message)
 | The tab is closed, or the browser drops it | Type `o` in the terminal | Unchanged |
 | A script error on the page | `This page has a problem. Press Enter in the terminal to go on there.` The buttons stay off | Unchanged |
 | Writing the approval fails | The message of today, on the page and in the terminal | As today |
-| The key is used twice | `This link was opened twice, so the review was stopped.` Exit 4 | Unchanged, unless it was approved before |
+| The key is used twice | `This link was opened twice, so another program may have it. Nothing more was approved.` Exit 4 | Unchanged, unless it was approved before |
 
 ## Tests
 
