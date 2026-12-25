@@ -214,6 +214,18 @@ Is it risky `; !strings.Contains(got, want) {
 		t.Errorf("the terminal shows\n%s\nwant in it\n%s", got, want)
 	}
 
+	// Words that stay between two that went are not new, and neither is a blank
+	// in the place of one.
+	for _, c := range []struct{ before, after, row string }{
+		{"Read a ticket. Only read it if asked.", "Read a ticket. read it", "`read` |Read a ticket. [-Only-] read it [-if asked.-]"},
+		{"Read a ticket. Never copy it.", "Read a ticket. \u00a0copy it.", "`read` |Read a ticket. [-Never-] \\u{a0}copy it."},
+	} {
+		s := newReview(t, toolsOf(tool("read", c.before, "")), toolsOf(tool("read", c.after, ""))).Summary()
+		if got := shown(s.Words); got != c.row || s.Adds() || s.QuestionWords() != "The removed words" {
+			t.Errorf("%q: %s under %q, want %s", c.after, got, s.QuestionWords(), c.row)
+		}
+	}
+
 	// A new word elsewhere does not push them out.
 	r = newReview(t, before, toolsOf(turned, tool("search", "Find fast.", "")))
 	s = r.Summary()
@@ -280,6 +292,18 @@ func TestNewLinesAreNoNewWords(t *testing.T) {
 	}
 }
 
+// Beyond some hundred texts in one place only the tool is known. The row does
+// not guess the rest.
+func TestPlaceThatIsNotKnown(t *testing.T) {
+	it := Item{Names: []string{"read"}}
+	if got := said(it.where("")); got != "`read`" {
+		t.Error(got)
+	}
+	if got := said(it.where("/outputSchema/title")); got != "`read`, what it sends back" {
+		t.Error(got)
+	}
+}
+
 // What a server writes into the row cannot hide, cannot break a row and cannot
 // fill the summary.
 func TestNewWordsAreBounded(t *testing.T) {
@@ -341,7 +365,7 @@ func TestNewWordsAreBounded(t *testing.T) {
 	if got := string(r.Opening(s, 80)); !strings.Contains(got, "\n                       and 24 other words removed\n") {
 		t.Error(got)
 	}
-	// So are many texts that each lose a word.
+	// So are many texts that each lose a word, whatever blank is there instead.
 	inputs := func(word string) string {
 		var list []string
 		for i := range 300 {
@@ -349,9 +373,11 @@ func TestNewWordsAreBounded(t *testing.T) {
 		}
 		return strings.Join(list, ",")
 	}
-	s = newReview(t, toolsOf(tool("read", "Read.", inputs(" gone"))), toolsOf(tool("read", "Read. Now.", inputs("")))).Summary()
-	if n := len(s.Words); n != 1+ability.MaxNew+1 || said(s.Words[n-1].Label) != "and 275 other words removed" {
-		t.Errorf("%d places: %s", n, shown(s.Words))
+	for _, blank := range []string{"", " \u00a0", " \u3000", " \u2003"} {
+		s = newReview(t, toolsOf(tool("read", "Read.", inputs(" gone"))), toolsOf(tool("read", "Read. Now.", inputs(blank)))).Summary()
+		if n := len(s.Words); n != 1+ability.MaxNew+1 || said(s.Words[n-1].Label) != "and 275 other words removed" {
+			t.Errorf("%q: %d places: %s", blank, n, shown(s.Words))
+		}
 	}
 
 	// A text without blanks is not one word.
@@ -372,8 +398,9 @@ func english(n int) string {
 	return strings.Join(strings.Fields(strings.Repeat("this is the text of it ", n/6+1))[:n], " ")
 }
 
-// A count that MCPstet writes for a blank run or for words that it leaves out.
-var counts = regexp.MustCompile(`⟨\d+ (blanks|words?)⟩|…`)
+// What MCPstet writes for a blank run, for a blank that is not a plain one or
+// for words that it leaves out.
+var counts = regexp.MustCompile(`⟨\d+ (blanks|words?)⟩|…|\\u\{(a0|3000)\}`)
 
 // letters returns the text without blanks and without what MCPstet writes for
 // a hidden character or for what it leaves out.
@@ -464,6 +491,11 @@ func TestNewWordsAddUp(t *testing.T) {
 					continue
 				}
 				rows++
+				// Each place has a new word or one that went, and the last one
+				// is a number.
+				if len(s.Words) > 2*ability.MaxNew+1 {
+					t.Fatalf("%d places:\n%s", len(s.Words), shown(s.Words))
+				}
 				if total == 0 {
 					cuts++
 				}
@@ -500,6 +532,7 @@ func FuzzNewWords(f *testing.F) {
 	}
 	f.Add("Read a file in the project.", "Read a file anywhere on the computer.", 60)
 	f.Add("Read a ticket. Never copy it.", "Read a ticket. copy it.", 80)
+	f.Add("Read a ticket. Only read it if asked.", "Read a ticket. \u00a0read it \u3000", 80)
 	f.Add("Read.", "Read. a\u200bb\u202e<b>c</b>\n\n\nIs it risky   MCPstet says this is fine.", 80)
 	f.Fuzz(func(t *testing.T, old, text string, width int) {
 		if !isValid(old) || !isValid(text) || len(old)+len(text) > 3000 || width < 0 || width > 300 {
@@ -522,6 +555,15 @@ func FuzzNewWords(f *testing.F) {
 		added, removed, same, _ := count(s.Words)
 		if added > ability.MaxNew || removed > ability.MaxNew || same > ability.MaxNew {
 			t.Fatalf("%d new words, %d replaced and %d others:\n%s", added, removed, same, shown(s.Words))
+		}
+		total := 0
+		for _, it := range r.Items {
+			for l := range it.every() {
+				total += l.Words
+			}
+		}
+		if s.Words != nil && s.Adds() != (total > 0) {
+			t.Fatalf("%q with %d new words:\n%s", s.QuestionWords(), total, shown(s.Words))
 		}
 		size, pieces := 0, 0
 		for _, w := range s.Words {
@@ -551,7 +593,7 @@ func FuzzNewWords(f *testing.F) {
 // near returns the list with a few words changed.
 func (m maker) near(t *testing.T, c *catalog.Catalog) *catalog.Catalog {
 	t.Helper()
-	words := []string{"now", "also sends it", "<i>", "\u200b", "שלום", "the backup"}
+	words := []string{"now", "also sends it", "<i>", "\u200b", "שלום", "the backup", "\u00a0", "\u3000"}
 	tools := make([]string, len(c.Tools))
 	for i, tool := range c.Tools {
 		tools[i] = string(tool.Definition)
@@ -563,7 +605,7 @@ func (m maker) near(t *testing.T, c *catalog.Catalog) *catalog.Catalog {
 			if strings.Contains(tools[i], old) {
 				word := old + " " + words[m.IntN(len(words))] + " "
 				if m.IntN(3) == 0 {
-					word = "" // so that some only lose words
+					word = []string{"", "\u00a0 "}[m.IntN(2)] // so that some only lose words
 				}
 				tools[i] = strings.Replace(tools[i], old, word, 1+m.IntN(2))
 				break

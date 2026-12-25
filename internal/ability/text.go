@@ -183,20 +183,18 @@ func (c *comparison) describeTexts() {
 	var changed []ChangedText
 	for i := range c.texts {
 		p := &c.texts[i]
-		edits := c.budget.Diff(p.before, p.after)
-		// A line break that moved puts the same words on both sides of an
-		// edit. Those are neither new nor gone.
 		var other []words.Edit
-		for _, e := range edits {
+		for _, parts := range c.budget.DiffParts(p.before, p.after) {
+			e := words.Joined(parts)
 			p.added = appendStretch(p.added, p.after, e.NewStart, e.NewEnd)
 			p.removed = appendStretch(p.removed, p.before, e.OldStart, e.OldEnd)
-			if e, ok := narrow(p.before, p.after, e); ok {
-				other = append(other, e)
-				fresh := p.after[e.NewStart:e.NewEnd]
-				count += Words(fresh)
-				c.fresh.add(fresh)
-				lost += Words(p.before[e.OldStart:e.OldEnd])
-			}
+			other = append(other, otherWords(p.before, p.after, parts)...)
+		}
+		for _, e := range other {
+			fresh := p.after[e.NewStart:e.NewEnd]
+			count += Words(fresh)
+			c.fresh.add(fresh)
+			lost += Words(p.before[e.OldStart:e.OldEnd])
 		}
 		if len(other) > 0 && count <= MaxNew {
 			t := ChangedText{Before: p.before, After: p.after, Edits: other}
@@ -297,8 +295,31 @@ func whole(texts []place, first int, of func(place) (string, []stretch)) []strin
 	return out
 }
 
+// otherWords returns what an edit changes about the words, from its parts. If
+// they only add words, or only take them away, the words between them are
+// neither new nor gone. Else the edit replaces words and reads better as one.
+func otherWords(before, after string, parts []words.Edit) []words.Edit {
+	var out []words.Edit
+	added, gone := false, false
+	for _, e := range parts {
+		if e, ok := narrow(before, after, e); ok {
+			out = append(out, e)
+			added = added || e.NewStart < e.NewEnd
+			gone = gone || e.OldStart < e.OldEnd
+		}
+	}
+	if !added || !gone {
+		return out
+	}
+	if e, ok := narrow(before, after, words.Joined(parts)); ok {
+		return []words.Edit{e}
+	}
+	return nil
+}
+
 // narrow leaves out the words at both ends of an edit that are the same before
-// and after. It reports false if no other word is left.
+// and after, such as around a line break that moved. A side without another
+// word is empty then, whatever blanks it had. It reports false if both are.
 func narrow(before, after string, e words.Edit) (words.Edit, bool) {
 	old, new := before[e.OldStart:e.OldEnd], after[e.NewStart:e.NewEnd]
 	was, is := fields(old), fields(new)
@@ -322,25 +343,38 @@ func narrow(before, after string, e words.Edit) (words.Edit, bool) {
 		e.OldEnd -= len(old) - was[len(was)-last][0]
 		e.NewEnd -= len(new) - is[len(is)-last][0]
 	}
+	if first+last == len(was) {
+		e.OldEnd = e.OldStart
+	}
+	if first+last == len(is) {
+		e.NewEnd = e.NewStart
+	}
 	return e, true
 }
 
-// fields returns where each word of s starts and ends.
+// fields returns where each word of s starts and ends. As in Words, a letter of
+// a script without blanks is a word.
 func fields(s string) [][2]int {
 	var out [][2]int
 	start := -1
+	end := func(at int) {
+		if start >= 0 {
+			out = append(out, [2]int{start, at})
+			start = -1
+		}
+	}
 	for i, r := range s {
 		switch {
-		case unicode.IsSpace(r) && start >= 0:
-			out = append(out, [2]int{start, i})
-			start = -1
-		case !unicode.IsSpace(r) && start < 0:
+		case isBlank(r):
+			end(i)
+		case alone(r):
+			end(i)
+			out = append(out, [2]int{i, i + utf8.RuneLen(r)})
+		case start < 0:
 			start = i
 		}
 	}
-	if start >= 0 {
-		out = append(out, [2]int{start, len(s)})
-	}
+	end(len(s))
 	return out
 }
 

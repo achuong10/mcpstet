@@ -1,6 +1,8 @@
 package words
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -42,6 +44,10 @@ func FuzzWordEdits(f *testing.F) {
 		if got := apply(before, after, edits); got != after {
 			t.Fatalf("edits give %q, want %q", got, after)
 		}
+		parts := new(Budget).DiffParts(before, after)
+		if got := apply(before, after, slices.Concat(parts...)); got != after || len(parts) != len(edits) {
+			t.Fatalf("%d edits have parts for %d and give %q, want %q", len(edits), len(parts), got, after)
+		}
 	})
 }
 
@@ -73,5 +79,28 @@ func TestBudgetIsShared(t *testing.T) {
 	b = Budget{spent: maxTotal - 1000}
 	if n := len(b.Diff(before, after)); n != 2 || b.spent != maxTotal-1000+144 {
 		t.Errorf("got %d edits and %d cells spent, want 2 and 144", n, b.spent-(maxTotal-1000))
+	}
+}
+
+// An edit joins changes with few words between them, and its parts leave those
+// words out.
+func TestDiffParts(t *testing.T) {
+	before, after := "Only read if asked. Return all of its comments.", "read Return all of its comments now."
+	var b Budget
+	var got []string
+	for _, parts := range b.DiffParts(before, after) {
+		e := Joined(parts)
+		line := fmt.Sprintf("%q %q:", before[e.OldStart:e.OldEnd], after[e.NewStart:e.NewEnd])
+		for _, p := range parts {
+			line += fmt.Sprintf(" %q %q", before[p.OldStart:p.OldEnd], after[p.NewStart:p.NewEnd])
+		}
+		got = append(got, line)
+	}
+	want := []string{
+		`"Only read if asked. " "read ": "Only " "" "if asked. " ""`,
+		`"comments." "comments now.": "comments." "comments now."`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

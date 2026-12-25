@@ -102,6 +102,9 @@ func (it Item) where(path jsontext.Pointer) Sentence {
 		return Sentence{Text: "Instructions for your AI"}
 	}
 	s := Sentence{Text: "%q", Names: []string{it.Names[0]}}
+	if path == "" {
+		return s // only the tool is known
+	}
 	switch area, name, _ := place(slices.Collect(path.Tokens())); area {
 	case "Description":
 	case "Input":

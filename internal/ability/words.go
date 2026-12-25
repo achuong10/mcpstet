@@ -47,7 +47,7 @@ func Words(s string) int {
 		switch {
 		case isBlank(r):
 			run = 0
-		case r >= 0x0e00 && unicode.In(r, noBlanks...): // Thai is the first of them
+		case alone(r):
 			n++
 			run = 0
 		default:
@@ -58,6 +58,11 @@ func Words(s string) int {
 		}
 	}
 	return n
+}
+
+// alone reports whether r is a letter of a script without blanks.
+func alone(r rune) bool {
+	return r >= 0x0e00 && unicode.In(r, noBlanks...) // Thai is the first of them
 }
 
 // deleting are the starts of a part of a name that say that a tool deletes, and
