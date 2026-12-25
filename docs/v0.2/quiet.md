@@ -172,12 +172,12 @@ So the limit just holds for all changes together, but not for local servers alon
 
 | What | Number | Median | 9 of 10 have at most | Over the limit |
 | --- | --- | --- | --- | --- |
-| Changes, limit 80 | 4,142 | 75 | 89 | 936 (22.6%) |
-| Of these, local servers | 488 | 79 | 95 | 216 (44.3%) |
-| Of these, with the words shown | 1,227 | 75 | 82 | 130 (10.6%) |
+| Changes, limit 90 | 4,142 | 75 | 89 | 362 (8.7%) |
+| Of these, local servers | 488 | 79 | 95 | 90 (18.4%) |
+| Of these, with the words shown | 1,227 | 75 | 82 | 28 (2.3%) |
 | First reviews, limit 120 | 7,606 | 82 | 89 | 0 |
 
-So the limit of 80 no longer holds for 9 of 10 changes. The sentence about what to do got 2 words longer, or 7 with the new words shown, and every line that gives a number of new words got 3 longer, or 5 if words also went.
+The sentence about what to do got 2 words longer, or 7 with the new words shown, and every line that gives a number of new words got 3 longer, or 5 if words also went. So the limit of 80 no longer held: 936 changes (22.6%) are over it. The user raised it to 90 on 2026-12-24 ([decision 55](decisions.md)), because the added words say how much changed and what an approval means. The new limit just holds for all changes together, and again not for local servers alone.
 
 The recorded lists hold almost no hints such as `destructiveHint`, so these numbers do not show how often a review speaks about deleting or reading, or freezes a tool because a hint got weaker.
 

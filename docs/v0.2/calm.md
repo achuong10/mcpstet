@@ -1,7 +1,7 @@
 # What a calm review shows
 
 Status: designed on 2026-12-24. The user approved it and the [mockup](calm-mockup.html) of the new row on 2026-12-24. Built in [step 9f](slices.md#9f-what-a-calm-review-shows). The demo page and its video are not recorded again yet
-Owns: [decisions](decisions.md) 50 to 54; code: `internal/display`, `internal/page`, `internal/ability`, `internal/catalog`
+Owns: [decisions](decisions.md) 50 to 54 and 56; code: `internal/display`, `internal/page`, `internal/ability`, `internal/catalog`
 Uses: [quiet](quiet.md), [the reviewer](reviewer.md), [evaluation](evaluation.md)
 
 Most reviews said `Nothing unusual found` and `Approve it when you like`. Making the demo showed four places where that was too calm, or where MCPstet said less than it knew. This design fixes what fixed rules can fix, and says what stays with the [AI reviewer](reviewer.md).
@@ -69,7 +69,7 @@ The page shows the same, as in the [mockup](calm-mockup.html), with the new word
 
 **How often (measured).** On the `tuning` half, 2026-12-24: of the changes that are `Nothing unusual found` after this step, 72 of 287 local ones (25%) and 1,002 of 2,827 remote ones (35%) show their words. Half of the rows have 1 or 2 places, 96 in 100 have at most 4, and the longest has 25. Of all 1,227 rows, also those at the other levels, 15 have only words that went.
 
-**How long the summary is now.** Counted as in [quiet](quiet.md#the-summary-built), it got longer than this design said. The design counted the 3 words of the heading. The longer sentence and the numbers add more: 10 words in 7 of 10 reviews with the row, and 5 in about half of the others. The number of words that went adds 2 in 1,239 of the 2,915 reviews without the row. 9 of 10 changes now have at most 89 fixed words, and 936 of 4,142 (22.6%) are over the limit of 80. Before, it was 80 words and 391 (9.4%). A first review got longer only where it names tools for deleting or has a new notice: 9 of 10 now have at most 89 words, before 82, and none is over its limit of 120.
+**How long the summary is now.** Counted as in [quiet](quiet.md#the-summary-built), it got longer than this design said. The design counted the 3 words of the heading. The longer sentence and the numbers add more: 10 words in 7 of 10 reviews with the row, and 5 in about half of the others. The number of words that went adds 2 in 1,239 of the 2,915 reviews without the row. 9 of 10 changes now have at most 89 fixed words. Before, it was 80, which was also the limit, so the user raised the limit to 90 ([decision 55](decisions.md)). 362 of 4,142 (8.7%) are over the new one. A first review got longer only where it names tools for deleting or has a new notice: 9 of 10 now have at most 89 words, before 82, and none is over its limit of 120.
 
 ## A new tool that is named for deleting (built)
 
@@ -91,7 +91,7 @@ The first 400 new words of a tool are judged, if they are 12 or more. They are n
 
 - **The rule of the design did not hold.** It asked only for fewer than 8 common English words in 100. On `tuning` that raised 41 of 309 calm local changes (13.3%) and 214 of 2,952 remote ones (7.2%), and about a third of the tools it named were English: lists of terms, of names or of codes. So the built rule needs a sign of another language.
 - **How often (measured).** 21 of 309 calm local changes (6.8%) and 110 of 2,952 remote ones (3.7%). All 21 local ones are in another language: Spanish, Chinese, Japanese, Korean, French and Portuguese. Of the calm first reviews, 216 of 2,651 local ones (8.1%) and 139 of 2,203 remote ones (6.3%) are now `Worth a look` for it, because a first review has all the text of a server.
-- **Both new notices together** raise 147 of the 3,261 calm changes of `tuning` (4.5%): 22 of 309 local ones (7.1%) and 125 of 2,952 remote ones (4.2%). The local share is over 5% because that many local servers are written in another language.
+- **Both new notices together** raise 147 of the 3,261 calm changes of `tuning` (4.5%): 22 of 309 local ones (7.1%) and 125 of 2,952 remote ones (4.2%). The local share is over 5% because that many local servers are written in another language. The user accepted that on 2026-12-24 ([decision 56](decisions.md)): the notice is right about them, and nothing else checks their text.
 - **What it names wrongly.** A list of place names such as `Rio de Janeiro` and `Mar del Plata`, or of language codes, without English words around it.
 - **What it misses.** A language in Latin letters that it has no words of, such as Czech or Vietnamese. Text in capital letters. Another language inside a longer English text. English with a blank between every letter, which the rules cannot read either: each letter counts as a word, so such text is soon over 25 words and is not shown.
 - Shorter text is shown as [the new words](#the-new-words-built) already.
@@ -112,7 +112,7 @@ Of the 60, 13 are frozen, 21 are `Worth a look` and 26 are `Nothing unusual foun
 - **Filler can push a removed word out of the row.** If one update takes away 25 harmless words and then `Never`, the last one is only in the number. With a new word beside them, `these words` in the sentence about what to do means the new ones only.
 - **Removed hidden characters are long in a terminal,** at most 8 rows for each text. The page gives their number.
 - **A long text with an attack in softer words** is still calm. The summary only gives its size. That is the reviewer's job (step 8d), and it stays optional.
-- **The summary is longer than its limit more often,** as measured above. Shorter sentences would help, and they are words that the user approved, so that is a decision.
+- **The summary just fits its limit.** 9 of 10 changes have up to 89 of 90 words, and those of local servers up to 95. One more line would break it.
 - **`Approve all` in the list skips the summary.** The rows there do not show words. It stays as it is. The days of real use before the release show how the list is used. If people approve from it without looking, `Approve all` could leave out rows that are younger than 72 hours.
 - The 60 attacks cannot test this design, because it was made with their results at hand. Step 8f writes new ones, one kind of them padded with harmless text, and [publishes](evaluation.md#measuring-the-summary-and-the-reviewer-designed) how many stay calm without their words shown.
 

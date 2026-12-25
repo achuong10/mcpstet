@@ -237,3 +237,7 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - Lines that give a number of new words now also give the number of those that went. That adds 2 words to 1,239 of 4,142 changes, so 9 of 10 have up to 89 fixed words, before 88. The limit of 80 still waits for a decision.
   - An independent review found that a hard blank in the place of a removed word was shown as new, so that a server could fill the summary with hundreds of rows, and that words between two removed ones counted as new. Now only words that differ count.
   - 2 of 4,142 changes of `tuning` got another level: only a few letters are new in a text in another language, so they are no longer `Worth a look` for it. Both new notices together raise 4.5% of the calm changes, before 4.6%. The 60 made-up attacks get the same levels.
+- Change 35, 2026-12-24: the user settled the two questions that step 9f left. Decisions 55 and 56 are new. No code changed.
+  - The limit for the fixed words of a change is 90, before 80. 9 of 10 changes of `tuning` have up to 89, and 362 of 4,142 (8.7%) have more than 90. Local servers alone have up to 95, so they are still over it. The summary was not measured on `held-out`. Step 8f does that, against 90.
+  - The entries of steps 8b and 9b keep the 80, which was the limit when they were done.
+  - The notice about text that is not English stays as it is, with 7.1% of the calm changes of local servers raised by both new notices.
