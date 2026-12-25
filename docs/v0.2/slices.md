@@ -1,6 +1,6 @@
 # MCPstet v0.2 slices
 
-Source: [README.md](README.md) and its modules, approved 2026-12-22, [change 24](changes.md), whose direction was approved 2026-12-23, and [change 27](changes.md), approved 2026-12-23, which sets the order of what is left and adds steps 9a to 9e, [change 31](changes.md), approved 2026-12-24, with the design for 9d, and [change 32](changes.md), approved 2026-12-24, which adds step 9f. A task that says `Goal: slice <id>` is one of these.
+Source: [README.md](README.md) and its modules, approved 2026-12-22, [change 24](changes.md), whose direction was approved 2026-12-23, and [change 27](changes.md), approved 2026-12-23, which sets the order of what is left and adds steps 9a to 9e, [change 31](changes.md), approved 2026-12-24, with the design for 9d, and [change 32](changes.md), approved 2026-12-24, which adds step 9f, and [change 36](changes.md), approved 2026-12-24, which rewrites 8d to 8f and 9e and adds 9g. A task that says `Goal: slice <id>` is one of these.
 Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the optional [test with people](evaluation.md#test-with-people-designed), which waits for 5 people. Its rule about what may be claimed still holds, in 4c, 5b and 6b.
 
 ## How to work a slice
@@ -39,8 +39,8 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 8a | Changed tools keep working | none | | 6a | Done (88b0e3b) |
 | 8b | The summary | 8a | | | Done (2b7186c) |
 | 8c | The list of what waits | 8b | | | Done (7ee16d8) |
-| 8d | The AI reviewer gives an opinion | 8g, 9d, 9e, 9f | | | to do |
-| 8e | Letting short new wording through, built but not offered | 8d | | | to do |
+| 8d | The AI check gives an opinion | 8g, 9d, 9e, 9f | | 9g | to do |
+| 8e | The AI check decides, built but not offered | 8d, 9g | | | to do |
 | 8f | Measuring the summary and the reviewer | 8e | | | to do |
 | 8g | Tools for the user's agent, facts only | 8c | | 9a, 9c | Done (7202d6d). Needs a person for one try in Claude Code |
 | 8h | Texts, demo and release checks | 8f, 8g | | | to do |
@@ -48,8 +48,9 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 9b | The server's version in the summary | 8c | | | Done (ee16be4) |
 | 9c | Asking inside the app: experiment and design | 8c | | 8g, 9a | Done (d3d25fe). The chat of Claude Desktop and Cursor were not tried |
 | 9d | Asking inside the app: build | 9c, 8g | | | to do, needs a person for the tries in the apps |
-| 9e | Locking the version of a package: design, then build | 9b | | 9a | to do, needs a person for the design |
+| 9e | New releases wait | 9b | | 9a, 9d | to do, needs a person for a try with their own servers |
 | 9f | What a calm review shows | 8c, 9b | | 9a, 9e | Done (920fde7, 07e71a1) |
+| 9g | Security fixes, and what waits | 9e | | 8d, 9a, 9d | to do |
 
 Tier is filled by a difficulty rating, or left blank. Status is `to do`, `blocked (finding N)` while a design finding it depends on is unsettled, or `Done (<commit>)`.
 
@@ -57,7 +58,7 @@ Tier is filled by a difficulty rating, or left blank. Status is `to do`, `blocke
 
 The 5 working days of real use that 5c asks for can start as soon as 8c is Done, because they have to show how the list works. The use in 9a comes before them and does not count for that gate.
 
-**The order of what is left** ([decision 44](decisions.md), [decision 45](decisions.md)): 9a starts now. Then 8c, 9b, 8g, 9c, 9d, 9e, 9f, 8d, 8e, 8f, 8h and 5c. All of it is in v0.2.0.
+**The order of what is left** ([decision 44](decisions.md), [decision 45](decisions.md)): 9a starts now. Then 8c, 9b, 8g, 9c, 9f, 9e, 9g, 9d, 8d, 8e, 8f, 8h and 5c ([change 36](changes.md) put 9e before 9d). All of it is in v0.2.0.
 
 ## Slices
 
@@ -269,28 +270,30 @@ The 5 working days of real use that 5c asks for can start as soon as 8c is Done,
 - **Tests:** each approval names exactly the versions that the page showed. Send one past the page with another version, and it is refused.
 - **Not in this slice:** the group of what the AI let through (8e).
 
-### 8d. The AI reviewer gives an opinion
+### 8d. The AI check gives an opinion
 
-- **Builds:** `internal/reviewer` with the question, the prompt, the schema, the strict check and the fixed sentences; running it from `guard run`; `opinions.json` and `reviewer.json`; `guard reviewer on` and `off`; the ready made command for Claude Code; the opinion on the summary and in `guard status`; the verdict and its codes in `mcpstet_changes`, which 8g built without them.
-- **Read:** `reviewer.md`: It will be fooled; What it gets and answers; How it runs; Tools for the user's agent; How it fits the code; Failure handling; Tests. `quiet.md`: The summary. `internal/guard/launch.go`. `cmd/mcpstet/guard_test.go` (`TestImportRules`). The documentation of Claude Code that `reviewer.md` links.
-- **Decisions:** 39; guard decision 10.
+- **Builds:** `internal/reviewer` with the question, the prompt, the schema, the strict check and the fixed sentences; running it from `guard run`; `opinions.json` and the settings file; `guard check on` and `off`, which say that it only gives an opinion; the ready made command for Claude Code; the opinion on the summary and in `guard status`; the verdict and its codes in `mcpstet_changes`, which 8g built without them.
+- **Read:** `reviewer.md`: It will be fooled; What it gets and answers; How it runs; Tools for the user's agent; How it fits the code; Failure handling; Tests. `checked.md`: The AI check; How it fits the code. `quiet.md`: The summary. `internal/guard/launch.go`. `cmd/mcpstet/guard_test.go` (`TestImportRules`). The documentation of Claude Code that `reviewer.md` links.
+- **Decisions:** 39, 59, 60; guard decision 10.
 - **Needs a person:** a yes before the first run through their Claude Code, which uses their plan. The first runs use made-up texts only.
 - **Done when:** first, a run by hand shows whether the command works with the user's sign-in, that `system/init` names no tool and no MCP server, that a hook in the user's settings does not run, and how long it takes. `reviewer.md` says what was found. Then the rows of `reviewer.md`: Tests about answers, the environment and failures pass with a made-up reviewer. No test calls a real model.
-- **Not in this slice:** letting anything through (8e), and measuring how good it is (8f).
+- **Not in this slice:** letting anything through (8e), measuring how good it is (8f), and the question in `guard on` (8h).
 
-### 8e. Letting short new wording through
+### 8e. The AI check decides
 
-- **Builds:** the conditions in `internal/gate` as one function of approvals, held changes, opinions and time; `kept`; the group `Your AI already uses these` with `Take back`. `--release` exists only in tests and in `eval`. `mcpstet_hold` in `mcpstet mcp`, which 8g left out because nothing was let through then.
-- **Read:** `reviewer.md`: What it may let through; Tools for the user's agent; Attacks on this design; Tests. `quiet.md`: The list. `internal/gate/gate.go` (`List`, `Allowed`). `internal/ability/ability.go` (`Kind`).
-- **Decisions:** 40; guard decisions 4, 7.
-- **Done when:** the rows of `reviewer.md`: Tests about letting through pass, with one test for each condition that breaks only that one. A fuzz test with a reviewer that always says `own_use` runs in CI and is listed in `CONTRIBUTING.md`. No command of a normal build can turn it on. The import test of 8g still shows that `mcpstet mcp` cannot write an approval.
-- **Not in this slice:** the measured limits (8f), and offering the option (8h).
+- **Builds:** in `internal/gate`, the texts in use, the combinations and the tools that were turned off, for `List`, `Allowed`, `Server`, `LoadsTools`, `RunsHeld` and `Parts`. The definitions in `opinions.json`, and `off.json`. The groups `Your AI already uses these` and `Turned off by you`. `mcpstet_hold` in `mcpstet mcp`. The mark for tools that delete, if a try shows that it works. Deciding exists only in tests and in `eval`.
+- **Read:** `checked.md`, all of it. `reviewer.md`: Tools for the user's agent; Attacks on this design; Tests. `quiet.md`: The list. `internal/gate/gate.go`. `internal/gate/found.go` (`LoadsTools`, `RunsHeld`). `internal/guard/proxy.go`.
+- **Decisions:** 59 to 61; guard decisions 4, 7.
+- **Needs a person:** the try of the mark in Claude Code.
+- **Done when:** the rows of `checked.md`: Tests about the check pass, each as a named test. A fuzz test with a check that always says `own_use` runs in CI and is listed in `CONTRIBUTING.md`. No command of a normal build lets the check decide. The import test of 8g still shows that `mcpstet mcp` cannot write an approval.
+- **Tests:** the worst fault is a text that nothing checked and nobody approved. Besides the listed cases, random runs of updates, answers, clicks and lost files are compared with a simple model of the rules.
+- **Not in this slice:** the measurement (8f), and offering it (8h).
 
 ### 8f. Measuring the summary and the reviewer
 
 - **Builds:** the replay with the two false reviewers, the word counts, the 200 and 40 new attacks, the count of attacks that stay calm without their words shown, the loop with 50 tries, the page for the person's 30 minutes, and the published results. It also publishes the 21 verdicts and the 14 readings that exist, and takes out the code for the 100 readings.
-- **Read:** `evaluation.md`: Data; What is measured; Planted attacks; Measuring the summary and the reviewer; The program; Publishing. `reviewer.md`: What it may let through. `calm.md`: What stays open. `eval/README.md`.
-- **Decisions:** 15, 17, 18, 42.
+- **Read:** `evaluation.md`: Data; What is measured; Planted attacks; Measuring the summary and the reviewer; The program; Publishing. `checked.md`: The AI check; Before a release. `calm.md`: What stays open. `eval/README.md`.
+- **Decisions:** 15, 17, 18, 42, 61, 62.
 - **Needs a person:** a yes to sending the recorded texts to the maker of the model and to the expected cost, before the first run. The person's own attacks. The 30 minutes. An agent never fills in these answers.
 - **Done when:** the prompt and the limits were set on `tuning`, then everything was measured once on `held-out`. `docs/EVALUATION.md` has every target with its result, also the missed ones, the model and its cost. It says whether letting through may be offered.
 - **Not in this slice:** changing a target after seeing its result. That is a change of the design and needs a yes.
@@ -306,10 +309,10 @@ The 5 working days of real use that 5c asks for can start as soon as 8c is Done,
 
 ### 8h. Texts, demo and release checks
 
-- **Builds:** the README with its picture, `SECURITY.md`, `CONTRIBUTING.md`, `mcpstet demo` and its story, `release.md` with checks for the new behavior, and the release notes. `--release` in normal builds, only if 8f allows it, with the sentence for the README.
-- **Read:** `quiet.md` and `reviewer.md` without How it fits the code and Tests. `asking.md` without How it fits the code and Tests. The design of 9e, if it is approved. `launch.md`: README; Release gates. `demo.md`: The story; In the terminal. `release.md`. `docs/EVALUATION.md`.
-- **Decisions:** 4, 18, 19, 24, 34 to 41, 44 to 49.
-- **Needs a person:** a yes to turning on `--release` in normal builds.
+- **Builds:** the README with its picture, `SECURITY.md`, `CONTRIBUTING.md`, `mcpstet demo` and its story, `release.md` with checks for the new behavior, and the release notes. The question in `guard on` and a check that decides in normal builds, only if 8f allows it, with the sentences for the README.
+- **Read:** `quiet.md` and `reviewer.md` without How it fits the code and Tests. `asking.md` without How it fits the code and Tests. `checked.md` without How it fits the code and Tests. `launch.md`: README; Release gates. `demo.md`: The story; In the terminal. `release.md`. `docs/EVALUATION.md`.
+- **Decisions:** 4, 18, 19, 24, 34 to 41, 44 to 49, 57 to 62.
+- **Needs a person:** a yes to letting the check decide in normal builds.
 - **Done when:** a search finds no text that says a changed tool is refused, a server is stopped, or everything has to be on screen first. Every promise in the README has a test or a result behind it. The panel of 6a has a list of what has to change in the site's repository.
 - **Not in this slice:** the checks themselves and the release (5c), and the site (6a, 6b).
 
@@ -358,15 +361,15 @@ What is known, read on 2026-12-23 and not tried:
 - **Tests:** the worst fault is an approval that nobody gave. Besides the listed cases, try to approve through every message that the app or the page can send.
 - **Not in this slice:** approving in the app's question, links (`url` mode), MCP 2026-07-28 in `mcpstet mcp`, and presenting this in the README (8h). Its line that a review starts in a terminal changes here.
 
-### 9e. Locking the version of a package
+### 9e. New releases wait
 
-- **Builds:** first a design module for approval. Then: `guard on` offers to write the exact version into the entry that it writes anyway, for commands that the rule `unpinned-package` names today. A newer version is then a step that the person starts, and its tools go through a normal review, with the line of 9b.
-- **The design has to settle:** where the exact version comes from without MCPstet using the network (decision 2). What differs between `npx`, `bunx`, `uvx` and `pipx`. Whether the package's content is checked too, and by which program. What happens to a project's shared `.mcp.json`, where only the private entry can be locked. What the person sees when the locked version cannot be started.
-- **Read:** `docs/DESIGN-GUARD.md`: Finding and changing client settings; Starting and stopping servers; Threat model. `apps.md`: What differs between the apps. `internal/risk/risk.go` (`Package`). `internal/clients/entry.go`.
-- **Decisions:** 2, 47; guard decision 18.
-- **Needs a person:** a yes to the design, before any code.
-- **Done when:** the design is approved. Its own tests say when the build is done.
-- **Not in this slice:** remote servers, and approvals shared by a team.
+- **Builds:** `internal/release`: finding the program, the package and its version in a command, the date, and the flag. `releases.json`. The start date in `guard on`, `guard run` and `guard off`. `guard update <server>`. Finding a limit that the user set. The lines in `guard status` and in the first review.
+- **Read:** `checked.md`: New releases wait; How it fits the code; Failure handling; Tests; What stays open. `docs/DESIGN-GUARD.md`: Finding and changing client settings; Starting and stopping servers; Data; Threat model. `internal/risk/risk.go` (`Package`). `internal/guard/launch.go`, `read.go`, `proxy.go` (`Run`). `cmd/mcpstet/guard.go`.
+- **Decisions:** 57; guard decisions 18, 28.
+- **Needs a person:** a yes to starting their own servers with the date, for the last criterion.
+- **Done when:** the rows of `checked.md`: Tests about commands, limits, releases and the start date pass, each as a named test, without a real registry. A server never gets another argument or variable than before. Then a try with real servers shows how much slower a start is and whether one still starts without a network, and `checked.md` says what was found.
+- **Tests:** the worst faults are a server that no longer starts, and a fresh release that starts although the user was told that it waits.
+- **Not in this slice:** asking npm anything about versions or holes (9g), so nothing names a version that waits yet. The AI check (8d, 8e).
 
 ### 9f. What a calm review shows
 
@@ -377,6 +380,15 @@ What is known, read on 2026-12-23 and not tried:
 - **Done when:** a test shows that the row never holds more than 25 words, hidden characters or markup, and that no notification and no tool for agents has it. The softer attack in `mcpstet demo` shows its words. Random reviews still add up, as the test of `quiet.md` asks. The check for English was tuned on `tuning` only, and the two new notices together raise at most 5% of its calm changes. `docs/DESIGN.md` has the new error, and the summary's fixed words are counted again on `tuning`.
 - **Tests:** the worst fault is server text that reaches a place where it is read as more than text. Besides the listed cases, a fuzz test puts random text into the row.
 - **Not in this slice:** more rules about wording, rules in other languages, and any change to `Approve all`. The new attacks and their measure (8f). Recording the demo page and its video again, which follows this step.
+
+### 9g. Security fixes, and what waits
+
+- **Builds:** the daily question to the user's npm, in the background of `guard run`. Reading its answers in `internal/release`. The start date that moves to a named fix. `--no-lookup`. What waits, in `guard status`, in the list with `Update now`, and in `mcpstet_status`.
+- **Read:** `checked.md`: Security fixes do not wait; What you see; How it fits the code; Failure handling; Tests. `quiet.md`: The list. `reviewer.md`: How it runs, for the short list of variables.
+- **Decisions:** 57, 58.
+- **Done when:** the rows of `checked.md`: Tests about holes and npm's settings pass, each as a named test, with a made-up registry or recorded answers. A test shows that npm gets no variable of the server.
+- **Tests:** the worst fault is a fresh release that passes as a security fix.
+- **Not in this slice:** the same for `uvx`.
 
 ## Coverage
 
@@ -411,12 +423,14 @@ What is known, read on 2026-12-23 and not tried:
 | page: What this means for v0.2 | 7e |
 | quiet: What happens to each change; When a person is interrupted | 8a |
 | quiet: The summary; Approving | 8b; frozen tools on their own 8c; the server's version 9b |
-| quiet: The list | 8c; what the AI let through 8e |
+| quiet: The list | 8c; what the AI let through 8e; versions that wait 9g |
 | reviewer: What it gets and answers; How it runs | 8d |
-| reviewer: What it may let through | 8e; the limits 8f; offering it 8h |
+| checked: New releases wait | 9e |
+| checked: Security fixes do not wait | 9g |
+| checked: The AI check; What you see | 8d, 8e; versions that wait 9g; offering it 8h |
+| checked: Before a release | 8f |
 | reviewer: Tools for the user's agent | 8g; the verdict 8d; `mcpstet_hold` 8e |
 | evaluation: Measuring the summary and the reviewer | 8f |
 | asking: all sections | the design 9c; the build 9d |
 | calm: all sections | 9f; the new attacks 8f |
-| Locking the version of a package, which has no module yet | 9e |
-| Decisions 1 to 56 | In the entries that cite them |
+| Decisions 1 to 62 | In the entries that cite them |

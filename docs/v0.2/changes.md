@@ -241,3 +241,8 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - The limit for the fixed words of a change is 90, before 80. 9 of 10 changes of `tuning` have up to 89, and 362 of 4,142 (8.7%) have more than 90. Local servers alone have up to 95, so they are still over it. The summary was not measured on `held-out`. Step 8f does that, against 90.
   - The entries of steps 8b and 9b keep the 80, which was the limit when they were done.
   - The notice about text that is not English stays as it is, with 7.1% of the calm changes of local servers raised by both new notices.
+- Change 36, 2026-12-24: updates without reading, [checked](checked.md). The user did not want to read or approve ordinary updates, and turned down new tools that stay off until wanted and new tools without the server's description. They approved this design and its [mockup](checked-mockup.html) on 2026-12-24.
+  - New releases of servers that start with `npx` or `uvx` wait 14 days. A security fix of the server itself does not wait. An AI check decides about new and changed tools, and about server instructions. Without its answer a person decides, as today.
+  - Decisions 57 to 62 are new. 40 and 47 are replaced, 35 and 39 extended, and guard decision 4 has a second exception.
+  - The check decides nothing in a build that people get before step 8f has measured it. Three targets of 8f changed before the first run.
+  - Steps 8d, 8e, 8f, 8h and 9e are rewritten, and 9g is new. 9e comes next.
