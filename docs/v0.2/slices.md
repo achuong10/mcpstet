@@ -365,7 +365,7 @@ What is known, read on 2026-12-23 and not tried:
 
 - **Builds:** `internal/release`: finding the program, the package and its version in a command, the date, and the flag. `releases.json`. The start date in `guard on`, `guard run` and `guard off`. `guard update <server>`. Finding a limit that the user set. The lines in `guard status` and in the first review.
 - **Read:** `checked.md`: New releases wait; How it fits the code; Failure handling; Tests; What stays open. `docs/DESIGN-GUARD.md`: Finding and changing client settings; Starting and stopping servers; Data; Threat model. `internal/risk/risk.go` (`Package`). `internal/guard/launch.go`, `read.go`, `proxy.go` (`Run`). `cmd/mcpstet/guard.go`.
-- **Decisions:** 57; guard decisions 18, 28.
+- **Decisions:** 57; guard decision 18.
 - **Needs a person:** a yes to starting their own servers with the date, for the last criterion.
 - **Done when:** the rows of `checked.md`: Tests about commands, limits, releases and the start date pass, each as a named test, without a real registry. A server never gets another argument or variable than before. Then a try with real servers shows how much slower a start is and whether one still starts without a network, and `checked.md` says what was found.
 - **Tests:** the worst faults are a server that no longer starts, and a fresh release that starts although the user was told that it waits.

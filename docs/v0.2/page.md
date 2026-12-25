@@ -103,7 +103,7 @@ MCPstet cannot say that a change is harmless. It can ask the question that a per
 | `new-link` | Your AI may open it or send something there. Check that it belongs to the maker of this server |
 | `blank-run` | Text after it is easy to miss. Read to the end |
 | `permission-hint` | Your AI app may use this to decide when to ask you |
-| `unpinned-package` | Its code can change without any tool changing |
+| `unpinned-package`, `waiting-package`, `limited-package` | Its code can change without any tool changing |
 | `loads-tools` | MCPstet cannot show you what is behind it |
 | `not-english` | The rules know English only, so nothing checked this text. Read it, or have it translated, before you approve |
 | `reads-named-deleting` | An app may skip its own question for a tool that says it only reads |

@@ -1,6 +1,6 @@
 # Updates without reading
 
-Status: designed on 2026-12-24. The user approved the plan, this design and its [mockup](checked-mockup.html) on 2026-12-24. An independent reviewer read it twice before, and what it found is worked in. Nothing of it is built yet
+Status: designed on 2026-12-24. The user approved the plan, this design and its [mockup](checked-mockup.html) on 2026-12-24. An independent reviewer read it twice before, and what it found is worked in. Another review of the first step found that npm treats a date differently than this design assumed, which is worked in too. New releases wait is built, in [step 9e](slices.md#9e-new-releases-wait). The rest is not
 Owns: [decisions](decisions.md) 57 to 62; code: `internal/release`, `internal/reviewer`, `internal/gate`, `internal/guard`, `internal/page`
 Uses: [the AI reviewer](reviewer.md), [quiet](quiet.md), [the guard](../DESIGN-GUARD.md)
 
@@ -31,7 +31,7 @@ A person decides only about what the second or third step stopped.
 - **A tool that finds or runs other tools** counts like an approved one after it passed. So what it returns is recorded and compared as today, and it cannot run a frozen tool.
 - **When it takes effect.** The check runs in the background, so a new tool appears some time after the server first sends it. The open session then tells the app that the tools changed, as it does after an approval. An app that ignores this has the tool in its next session.
 
-## New releases wait
+## New releases wait (built)
 
 Most local servers start with `npx` or `uvx` and no exact version, so each start can bring new code. MCPstet adds a date to that command, and the program then takes only releases from before it:
 
@@ -40,7 +40,7 @@ npx --before=2026-12-10T09:00:00Z -y example-tickets-mcp
 uvx --exclude-newer=2026-12-10T09:00:00Z example-tickets-mcp
 ```
 
-**The date is the later of two:** 14 days ago, and the **start date** of this server. The start date is the moment just before `guard on` read its tools. So the version in use keeps running, and nothing falls back to an older one. `guard off` forgets it.
+**The date is the later of two:** 14 days ago, at the last midnight in UTC, and the **start date** of this server. The start date is the moment just before `guard on` read its tools. So the version in use keeps running, and nothing falls back to an older one. After `guard off`, `guard on` sets a new one. The other date moves only at midnight, so that the program can use again what it worked out at the last start. A release can therefore wait up to a day longer.
 
 The start date moves only when
 
@@ -48,23 +48,26 @@ The start date moves only when
 - the program, the package or the version in the command changed: to the first start with it. MCPstet stores and compares only these three, because the rest of a command can differ for each project and can hold secrets;
 - a security fix is out: to the release time of that fix, see [below](#security-fixes-do-not-wait).
 
-`guard on` for a server that is protected already keeps the date and reads the tools with it.
+`guard on` for a server that is protected already keeps the date and reads the tools with it. If the date is in the future, because a clock was wrong, it stays too, since a clock that is wrong now would otherwise take the version in use away. Then nothing waits, `guard status` says so, and `guard on <server>` sets a new one.
 
 **Which servers get a date:**
 
 | Start | Date | Why |
 | --- | --- | --- |
-| `npx`, `npm exec`, `uvx`, `uv tool run`, with a package name | Yes | Tested with npm 10 and 11 and uvx 0.14 |
+| `npx`, `npm exec`, `npm x`, `uvx`, `uv tool run`, with a package name | Yes | Tested with npm 10 and 11 and uvx 0.14 |
 | The same with an exact version | Yes | Its dependencies can still be an hour old |
-| `bunx`, `pnpm dlx`, `yarn dlx`, `pipx run` | No | Not tested. They can follow later |
+| `npx` of an npm before version 7 | No | It is another program and knows no date |
+| `bunx`, `bun x`, `pnpm dlx`, `yarn dlx`, `pipx run` | No | Not tested. They can follow later |
 | A Git address, a web address | No | They have no release date |
 | A local file, `docker run` | No need | A start does not fetch a new version, except for an image with `--pull always` |
 | A package that only connects to a remote server, such as `mcp-remote` | Yes, but it covers only the connecting program | The remote server can change at any time |
 
-Where the table says `No`, `guard status` says that new versions run at once. For a few known connecting packages it says that the remote server can change at any time. There, the rules and the check are the only protection.
+Where the table says `No`, `guard status` says that new versions run at once. With an exact version it speaks of `what it uses`, because only its dependencies can be new. For a few known connecting packages it says that the remote server can change at any time. There, the rules and the check are the only protection.
 
-- **Your own limit is left alone.** If you set `before`, `min-release-age` or `exclude-newer` yourself, MCPstet adds nothing. It has to look first: npm 11 stops with an error if both are set, and npm 10 and `uvx` would quietly take ours, even if yours is stricter. `guard on` asks npm where its settings files are. Each start looks for these names in them, in the settings files of uv, in the `.npmrc` of the server's folder and the folders above it, in the variables and in the command.
-- **A server that cannot start with the date does not start without it.** Otherwise someone who removes the old versions could bring in a new one. The app's log says why, and names `mcpstet guard on <server>`. Only there, where a person is present, MCPstet tries without a date, for registries that give none, and asks first. `guard status` then says so.
+- **Your own limit is left alone.** If you set `before`, `min-release-age` or `exclude-newer` yourself, MCPstet adds nothing. It has to look first: npm 11 stops with an error if both are set, and npm 10 and `uvx` would quietly take ours, even if yours is stricter. `guard on` asks npm where its settings files are. Each start looks for these names in them, in the settings files of uv, in the `.npmrc` that npm reads for the project, in the variables, in the command and in a settings file that the command names. npm takes the nearest folder with a `package.json` or `node_modules` for the project, or the one above it that has it as a workspace, and does not read an `.npmrc` anywhere else. The first review and `guard status` then say `as soon as your own limit in npm or uv allows`. npm knows `min-release-age` only from version 11.10 on. With an older one nothing waits, and `guard status` says to update npm. MCPstet adds no date then either, because the server would stop with the next npm.
+- **npm lets a release without a date through.** npm's public registry has a date for every release, but another one may not. So `guard on` also asks npm for its registry, and for the one of the package's scope. If that is not the public one, the first review keeps its old notice, and `guard status` says that new versions wait `if your npm registry says when they came out`. `uvx` is the other way round: without dates it starts nothing.
+- **What MCPstet cannot read, it says.** For `uv run`, `npm run`, `deno`, a shell, or an option of `npx` or `uvx` that it does not know, `guard status` says that it cannot tell whether the command fetches new versions. It adds no date there and stores nothing of the command.
+- **A server that cannot start with the date does not start without it.** Otherwise someone who removes the old versions could bring in a new one. The app's log says why, and names `mcpstet guard on <server>`. Only there, where a person is present, MCPstet tries without a date, for registries that give none, and asks first. If the date is older than today, it first asks about the newest release. `guard status` then says so. The yes holds for this package in any version, and for no other.
 - **MCPstet adds the date when it starts the server.** The settings file does not change, and `guard off` works as before.
 
 ## Security fixes do not wait
@@ -193,7 +196,7 @@ On 2026-12-24, with throwaway programs that are not in the repository and made-u
 - `internal/release`, new: finds the program and the package in a command, works out the date, adds the flag, and reads npm's answers. It starts nothing. `risk.Package` keeps its rule and uses the same reading of the command.
 - `internal/guard` runs npm and the check, as it runs servers, and ends everything they started. npm gets the short list of variables that the [reviewer](reviewer.md#how-it-runs) gets, and npm's own `npm_config_` ones.
 - `internal/gate`: `State` gets the texts that the check let through and the tools that were turned off. `List`, `Allowed` and `Server` use them. So do `LoadsTools` and `RunsHeld`, which look only at approved tools today. `Parts` makes them a part of their own. The rules compare with the approved version and with the one in use.
-- `releases.json` in each server's folder: `formatVersion` 1, the program, the package and its version, the start date with its reason, the holes that moved it, the newest version with its date, and when npm was last asked. Written under `changes.lock`.
+- `releases.json` in each server's folder: `formatVersion` 1, the program, the packages and their versions, the start date with its reason, the yes to no date, npm's version, its settings files and whether its registry is the public one, and from 9g on the holes that moved it, the newest version with its date, and when npm was last asked. Written under `changes.lock`.
 - `opinions.json` is as in [reviewer](reviewer.md#how-it-fits-the-code). It also has the combination that each answer covers, and the definitions in use, because the server may no longer send them. That changes "worked out, not stored" there. A text that passed leaves `held.json`, and `Approve` takes it from here.
 - `off.json` in each server's folder: the tools, and the instructions, that were turned off. A click writes it, or `mcpstet_hold`. Only a click takes something out.
 - Open sessions watch both, and the settings of the check, as they watch `approved.json`.
@@ -210,7 +213,7 @@ On 2026-12-24, with throwaway programs that are not in the repository and made-u
 | `opinions.json` is missing or damaged | `No AI check` in the list, until the next run | Tools that only the check had let through are off until then. What was stopped is read again |
 | `off.json` is damaged | A line in `guard status` | Only what a person approved is served |
 | The texts of a server are over 200 KB | A line in `guard status` with the way out | New texts wait. Those in use stay |
-| The clock goes backwards | Nothing | The start date still holds, so nothing newer gets in than before |
+| The clock goes backwards | A line in `guard status`, if the start date is then in the future | The start date still holds, so nothing newer gets in than before |
 | The check is missing, not signed in, too slow, or its answer is not valid | `No AI check` with the reason, in the list and `guard status` | The text waits for a person |
 
 ## Tests
@@ -248,8 +251,13 @@ No test asks a real registry or a real model. The made-up registries of the expe
 
 ## What stays open
 
+- **npm does not always stay with the version in use.** The date keeps newer releases out, but npm then picks for itself. This was tried with npm 11.
+  - A server that has published only test versions, such as `1.0.0-beta.2`, does not start any more once the next one is out. The app's log says so, and `guard on` offers the newest release, or no date for good. In the recorded data, 59 of 5,190 npm servers have a test version as their current one, and only some of these have no other.
+  - If a higher version was published beside the current one, such as 2.0.0 for early users, npm can take that one, once it is old enough. Its changes wait for the review like all others.
+  - A package named with `@latest` does better in both cases. The cure is to name the version in use in the command, which MCPstet knows only after 9g.
+- **Registries other than npm's public one.** 9g asks for the dates of all versions, and can then say whether they exist.
 - **How much slower a start gets.** With a date, npm loads the longer list of a package's versions. 9e measures it with real servers first.
-- **Starting without a network.** 9e checks that a server which starts offline today still does with a date.
+- **Starting without a network.** With npm 11 and a made-up registry, a server that had started once also started without a network, with the date. 9e checks it with real servers.
 - **Dependencies in npm's cache.** If a fresh one is there already, npm 10 and 11 keep it. `uvx` does not.
 - **Known malware.** The registry's database also lists packages that are malware. Whether `npm audit` names them was not checked. If it does, a version in use that is listed should notify.
 - **How long and how much.** Nobody has measured a run of the check through Claude Code yet.

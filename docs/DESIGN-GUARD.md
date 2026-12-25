@@ -89,6 +89,7 @@ Rules are fixed patterns, checked on this machine. They run on every string in a
 | `new-link` | Notice | An `http` or `https` address whose host is not in the approved version. The JSON Schema address in `$schema` does not count |
 | `permission-hint` | Notice | A changed tool that promises less than before in `readOnlyHint`, `idempotentHint`, `destructiveHint` or `openWorldHint`. A missing hint has its default from the MCP specification |
 | `unpinned-package` | Notice | In `guard on` only: `npx`, `bunx`, `uvx`, `pnpm dlx`, `yarn dlx` or `pipx run` without an exact version, so new code can run without a tool change |
+| `waiting-package`, `limited-package` | Notice | The same, where [new releases wait](v0.2/checked.md#new-releases-wait-built) 14 days, or by a limit of the user's own |
 | `loads-tools` | Notice | A tool that looks like it finds or runs other tools. See [Tools behind other tools](#tools-behind-other-tools-built) |
 
 - A high finding freezes the tool or the instructions. Of the notices, `permission-hint` does so too, because an app may stop asking about a tool that says it only reads. The others are only shown.
@@ -176,7 +177,8 @@ The client starts `mcpstet guard run --id <id> -- <original command>` instead of
 ## Starting and stopping servers (built)
 
 - Run the original command and arguments directly, never through a shell, with the environment and folder the client gave the proxy. Pass the server's stderr through.
-- **Windows batch files.** `npx` and similar are `.cmd` files, which Windows runs through `cmd.exe`. Quote every argument for it, and refuse to start if one contains `"`, `%` or a line break, naming the argument's position. A server configured as `cmd /c npx ...` runs as written.
+- **Windows batch files.** `npx` and similar are `.cmd` files, which Windows runs through `cmd.exe`. Quote every argument for it, and refuse to start if one contains `"`, `%` or a line break, naming the argument's position. A server configured as `cmd /c npx ...` runs as written, apart from the date below.
+- **A date for new releases.** A command that starts a published package with `npx`, `npm exec`, `uvx` or `uv tool run` gets one more option, for that program and not for the server: see [new releases wait](v0.2/checked.md#new-releases-wait-built). A server that cannot start with it is not started without it.
 - **Stopping.** When the client closes the input, close the server's input, wait 5 seconds, then end the server and everything it started. Use a job object on Windows and a process group elsewhere, and pass SIGINT, SIGTERM and SIGHUP on to that group, because a client may kill the proxy before the 5 seconds are over. If the proxy is killed on Windows, the job object ends the server too. Elsewhere the server sees its input close.
 - **Reading tools in `guard on`.** Try `server/discover` for 5 seconds, then fall back to `initialize`, as the [MCP rules for stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) describe. Follow every page. Declare the features Claude Code declares, `roots` and `elicitation`, because some servers list more tools for them. Answer `roots/list` with an empty list and refuse every other request from the server. Never call a tool. If a slow server answers `server/discover` only after the fallback was sent, start it once more and wait for that answer. If it ends at `server/discover`, start it once more without. Give up after 120 seconds, or the `--timeout` value, since a first start may have to download the server. After 5 seconds, say that it is still starting.
 
@@ -280,6 +282,7 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 | `changes.lock` | Empty. Locked while `found.json` or `held.json` is read and replaced, and while `guard review` writes an approval and takes it out of the held changes, so sessions that are open at once lose none of their entries. After 2 seconds of waiting, both count as not writable, but something newly frozen is saved without the lock, unless the file was replaced since it was read, and then once more with it. Whoever gets the lock removes temporary files of `found.json` that a killed program left | `guard run`, `guard on`, `guard review` |
 | `screens.json` | `formatVersion` 1, `server` and `screens`: `uri`, `sha256`, `bytes` and the three address lists | `guard on`, `guard review` |
 | `held.json` | `formatVersion` 1, `server`, `notified` with the time of the last notification, `tools` as baseline records, `definitions` and `screens` as above, and `instructions` only when they are held: the new text, or null if they are gone. Each item has `since`, the time when exactly this content was first seen, and the instructions have `instructionsSince`. `serverVersion` is the version of the session that last sent something that waits | `guard run` adds and removes. `guard on` and `guard review` clear. If `notified` is less than 7 days old, the file stays without items |
+| `releases.json` | `formatVersion` 1, `server`, `program` and `packages` as the command names them, `since` and `why`: the [start date](v0.2/checked.md#new-releases-wait-built) and how it came about, `undated` if the user agreed to do without a date or npm is too old for one, and what `guard on` asked npm: its version as `npm`, its settings files as `settings`, and `publicRegistry`, true if it gets the packages from npm's public registry | `guard on`, `guard update`. `guard run` if it is missing or damaged, or if the program or a package in the command changed |
 
 - Write each file to a temporary name, then rename it.
 - Each session saves only its own changes to `held.json`: what it holds now is added, and what it no longer holds is removed. Items of other sessions stay. If two sessions hold different versions of one item, the later one is saved, unless the earlier one is frozen.
@@ -287,19 +290,20 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 - A `since` or `notified` that is missing or in the future does not count. The item is then first seen now.
 - Findings are not stored. They are worked out again from the held content.
 - `found.json` is a record of what was seen, not an approval, unless `reviewed` is true. `guard on <server>` for a protected server clears it.
-- Apart from definitions found in results, and the `server` argument of the call that returned one, no tool calls, results, arguments or environment values are ever stored.
+- Apart from definitions found in results, and the `server` argument of the call that returned one, no tool calls, results, arguments or environment values are ever stored. Of the command that starts a server, only the program and the names and versions of its packages are.
 
 ## Interfaces (built)
 
 | Command | Options | Writes |
 | --- | --- | --- |
 | `guard on [server...]` (change 2) | `--app`, `--config`, `--timeout <seconds>`, `--no-notify`, `--terminal` | Approvals, client settings |
+| `guard update <server...>` | `--app`, `--config` | The start date, so that the newest release starts next time |
 | `guard off [server...]` | `--app`, `--config`, `--all` | Client settings. Approvals are kept |
 | `guard review [server]` | `--seen`, with a server; `--terminal` | Approvals |
 | `guard status` | `--app`, `--config`, `--json` | Never |
 | `guard agent on` | `--app`, `--text` | Client settings: an entry called `mcpstet` |
 | `guard agent off` | `--app` | Client settings |
-| `guard run` | `--id`, `--shared <sha256>`, `--no-notify`, `--` | Held changes. Used by the client, not by people |
+| `guard run` | `--id`, `--shared <sha256>`, `--no-notify`, `--` | Held changes, and a start date that is missing. Used by the client, not by people |
 | `mcp` | `--text`, `--new-list` | Never. [Tools for the user's agent](v0.2/reviewer.md#tools-for-the-users-agent-built-without-the-verdict-and-mcpstet_hold). Used by the client, not by people |
 
 `guard on`, `guard review` and `guard agent on` need an interactive terminal, and no option skips the question. The review itself opens [in the browser](v0.2/page.md#when-the-page-opens), or in the terminal with `--terminal`. `guard off` without a server or `--all` is an error.
@@ -318,6 +322,8 @@ Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard sta
 | `held.json` or `found.json` cannot be written, or `held.json` was damaged during a session | A stderr message | Still held in this session, which tries again until it can save it. Something newly frozen replaces a damaged `held.json`. If the changes are too large, the frozen ones are saved alone, and of those the approved tools first, the smallest before the others. Definitions from results are left out before held tools are |
 | The proxy crashes | The client shows the server as failed | The server is stopped. Nothing gets through |
 | `guard on` cannot start or read one server | The reason and the server's last 20 stderr lines. It goes on with the others and exits 3 | That server is unchanged and unprotected |
+| No release of a server is old enough, or its registry gives no dates | The client shows the server as failed. Its log has the program's own reason and names `guard on <server>`, which asks before it tries a newer release or no date | The start date stays |
+| `releases.json` is missing or damaged | A line in `guard status` | The start date is the moment of the next start |
 | `guard on` saved approvals but could not change the settings | The reason, and that the server is not protected yet | Running it again is safe |
 | Claude Code overwrote the settings change | `guard status` shows the server as not protected | Running `guard on` again is safe |
 | The `mcpstet` file was moved or deleted | The client cannot start the server | Run `guard on` from the new location, or edit the entry by hand. The README says to run `guard off --all` before uninstalling |
@@ -328,7 +334,7 @@ The server is untrusted, and so are its tool list, instructions and every messag
 
 **Not protected against:**
 
-- **A server that turns bad without changing its tool list.** This is a known kind of attack. `unpinned-package` warns about the easiest way in. It is also why calls to a tool with a waiting change work: refusing them would not stop such a server.
+- **A server that turns bad without changing its tool list.** This is a known kind of attack. For most servers that start with `npx` or `uvx`, new releases [wait 14 days](v0.2/checked.md#new-releases-wait-built), in which others can find a bad one. `unpinned-package` warns where they do not. It is also why calls to a tool with a waiting change work: refusing them would not stop such a server.
 - **What a server does with a call while a change waits.** The AI sees the approved text, but the server may already do what the new text says.
 - **A hostile server after a tool was frozen.** It keeps running, and its other approved tools can be called.
 - **Two rare ways in which a frozen tool can be called without a review.** If the dangerous versions of one server are too large for `held.json` together (64 MiB, escaped), the largest are not saved, so only the session that saw them refuses calls. And if a session had to save without the lock while another program wrote an older file, other sessions can allow calls until the first one saves again, normally after a second, or not at all if it is killed before that.

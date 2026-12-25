@@ -246,3 +246,14 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - Decisions 57 to 62 are new. 40 and 47 are replaced, 35 and 39 extended, and guard decision 4 has a second exception.
   - The check decides nothing in a build that people get before step 8f has measured it. Three targets of 8f changed before the first run.
   - Steps 8d, 8e, 8f, 8h and 9e are rewritten, and 9g is new. 9e comes next.
+- Change 37, 2026-12-24: small gaps found while building step 9e, each settled closest to [checked](checked.md).
+  - The part of the date that moves does so at midnight in UTC, not at every start. A release can wait up to a day longer than 14 days.
+  - A start date in the future stays, as a clock that goes backwards must not take the version in use away. Nothing waits until then, so `guard status` says it, and `guard on <server>` sets a new one.
+  - The yes to start without a date holds for the same package in any version, and for no other.
+  - `guard on` asks two different questions: about the newest release, if the date is older than today, and about no date, if even that one is not found.
+  - An npm before version 7 gets no date, because its `npx` is another program. `npm x`, options before `exec` or `tool run`, `cmd` with more switches and `env A=b` are understood too.
+  - An independent review found assumptions about npm that were wrong. npm lets releases without a date through, reads only one project's `.npmrc`, and knows `min-release-age` only from 11.10 on. The code and the texts follow npm now, and make no promise where the registry is not the public one.
+  - An option that MCPstet does not know can have a value or not, so what follows could be the package or a secret. Such a command gets no date, nothing of it is stored, and `guard status` says that MCPstet cannot tell.
+  - A `guard update` during a review of the same server stays.
+  - Open, and only 9g can solve it: npm does not always stay with the version in use. See [what stays open](checked.md#what-stays-open).
+  - With a limit of the user's own, the first review no longer says that the newest version always runs.
