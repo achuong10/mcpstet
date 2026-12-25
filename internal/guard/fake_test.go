@@ -34,6 +34,8 @@ type scenario struct {
 	// Stubborn servers ignore that their input closes, and so does a program
 	// they started.
 	Stubborn bool
+	// Pings are how many requests the server writes before it reads anything.
+	Pings int
 	// Deaf servers never read their input.
 	Deaf  bool
 	PIDs  string
@@ -131,6 +133,9 @@ func serve(path string) {
 		if s.Modern {
 			info, meta = "", `,"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"fake","version":`+s.Version+`}}`
 		}
+	}
+	for i := range s.Pings {
+		fmt.Printf(`{"jsonrpc":"2.0","id":%d,"method":"ping"}`+"\n", i)
 	}
 	if s.Deaf {
 		time.Sleep(time.Minute)
