@@ -39,7 +39,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 8a | Changed tools keep working | none | | 6a | Done (88b0e3b) |
 | 8b | The summary | 8a | | | Done (2b7186c) |
 | 8c | The list of what waits | 8b | | | Done (7ee16d8) |
-| 8d | The AI check gives an opinion | 8g, 9e, 9f | | 9g | to do |
+| 8d | The AI check gives an opinion | 8g, 9e, 9f | | 9g | Done (3e3655d) |
 | 8e | The AI check decides, built but not offered | 8d, 9g | | | to do |
 | 8f | Measuring the summary and the reviewer | 8e | | | to do |
 | 8g | Tools for the user's agent, facts only | 8c | | 9a, 9c | Done (7202d6d). Needs a person for one try in Claude Code |
