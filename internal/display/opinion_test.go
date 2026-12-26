@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/achuong10/mcpstet/internal/reviewer"
+	"github.com/alx-chuong/mcpstet/internal/reviewer"
 )
 
 func reviewSaid(t *testing.T, before, after string, said map[reviewer.Key]reviewer.Answer, none string) Review {

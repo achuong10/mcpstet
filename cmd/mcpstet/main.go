@@ -17,11 +17,11 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/achuong10/mcpstet/internal/baseline"
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/diff"
-	"github.com/achuong10/mcpstet/internal/display"
-	"github.com/achuong10/mcpstet/internal/page"
+	"github.com/alx-chuong/mcpstet/internal/baseline"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/diff"
+	"github.com/alx-chuong/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/page"
 )
 
 // Exit codes. CI must treat everything except exitOK as a failure.

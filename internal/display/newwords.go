@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/achuong10/mcpstet/internal/ability"
+	"github.com/alx-chuong/mcpstet/internal/ability"
 )
 
 // NewWords is one text of a changed tool, or the instructions, with the words

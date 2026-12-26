@@ -20,11 +20,11 @@
         "info": {
           "0409": {
             "Comments": "Shows what changed in an MCP server's tool list and instructions since you last approved them. https://github.com/alx-chuong/mcpstet",
-            "CompanyName": "achuong10",
+            "CompanyName": "alx-chuong",
             "FileDescription": "MCPstet",
             "FileVersion": "0.1.0",
             "InternalName": "mcpstet",
-            "LegalCopyright": "Copyright 2026 achuong10. Apache License 2.0.",
+            "LegalCopyright": "Copyright 2026 alx-chuong. Apache License 2.0.",
             "OriginalFilename": "mcpstet.exe",
             "ProductName": "MCPstet",
             "ProductVersion": "0.1.0"

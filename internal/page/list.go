@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 
-	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/display"
 )
 
 // List is everything that waits, for a person to pick from.

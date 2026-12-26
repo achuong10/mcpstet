@@ -1,4 +1,4 @@
-module github.com/achuong10/mcpstet
+module github.com/alx-chuong/mcpstet
 
 go 1.27.0
 

@@ -1,8 +1,8 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
-PackageIdentifier: achuong10.mcpstet
+PackageIdentifier: alx-chuong.mcpstet
 PackageVersion: {{.Version}}
 PackageLocale: en-US
-Publisher: achuong10
+Publisher: alx-chuong
 PublisherUrl: https://github.com/alx-chuong
 PublisherSupportUrl: https://github.com/alx-chuong/mcpstet/issues
 PackageName: MCPstet

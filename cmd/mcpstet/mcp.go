@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/achuong10/mcpstet/internal/agent"
-	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/agent"
+	"github.com/alx-chuong/mcpstet/internal/display"
 )
 
 // mcp is MCPstet's own MCP server, for the user's AI agent. It only reads:

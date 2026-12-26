@@ -15,9 +15,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/achuong10/mcpstet/internal/baseline"
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/jsonedit"
+	"github.com/alx-chuong/mcpstet/internal/baseline"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/jsonedit"
 )
 
 // entry is what MCPstet reads from the settings of one server.

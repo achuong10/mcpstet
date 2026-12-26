@@ -9,8 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/achuong10/mcpstet/internal/ability"
-	"github.com/achuong10/mcpstet/internal/diff"
+	"github.com/alx-chuong/mcpstet/internal/ability"
+	"github.com/alx-chuong/mcpstet/internal/diff"
 )
 
 // Review is what a reader decides about: a first screen that says what is new,

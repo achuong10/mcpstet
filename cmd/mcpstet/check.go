@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/achuong10/mcpstet/internal/display"
-	"github.com/achuong10/mcpstet/internal/guard"
+	"github.com/alx-chuong/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/guard"
 )
 
 func (a app) guardCheck(args []string) (int, error) {

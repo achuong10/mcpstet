@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/release"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/release"
 )
 
 // Finding is one match of a rule.

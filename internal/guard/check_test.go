@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/gate"
-	"github.com/achuong10/mcpstet/internal/reviewer"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/gate"
+	"github.com/alx-chuong/mcpstet/internal/reviewer"
 )
 
 // run is what a fake reviewer saw.

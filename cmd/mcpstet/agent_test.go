@@ -325,7 +325,7 @@ func TestAgentProblems(t *testing.T) {
 // may write: neither the package with the answers, nor the functions here that
 // read for it.
 func TestAgentCannotWrite(t *testing.T) {
-	const module = "github.com/achuong10/mcpstet/"
+	const module = "github.com/alx-chuong/mcpstet/"
 	root := filepath.Join("..", "..")
 	parse := func(folder string) []*ast.File {
 		t.Helper()

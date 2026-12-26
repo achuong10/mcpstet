@@ -13,10 +13,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/display"
-	"github.com/achuong10/mcpstet/internal/gate"
-	"github.com/achuong10/mcpstet/internal/release"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/gate"
+	"github.com/alx-chuong/mcpstet/internal/release"
 )
 
 const (

@@ -108,8 +108,8 @@ On a computer, or in a new user account, that never had MCPstet. `mcpstet versio
 
 | Way | System | Result |
 | --- | --- | --- |
-| `brew install achuong10/tap/mcpstet`, starts without a warning | macOS | |
-| `winget install achuong10.mcpstet`, or from the local files | Windows | |
+| `brew install alx-chuong/tap/mcpstet`, starts without a warning | macOS | |
+| `winget install alx-chuong.mcpstet`, or from the local files | Windows | |
 | Update to a newer version with a protected server, then start the app | either | |
 | Archive, with both checks from the README | Linux | |
 

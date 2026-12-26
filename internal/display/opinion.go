@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/achuong10/mcpstet/internal/reviewer"
+	"github.com/alx-chuong/mcpstet/internal/reviewer"
 )
 
 // noCheck starts the line that says why a text has no opinion.

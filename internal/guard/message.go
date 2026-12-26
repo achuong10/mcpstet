@@ -10,8 +10,8 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/achuong10/mcpstet/internal/gate"
-	"github.com/achuong10/mcpstet/internal/jsonedit"
+	"github.com/alx-chuong/mcpstet/internal/gate"
+	"github.com/alx-chuong/mcpstet/internal/jsonedit"
 )
 
 // maxMessage is the longest message in either direction.

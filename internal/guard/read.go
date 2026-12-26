@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/gate"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/gate"
 )
 
 // discoverWait is how long a server may take to answer server/discover before

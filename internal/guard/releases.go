@@ -15,9 +15,9 @@ import (
 
 	jsonv2 "encoding/json/v2"
 
-	"github.com/achuong10/mcpstet/internal/baseline"
-	"github.com/achuong10/mcpstet/internal/display"
-	"github.com/achuong10/mcpstet/internal/release"
+	"github.com/alx-chuong/mcpstet/internal/baseline"
+	"github.com/alx-chuong/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/release"
 )
 
 const (

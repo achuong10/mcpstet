@@ -708,7 +708,7 @@ func TestPageOnlyServes(t *testing.T) {
 // The commands for CI never start or contact a server. These rules keep it
 // so.
 func TestImportRules(t *testing.T) {
-	const module = "github.com/achuong10/mcpstet/"
+	const module = "github.com/alx-chuong/mcpstet/"
 	root := filepath.Join("..", "..")
 	seen := 0
 	err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {

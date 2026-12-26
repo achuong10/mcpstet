@@ -3,7 +3,7 @@ package display
 import (
 	"unicode/utf8"
 
-	"github.com/achuong10/mcpstet/internal/words"
+	"github.com/alx-chuong/mcpstet/internal/words"
 )
 
 // contextRunes is roughly how much unchanged text to show on each side.

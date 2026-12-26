@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/achuong10/mcpstet/internal/guard"
+	"github.com/alx-chuong/mcpstet/internal/guard"
 )
 
 // fakeReviewer is a program named with guard check on --.
