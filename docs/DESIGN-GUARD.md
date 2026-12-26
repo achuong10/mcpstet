@@ -536,7 +536,10 @@ Made together with build step 1.
 
 ## Open questions
 
-None.
+Two ideas from 2026-12-26, logged to be designed later. Neither is decided or built.
+
+- **Texts that wait are readable on disk.** `held.json` and `found.json` hold texts that no person approved, as plain JSON, and `opinions.json` quotes them. An AI agent that opens these files, for example when it is asked why a tool is missing, reads what the guard holds back. The idea: store such texts so that nothing reads them by accident, as one packed file with a note for agents beside it. That does not stop an agent that unpacks them on purpose.
+- **Nothing says who publishes a server.** `guard on` compares texts. It says nothing about the package: how old it is, who publishes it, and whether the registry ties it to its source. The best documented real attack was a package that carried the name of another company's product. The idea: show these facts in the first review. Nobody has looked at what npm and PyPI can say reliably.
 
 ## Changes
 

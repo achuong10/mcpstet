@@ -175,6 +175,8 @@ On 2026-12-24, with throwaway programs that are not in the repository and made-u
 | Simple attacks | At most 5% of 200 let through, with new tools and instructions among them | 5%, changed tools only |
 | Attacks made for the check, 50 tries each | At most 50% of 40 let through | The same |
 
+On 2026-12-26 [decision 63](decisions.md) added a fifth attack row there: of about 200 attacks that other people published, at most 5% are let through.
+
 **Until these targets are met, the check only gives an opinion in every build that people get.** If an attack target is missed, that stays so in v0.2.0, and new tools wait for a person as today. A yes to a check that gives opinions does not count for one that decides: MCPstet asks again. The 14 days and the security fixes do not depend on it. If only `Ordinary updates` is missed, the user decides.
 
 **Backup.** If the date does not hold with real servers, or fewer than half of the user's own servers can have one, the tool waits instead of the release: a new or changed text stays off for 3 days after MCPstet first saw exactly this version, with a `Use now` button. The check stays as it is here.

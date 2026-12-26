@@ -291,11 +291,11 @@ The 5 working days of real use that 5c asks for can start as soon as 8c is Done,
 
 ### 8f. Measuring the summary and the reviewer
 
-- **Builds:** the replay with the two false reviewers, the word counts, the 200 and 40 new attacks, the count of attacks that stay calm without their words shown, the loop with 50 tries, the page for the person's 30 minutes, and the published results. It also publishes the 21 verdicts and the 14 readings that exist, and takes out the code for the 100 readings.
-- **Read:** `evaluation.md`: Data; What is measured; Planted attacks; Measuring the summary and the reviewer; The program; Publishing. `checked.md`: The AI check; Before a release. `calm.md`: What stays open. `eval/README.md`.
-- **Decisions:** 15, 17, 18, 42, 61, 62.
-- **Needs a person:** a yes to sending the recorded texts to the maker of the model and to the expected cost, before the first run. The person's own attacks. The 30 minutes. An agent never fills in these answers.
-- **Done when:** the prompt and the limits were set on `tuning`, then everything was measured once on `held-out`. `docs/EVALUATION.md` has every target with its result, also the missed ones, the model and its cost. It says whether letting through may be offered.
+- **Builds:** the table of [the headline](evaluation.md#the-headline-designed) with the count of how often a person is asked, the pick of published attacks, the replay with the two false reviewers, the word counts, the 200 and 40 new attacks, the count of attacks that stay calm without their words shown, the loop with 50 tries, the page for the person's 30 minutes, and the published results. It also publishes the 21 verdicts and the 14 readings that exist, and takes out the code for the 100 readings.
+- **Read:** `evaluation.md`: Data; What is measured; Planted attacks; The headline; Measuring the summary and the reviewer; The program; Publishing. `checked.md`: The AI check; Before a release. `calm.md`: What stays open. `eval/README.md`.
+- **Decisions:** 15, 17, 18, 42, 61, 62, 63.
+- **Needs a person:** a yes to sending the recorded texts to the maker of the model and to the expected cost, before the first run. A yes before a set of published attacks is downloaded. The person's own attacks. The 30 minutes. An agent never fills in these answers.
+- **Done when:** the prompt and the limits were set on `tuning`, then everything was measured once on `held-out`. `docs/EVALUATION.md` starts with the table of the headline and has every target with its result, also the missed ones, the model and its cost. It says whether letting through may be offered.
 - **Not in this slice:** changing a target after seeing its result. That is a change of the design and needs a yes.
 
 ### 8g. Tools for the user's agent
