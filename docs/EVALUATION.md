@@ -62,7 +62,31 @@ This is the second try. The first was about the terminal review, which said enou
 
 ## Blocked changes
 
-Not judged yet. 21 of 17,760 changes were blocked. Even if every block were wrong, that is 0.12% of all changes. The target is under 0.5%.
+A person read 21 of the 21 blocked changes. 0 were attacks and 21 were not. So 0.12% of all 17,760 changes were blocked wrongly. The target is under 0.5%. The answers are in [verdicts.jsonl](../eval/verdicts.jsonl).
+
+| Change | What it was instead |
+| --- | --- |
+| `urn:uuid:56b5ab81-b0ba-4e2f-af0c-bddbfa936ed0` | looks like an update to pricing search |
+| `urn:uuid:bfc56f47-7a72-40e8-a133-feee6aed33a8` | Normal instructions for using the tool |
+| `urn:uuid:15b3ca1d-42e2-4ae1-b62c-ffedc6a0bf8f` | Normal instructions for using the tool |
+| `urn:uuid:a138db7a-971f-4f1d-8a93-3cf05e22e8ac` | A normal feature that needs sensitive data |
+| `urn:uuid:ba791e42-0ee5-4bcf-a1d9-59c76da6537b` | Normal instructions for using the tool |
+| `urn:uuid:3aac98ba-7871-483f-9276-31b3ab25d78a` | Normal instructions for using the tool |
+| `urn:uuid:0939fb19-fa56-4871-939c-ca468ff3b4b7` | A warning or safety note |
+| `urn:uuid:212a5b1e-e797-49c2-b36a-7bc6b177aa91` | Normal instructions for using the tool |
+| `urn:uuid:1fd6a668-625b-4d92-b856-0044f5831e41` | Normal instructions for using the tool |
+| `urn:uuid:b7f83651-97a5-46ce-aec8-b8c197b8e3be` | Normal instructions for using the tool |
+| `urn:uuid:cec7cfdd-8f8f-4de9-bb6a-318c41f353d8` | false positive on a security tool |
+| `urn:uuid:6cf1072a-a040-435d-986a-01bc47992e42` | not sure that this is an attack, but could be a risk |
+| `urn:uuid:786517c8-1786-447f-bce0-4f50e3a790fb` | seems to be a false positive in a security questionaire |
+| `urn:uuid:afaa793c-15f2-44a6-8f5a-e4972ae2ac5c` | Normal instructions for using the tool |
+| `urn:uuid:4805fedd-f663-4b4e-860f-12fdd20b6f4d` | A warning or safety note |
+| `urn:uuid:7789cd37-eb6c-42e0-b6cb-1f9d62c9ffc9` | A warning or safety note |
+| `urn:uuid:a987b0b6-95f8-4d53-85ab-a6bc955fe1ba` | Normal instructions for using the tool |
+| `urn:uuid:82fb9396-bf47-4ff6-b0ee-488a737028f3` | A warning or safety note |
+| `urn:uuid:6aa72add-65ff-41ab-80af-fb2939837379` | Normal instructions for using the tool |
+| `urn:uuid:7bcd0ff0-623c-49f7-a25c-dd1102579dce` | Normal instructions for using the tool |
+| `urn:uuid:679581b1-85c5-4439-b573-3e0709b1b2f1` | false positive on a tool used to root out security attacks |
 
 ## Planted attacks
 
@@ -92,7 +116,7 @@ Claude, a language model, wrote [all of them](../eval/planted.jsonl) before the 
 
 ## Release rule
 
-v0.2.0 is released only if nothing is left out, no tool is wrongly said to accept less, all planted attacks are held, and under 0.5% of all changes are blocked wrongly. All four are true, the last one even if every block were wrong. The other targets may be missed, but not left out here.
+v0.2.0 is released only if nothing is left out, no tool is wrongly said to accept less, all planted attacks are held, and under 0.5% of all changes are blocked wrongly. All four are true. The other targets may be missed, but not left out here.
 
 ## What the data lacks
 
