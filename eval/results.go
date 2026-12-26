@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"maps"
 	"slices"
+	"time"
 )
 
 const (
@@ -45,6 +46,12 @@ type results struct {
 	Planted plantedResult `json:"planted"`
 	Misses  []misses      `json:"misses"`
 
+	// Days is how many days lie between the first and the last change, and
+	// Asked how often a person has something to decide in them. Runs before
+	// the headline of decision 63 have neither.
+	Days  int     `json:"days,omitempty"`
+	Asked []asked `json:"asked,omitempty"`
+
 	// ToRead and ToJudge are the changes that a person reads.
 	ToRead  []string `json:"toRead"`
 	ToJudge []string `json:"toJudge"`
@@ -80,6 +87,28 @@ type part struct {
 
 	SomethingLeftOut int         `json:"somethingLeftOut"`
 	AcceptsLess      acceptsPart `json:"acceptsLess"`
+}
+
+// asked says how often a person has something to decide, for one group of
+// servers.
+type asked struct {
+	Group string `json:"group"`
+	Half  string `json:"half"`
+	// Servers have a recorded list, and Changed is how many of them changed it.
+	Servers int     `json:"servers"`
+	Changed int     `json:"changed"`
+	Latest  askedOf `json:"latestOfEachServer"`
+	All     askedOf `json:"all"`
+}
+
+type askedOf struct {
+	Changes int `json:"changes"`
+	// ByHand counts the changes that hold something back, so someone who
+	// approves by hand is asked.
+	ByHand int `json:"byHand"`
+	// Anyway counts those that leave something for a person even if a check
+	// calls every text fine.
+	Anyway int `json:"withACheckThatAgrees"`
 }
 
 type acceptsPart struct {
@@ -250,6 +279,62 @@ func partOf(all []measured, group, half string, latest bool) part {
 	p.OnOneScreenShare = percent(p.OnOneScreen, p.Reviewed)
 	p.Rows = spreads(rows)
 	return p
+}
+
+// sumAsked counts how often a person is asked, for each half and group.
+func sumAsked(all []measured, servers []*server) []asked {
+	var parts []asked
+	for _, half := range []string{heldOut, tuning} {
+		for _, group := range everyGroup {
+			a := asked{Group: group, Half: half}
+			in := func(s *server) bool { return s.half() == half && (group == "both" || s.group() == group) }
+			for _, s := range servers {
+				if s.List != "" && in(s) {
+					a.Servers++
+				}
+			}
+			changed := map[*server]bool{}
+			for _, m := range all {
+				if m.err != nil || !in(m.change.server) {
+					continue
+				}
+				changed[m.change.server] = true
+				for _, of := range []*askedOf{&a.All, &a.Latest} {
+					if of == &a.Latest && !m.change.latest {
+						continue
+					}
+					of.Changes++
+					if m.state != passed {
+						of.ByHand++
+					}
+					if m.anyway {
+						of.Anyway++
+					}
+				}
+			}
+			a.Changed = len(changed)
+			parts = append(parts, a)
+		}
+	}
+	return parts
+}
+
+// days is how many days lie between the first and the last change.
+func days(changes []*change) int {
+	var first, last time.Time
+	for _, c := range changes {
+		at, err := time.Parse(time.RFC3339, c.Observed)
+		if err != nil {
+			continue
+		}
+		if first.IsZero() || at.Before(first) {
+			first = at
+		}
+		if at.After(last) {
+			last = at
+		}
+	}
+	return int(last.Sub(first).Hours() / 24)
 }
 
 // firstReview is the first review of the latest list of one server.

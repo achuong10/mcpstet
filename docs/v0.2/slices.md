@@ -41,7 +41,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 8c | The list of what waits | 8b | | | Done (7ee16d8) |
 | 8d | The AI check gives an opinion | 8g, 9e, 9f | | 9g | Done (3e3655d) |
 | 8e | The AI check decides, built but not offered | 8d, 9g | | | Done (8c28f8f), without the mark for tools that delete: not tried |
-| 8f | Measuring the summary and the reviewer | 8e | | | to do |
+| 8f | Measuring the summary and the reviewer | 8e | | | Started (a104780): the count of how often a person is asked, and the table. The rest is to do |
 | 8g | Tools for the user's agent, facts only | 8c | | 9a, 9c | Done (7202d6d). Needs a person for one try in Claude Code |
 | 8h | Texts, demo and release checks | 8f, 8g | | | to do |
 | 9a | Real use, and a preview build | none | | 8g, 9c | to do, needs a person |

@@ -133,6 +133,13 @@ func makeReport(resultsFile, labelsFile, verdictsFile string) ([]byte, error) {
 		"sub":   func(a, b int) int { return a - b },
 		"cell":  func(s string) string { return strings.NewReplacer("|", `\|`, "<", "&lt;", "`", "'").Replace(s) },
 		"short": func(s string) string { return s[:min(7, len(s))] },
+		// rate is how many updates 5 servers have in 30 days, to one place.
+		"rate": func(changes, servers, days int) string {
+			if servers == 0 || days == 0 {
+				return "0.0"
+			}
+			return strconv.FormatFloat(float64(changes)*5*30/float64(servers)/float64(days), 'f', 1, 64)
+		},
 	}).Parse(reportText)
 	if err != nil {
 		return nil, err
@@ -152,8 +159,17 @@ func makeReport(resultsFile, labelsFile, verdictsFile string) ([]byte, error) {
 	}
 	m := r.Misses[0]
 	met := len(m.SomethingLeftOut)+len(m.WrongAcceptsLess)+notHeld == 0 && wrong*200 < all[2].Count
+	// Runs before the headline say only how many changes hold something back.
+	hand := func(p part) askedOf { return askedOf{Changes: p.Count, ByHand: p.Held + p.Blocked} }
+	var counted *asked
+	for _, a := range r.Asked {
+		if a.Group == packages && a.Half == heldOut && r.Days > 0 {
+			counted = &a
+		}
+	}
 	var out bytes.Buffer
 	err = t.Execute(&out, map[string]any{
+		"Hand": hand(latest[0]), "HandRemote": hand(latest[1]), "Asked": counted,
 		"R": r, "Tables": []struct {
 			Title string
 			Parts []part

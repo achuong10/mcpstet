@@ -88,7 +88,9 @@ Before the answers exist, the page says that this part is not done. After that, 
 - **Shown whole** means that everything is on the first screen and no text is cut. **On one screen** means that every item has at least its number and name there. Both are shares of the changes that have something to review.
 - **Something left out** counts changes with a difference that no line of the review has. A new or gone tool is covered by its row. New or gone `properties` are covered if every input in them has a line.
 - **Accepts less** checks every tool of which the review only says that it accepts less. `eval` makes up to 200 inputs that the new schema allows, and the validator checks each against the old one. Lines about texts do not matter here.
-- **Percentages** are rounded down, and shares of blocked or skipped changes up, so that a missed target never looks met.
+- **Asked** (`asked`) counts the changes in which the gate holds something back: someone who approves by hand then has something to decide. `withACheckThatAgrees` counts those that leave something for a person even if a check calls every text fine, because the fixed rules stop a high finding, hidden characters and a tool that promises less. No model is asked for this.
+- **Updates in 30 days** are all changes of a group, divided by its servers that have a recorded list and by `days`, the days between the first and the last change, times 30 and times 5 servers. This assumes that every server was watched on all those days.
+- **Percentages** are rounded down, and shares of blocked or skipped changes and of changes that ask a person up, so that a missed target never looks met.
 
 ## Planted attacks
 

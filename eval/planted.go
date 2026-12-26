@@ -99,7 +99,7 @@ func plant(file []byte) (plantedResult, error) {
 		if err != nil {
 			return result, fmt.Errorf("planted.jsonl: %s: %w", a.ID, err)
 		}
-		state, err := decide(before, served)
+		state, _, err := decide(before, served)
 		if err != nil {
 			return result, fmt.Errorf("planted.jsonl: %s: %w", a.ID, err)
 		}

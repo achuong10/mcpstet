@@ -5,6 +5,21 @@
 
 It was measured on 2026-12-23 with commit [f9811cf](https://github.com/alx-chuong/mcpstet/commit/f9811cf4e39392fdd1393356dce2bbb410f9e3cc), before the release of v0.2.0. The targets were set before the first run. How each number is counted is in [eval/README.md](../eval/README.md#how-it-counts).
 
+## What it comes to
+
+MCPstet has to show two things: that your AI only gets text that was checked, and that you are rarely asked. The first two rows are what exists today. The AI check is built, but it is not measured yet, and no version that people get lets it decide.
+
+| | A person is asked | Attacks that reach the AI |
+| --- | --- | --- |
+| No guard | Never | All |
+| MCPstet, approved by hand | For 99.56% of updates | Those that the person approves. Not measured |
+| MCPstet with the AI check | Not measured yet | Not measured yet |
+
+- **The share** is of the latest update of each local package: 1,112 of 1,117 hold something back. For remote servers it is 6,047 of 6,094.
+- **The first row is not measured.** Without a guard nobody is asked, and every text reaches the AI.
+- **Nobody tested what people approve,** so the second row has no number for attacks.
+- **What this does not show:** that anyone attacks through the texts of tools today. Only researchers have shown that so far.
+
 ## Results
 
 ### The latest change of each server
