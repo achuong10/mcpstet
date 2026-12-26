@@ -40,6 +40,8 @@ jobs:
       - run: go mod tidy -diff
       - run: GOOS=js GOARCH=wasm go vet ./cmd/demo-wasm
       - run: GOOS=darwin go vet ./...
+      - name: The demo compiles
+        run: node tools/demo/compile.mjs
       - name: Windows resources match winres.json
         run: |
           go generate ./cmd/mcpstet

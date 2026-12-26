@@ -31,7 +31,7 @@ node <x-demo>/scripts/check.mjs recorded
 - `cases.mjs`: the made-up texts and the lists that visitors may bring. `record.mjs`: the runs, and the native program's answer to each case.
 - `build.mjs`: what goes into the page, with the words of "How it works" and "Limits". `facts.mjs`: the proof for each sentence of the page. A new sentence needs one there, or the checks fail.
 - `page/app.js`: the steps. `page/review.js` and `page/worker.js`: run MCPstet in the page and show its review page. `page/disk.js`: a disk in memory.
-- `program/`: the few files that replace parts of MCPstet that a browser does not have (locks, starting programs), and the bridge to the page. They are added with `go build -overlay`, so the product's own files stay as they are.
+- `program/`: the few files that replace parts of MCPstet that a browser does not have (locks, starting programs), and the bridge to the page. They are added with `go build -overlay`, so the product's own files stay as they are. `go vet` and the tests skip these files, so CI compiles them with `node tools/demo/compile.mjs`.
 - `data/svelte/`: the two lists of the Svelte server, and where they come from. The Chrome DevTools lists are in `testdata/chrome-devtools-mcp`.
 - `video/script.md`: the spoken words. `claims.mjs`: the proof for each statement in them. `video/pronunciation.json`: how names are said.
 - `video/scenes.mjs`: what happens on screen, timed by spoken phrases.
