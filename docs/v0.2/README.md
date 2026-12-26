@@ -54,7 +54,7 @@ The guard decided what is held and what is blocked. Since 2026-12-23, [quiet](qu
 | [calm.md](calm.md) | What the summary shows when no rule matched | built |
 | [checked.md](checked.md) | New releases that wait, and an AI check in place of routine reading | designed; the wait and the check's opinion are built |
 | [apps.md](apps.md) | Finding and protecting servers in Claude Code, Claude Desktop and Cursor | built, not tried by hand yet |
-| [evaluation.md](evaluation.md) | Measuring the review on real changes, and publishing the result | built and [published](../EVALUATION.md). Measuring the summary and the reviewer is designed |
+| [evaluation.md](evaluation.md) | Measuring the review on real changes, and publishing the result | built and [published](../EVALUATION.md). The headline, and measuring the summary and the reviewer, are designed |
 | [demo.md](demo.md) | `mcpstet demo` and the browser demo | built, except the page of the browser demo |
 | [launch.md](launch.md) | Installing, first run, README, project page and release gates | built, apart from the project page and the release |
 | [release.md](release.md) | Checklists, log and notes for the release | prepared |

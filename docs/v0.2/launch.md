@@ -52,7 +52,7 @@ In this order:
 2. A picture of [the page](page.md#what-the-page-shows) with a frozen change, and a link to the browser demo.
 3. Install, `mcpstet demo`, `mcpstet guard on`. Three commands for each system.
 4. What it does with a change: passes, waits, freezes. One table.
-5. How well it works: four numbers from [Publishing](evaluation.md#publishing-designed), one of them a miss.
+5. How well it works: the table of [the headline](evaluation.md#the-headline-designed), then at most four numbers from [Publishing](evaluation.md#publishing-designed), one of them a miss.
 6. What it does not do: remote servers, what a tool's code does, tools it cannot list.
 7. Which apps, and which of them were checked by hand.
 8. Comparison with other tools, with the date it was checked. It says when another tool fits better.
