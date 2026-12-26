@@ -151,6 +151,7 @@ func run(args []string, from source, stdout, stderr io.Writer) int {
 	r.Skipped.Share = percentUp(left, d.unread+len(d.changes))
 	r.Results, r.Misses = sum(all)
 	r.First = sumFirst(firsts)
+	r.Days, r.Asked = days(d.changes), sumAsked(all, d.servers)
 	if r.Planted, err = plant(plantedFile); err != nil {
 		return fail(err)
 	}

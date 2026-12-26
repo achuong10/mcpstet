@@ -734,6 +734,105 @@
       "notShownWhole": []
     }
   ],
+  "days": 1,
+  "asked": [
+    {
+      "group": "packages",
+      "half": "held-out",
+      "servers": 5,
+      "changed": 4,
+      "latestOfEachServer": {
+        "changes": 4,
+        "byHand": 3,
+        "withACheckThatAgrees": 1
+      },
+      "all": {
+        "changes": 5,
+        "byHand": 3,
+        "withACheckThatAgrees": 1
+      }
+    },
+    {
+      "group": "remote",
+      "half": "held-out",
+      "servers": 5,
+      "changed": 3,
+      "latestOfEachServer": {
+        "changes": 3,
+        "byHand": 3,
+        "withACheckThatAgrees": 0
+      },
+      "all": {
+        "changes": 3,
+        "byHand": 3,
+        "withACheckThatAgrees": 0
+      }
+    },
+    {
+      "group": "both",
+      "half": "held-out",
+      "servers": 10,
+      "changed": 7,
+      "latestOfEachServer": {
+        "changes": 7,
+        "byHand": 6,
+        "withACheckThatAgrees": 1
+      },
+      "all": {
+        "changes": 8,
+        "byHand": 6,
+        "withACheckThatAgrees": 1
+      }
+    },
+    {
+      "group": "packages",
+      "half": "tuning",
+      "servers": 0,
+      "changed": 0,
+      "latestOfEachServer": {
+        "changes": 0,
+        "byHand": 0,
+        "withACheckThatAgrees": 0
+      },
+      "all": {
+        "changes": 0,
+        "byHand": 0,
+        "withACheckThatAgrees": 0
+      }
+    },
+    {
+      "group": "remote",
+      "half": "tuning",
+      "servers": 1,
+      "changed": 1,
+      "latestOfEachServer": {
+        "changes": 1,
+        "byHand": 1,
+        "withACheckThatAgrees": 0
+      },
+      "all": {
+        "changes": 1,
+        "byHand": 1,
+        "withACheckThatAgrees": 0
+      }
+    },
+    {
+      "group": "both",
+      "half": "tuning",
+      "servers": 1,
+      "changed": 1,
+      "latestOfEachServer": {
+        "changes": 1,
+        "byHand": 1,
+        "withACheckThatAgrees": 0
+      },
+      "all": {
+        "changes": 1,
+        "byHand": 1,
+        "withACheckThatAgrees": 0
+      }
+    }
+  ],
   "toRead": [
     "urn:uuid:00000002-0000-4000-8000-000000000000",
     "urn:uuid:00000005-0000-4000-8000-000000000000",

@@ -79,7 +79,7 @@ The results of 2026-12-23 show no value for a user. All 21 blocked changes were 
 | MCPstet with the AI check | Measured | Measured, as three numbers |
 
 - **The three numbers** are the rows `Published attacks`, `Simple attacks` and `Attacks made for the reviewer` [below](#measuring-the-summary-and-the-reviewer-designed). They are never added together, because who wrote an attack decides what its result means.
-- **Asked** counts an update in which anything waits for a person or is frozen. It is also given for 30 days and 5 servers, counted from the dates of the recorded changes, which cover 26 days.
+- **Asked** counts an update in which anything waits for a person or is frozen. It is also given for 30 days and 5 servers, counted from the days between the first and the last recorded change.
 - **The first row is not measured.** Without a guard nobody is asked and every text reaches the AI.
 - **The second row has no number for attacks.** Nobody tested what people approve, and no text says more than that.
 - **The measures of the review screen stay,** with their misses, below the table. They describe a screen that a user should rarely need.

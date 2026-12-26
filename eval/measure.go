@@ -27,6 +27,9 @@ type measured struct {
 	err    error
 
 	state string // passed, held or blocked, which means that a tool is frozen
+	// anyway means that something is left for a person even if a check calls
+	// every text fine, because the fixed rules stop it.
+	anyway bool
 	// items is how many a person has to look at. Without any, there is no
 	// review.
 	items            int
@@ -74,7 +77,7 @@ func (d *data) read(c *change) (lists, error) {
 // measure does everything for one change except the rows of git.
 func measure(c *change, l lists) measured {
 	m := measured{change: c}
-	if m.state, m.err = decide(l.before, l.servedNow); m.err != nil {
+	if m.state, m.anyway, m.err = decide(l.before, l.servedNow); m.err != nil {
 		return m
 	}
 	r, err := display.NewReview("server", l.before, l.after)
@@ -100,20 +103,30 @@ func measure(c *change, l lists) measured {
 	return m
 }
 
-// decide asks the gate about a list, as if the server had just sent it.
-func decide(approved *catalog.Catalog, served []byte) (string, error) {
-	state := gate.State{Approved: approved}
+// decide asks the gate about a list, as if the server had just sent it. anyway
+// reports whether something is left for a person after a check that calls
+// every text fine.
+func decide(approved *catalog.Catalog, served []byte) (result string, anyway bool, err error) {
+	state := gate.State{Approved: approved, Verdicts: gate.Verdicts{}}
 	out, err := state.List(fmt.Appendf(nil, `{"jsonrpc":"2.0","id":1,"result":{"tools":%s}}`, served))
-	state.Held = out.Held
-	switch {
-	case err != nil:
-		return "", errUnreadable
-	case state.Dangerous().Count() > 0:
-		return blocked, nil
-	case out.Held.Count() > 0:
-		return held, nil
+	if err != nil {
+		return "", false, errUnreadable
 	}
-	return passed, nil
+	state.Held = out.Held
+	result = passed
+	switch {
+	case state.Dangerous().Count() > 0:
+		result = blocked
+	case out.Held.Count() > 0:
+		result = held
+	}
+	texts := state.Unapproved()
+	fine := make([]gate.Verdict, len(texts))
+	for i := range fine {
+		fine[i].Fine = true
+	}
+	state.Let, state.LetInstructions, _ = state.Pass(texts, fine)
+	return result, state.Left().Count() > 0, nil
 }
 
 var (

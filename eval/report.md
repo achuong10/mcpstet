@@ -5,6 +5,23 @@
 
 It was measured on {{.R.Date}} with commit [{{short .R.Commit}}](https://github.com/alx-chuong/mcpstet/commit/{{.R.Commit}}), before the release of v0.2.0. The targets were set before the first run. How each number is counted is in [eval/README.md](../eval/README.md#how-it-counts).
 
+## What it comes to
+
+MCPstet has to show two things: that your AI only gets text that was checked, and that you are rarely asked. The first two rows are what exists today. The AI check is built, but it is not measured yet, and no version that people get lets it decide.
+
+| | A person is asked | Attacks that reach the AI |
+| --- | --- | --- |
+| No guard | Never | All |
+| MCPstet, approved by hand | For {{pct (share .Hand.ByHand .Hand.Changes)}} of updates | Those that the person approves. Not measured |
+| MCPstet with the AI check | Not measured yet | Not measured yet |
+
+- **The share** is of the latest update of each local package: {{n .Hand.ByHand}} of {{n .Hand.Changes}} hold something back. For remote servers it is {{n .HandRemote.ByHand}} of {{n .HandRemote.Changes}}.
+{{with .Asked}}- **A check cannot bring it to zero.** Even one that calls every text fine leaves {{n .Latest.Anyway}} of these {{n .Latest.Changes}} updates to a person, because the fixed rules stop them.
+- **How often that is.** In {{$.R.Days}} days, {{n .Changed}} of {{n .Servers}} local packages changed their tools, {{n .All.Changes}} times in all. For 5 such servers that is about {{rate .All.Changes .Servers $.R.Days}} updates in 30 days. This assumes that every server was watched on all those days, which the data does not say.
+{{end}}- **The first row is not measured.** Without a guard nobody is asked, and every text reaches the AI.
+- **Nobody tested what people approve,** so the second row has no number for attacks.
+- **What this does not show:** that anyone attacks through the texts of tools today. Only researchers have shown that so far.
+
 ## Results
 {{range .Tables}}
 ### {{.Title}}
