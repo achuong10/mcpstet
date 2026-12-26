@@ -272,3 +272,9 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - After several decisions the page ends with `Done for now`. It said `All servers are reviewed`, also when changes were still waiting.
   - The try of 9e with real servers is done. [What stays open](checked.md#what-stays-open) has its results, and what is new there.
 - Change 39, 2026-12-25: a fuzz run on GitHub found a wrong `accepts-less`. An empty list as the value of `items` is not valid in any draft, but counted as valid, so a change that repaired such a schema was said to accept less. The same went for broken values of `anyOf`, `allOf`, `oneOf`, `not` and the other keywords that hold schemas. Such a change is now `unclear`. Condition 5 in [review](review.md) names these keywords.
+- Change 40, 2026-12-25: step 8d is built before step 9d, which the user chose to leave out for now. Small gaps found while building it, each settled closest to [reviewer](reviewer.md):
+  - Claude Code adds a tool `StructuredOutput` to give its answer in a fixed form, so an answer counts if the run had no other tool and no MCP server.
+  - A warning holds while its text is the same. That a text is fine holds only if all that waits now was read together.
+  - The settings file has no `release` yet. Step 8e adds what lets the check decide.
+  - Definitions from results are not read by the check, so where one waits, nothing says that all is about using the tool.
+  - A separate review found that Claude Code reads a file that a text names with `@`, without any tool, and sends it along. No `@` reaches it now.

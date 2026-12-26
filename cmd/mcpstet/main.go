@@ -122,6 +122,8 @@ type app struct {
 	// askDelay is when a session asks npm the first time. It is zero outside of
 	// tests.
 	askDelay time.Duration
+	// checkDelay is when a session first runs the AI check, or zero.
+	checkDelay time.Duration
 }
 
 func main() {

@@ -59,7 +59,13 @@ mcpstet guard off --all # take the guard away again
   text-direction tricks and long padding are always made visible.
 - **If a server with a frozen tool has been fixed,** do not approve the dangerous text. Run
   `mcpstet guard on <server>`, which reads its tools again.
-- **Nothing leaves your computer.** Approvals are kept in `~/.mcpstet/guard`.
+- **Nothing leaves your computer.** Approvals are kept in `~/.mcpstet/guard`. The one exception
+  is the AI check, if you turn it on.
+- **An AI can give its opinion on what waits,** if you want that. `mcpstet guard check on` asks
+  first, and then has your own Claude Code, or a program that you name, read the new texts. It
+  says whether a text asks your AI for more than using the tool. It approves nothing, and it can
+  be fooled. The texts go to whoever runs that model, and it uses your plan.
+  `mcpstet guard check off` turns it off.
 - **Your AI can tell you what waits,** if you want that. `mcpstet guard agent on` adds a small
   MCP server to your apps, after asking. Your AI can then say which server changed, what the
   change can newly do and which command opens the review. It cannot approve anything. It gets the

@@ -28,6 +28,10 @@ func TestMain(m *testing.M) {
 		fakeServer(os.Args[2])
 		return
 	}
+	if len(os.Args) == 3 && os.Args[1] == "fake-reviewer" {
+		fakeReviewer(os.Args[2])
+		return
+	}
 	if len(os.Args) > 3 && os.Args[1] == "fake-program" {
 		fakeProgram(os.Args[2], os.Args[3], os.Args[4:])
 		return
@@ -258,7 +262,7 @@ func (d desk) session(name string, ask time.Duration, do func(), messages ...str
 	var errs log
 	codes := make(chan int, 1)
 	go func() {
-		a := app{stdin: inR, stdout: outW, stderr: &errs, confirm: &typist{}, askDelay: ask}
+		a := app{stdin: inR, stdout: outW, stderr: &errs, confirm: &typist{}, askDelay: ask, checkDelay: 10 * time.Millisecond}
 		// No desktop notifications from tests.
 		args := slices.Insert(slices.Clone(server.Args), 2, "--no-notify")
 		code := a.run(args)
@@ -620,7 +624,7 @@ func TestGuardArguments(t *testing.T) {
 		args []string
 		want string
 	}{
-		{nil, "needs on, off, update, review, status or agent"},
+		{nil, "needs on, off, update, review, status, agent or check"},
 		{[]string{"onn"}, `unknown command "guard onn"`},
 		{[]string{"on", "--yes"}, "always asks a person"},
 		{[]string{"on", "--no-notfy"}, "did you mean --no-notify"},
@@ -740,7 +744,7 @@ func TestImportRules(t *testing.T) {
 			case "os/exec":
 				allowed = strings.HasPrefix(rel, "internal/guard/") || rel == "internal/page/browser.go"
 			case module + "internal/guard":
-				allowed = rel == "cmd/mcpstet/guard.go" || rel == "cmd/mcpstet/review.go"
+				allowed = rel == "cmd/mcpstet/guard.go" || rel == "cmd/mcpstet/review.go" || rel == "cmd/mcpstet/check.go"
 			case "os":
 				allowed = !strings.HasPrefix(rel, "internal/gate/")
 			}

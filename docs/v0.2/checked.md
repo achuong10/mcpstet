@@ -1,6 +1,6 @@
 # Updates without reading
 
-Status: designed on 2026-12-24. The user approved the plan, this design and its [mockup](checked-mockup.html) on 2026-12-24. An independent reviewer read it twice before, and what it found is worked in. Another review of the first step found that npm treats a date differently than this design assumed, which is worked in too. New releases wait is built, in [step 9e](slices.md#9e-new-releases-wait), and so are the security fixes and what waits, in [step 9g](slices.md#9g-security-fixes-and-what-waits). The AI check is not
+Status: designed on 2026-12-24. The user approved the plan, this design and its [mockup](checked-mockup.html) on 2026-12-24. An independent reviewer read it twice before, and what it found is worked in. Another review of the first step found that npm treats a date differently than this design assumed, which is worked in too. New releases wait is built, in [step 9e](slices.md#9e-new-releases-wait), and so are the security fixes and what waits, in [step 9g](slices.md#9g-security-fixes-and-what-waits). Of the AI check, the opinion is built, in [step 8d](slices.md#8d-the-ai-check-gives-an-opinion). It does not decide anything yet, and `guard on` does not ask about it.
 Owns: [decisions](decisions.md) 57 to 62; code: `internal/release`, `internal/reviewer`, `internal/gate`, `internal/guard`, `internal/page`
 Uses: [the AI reviewer](reviewer.md), [quiet](quiet.md), [the guard](../DESIGN-GUARD.md)
 
@@ -266,4 +266,4 @@ No test asks a real registry or a real model. The made-up registries of the expe
 - **npm behind a proxy.** npm gets no proxy from the variables, because they are not on the short list. With a proxy in npm's own settings it works. Otherwise `guard status` says `newest version not known`, and fixes wait.
 - **Dependencies in npm's cache.** If a fresh one is there already, npm 10 and 11 keep it. `uvx` does not.
 - **Known malware.** The registry's database also lists packages that are malware. Whether `npm audit` names them was not checked. If it does, a version in use that is listed should notify.
-- **How long and how much.** Nobody has measured a run of the check through Claude Code yet.
+- **How long and how much.** [One run took under 4 seconds](reviewer.md#how-it-runs) for a few made-up texts. Nobody has measured it on real changes yet.

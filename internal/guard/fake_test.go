@@ -48,6 +48,10 @@ type scenario struct {
 
 func TestMain(m *testing.M) {
 	switch path := os.Getenv("MCPSTET_TEST_SERVER"); {
+	case len(os.Args) > 2 && os.Args[1] == "reviewer":
+		fakeReviewer(os.Args[2], os.Args[3])
+	case len(os.Args) > 1 && os.Args[1] == "-p":
+		fakeClaude(os.Args[1:])
 	case len(os.Args) > 1 && os.Args[1] == "sleep":
 		time.Sleep(time.Minute)
 	case len(os.Args) > 1 && os.Args[1] == "proxy":

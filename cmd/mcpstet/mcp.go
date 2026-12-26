@@ -60,5 +60,6 @@ func (facts) Changes(id string) (display.Review, error) {
 	return display.Subject{
 		Server: id, Approved: state.Approved, List: candidate,
 		Results: definitions(state.Found, state.Held.Definitions), Held: true,
+		Opinions: opinionsOf(id, state).Answers,
 	}.Review()
 }

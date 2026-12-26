@@ -128,6 +128,7 @@ func waiting(id, label string) ([]decision, error) {
 		return nil, nil
 	}
 	since, says := held.Since(), held.Version()
+	said := opinionsOf(id, state)
 	about := page.About{Command: page.GuardReview, App: appName(appOf(id))}
 	var out []decision
 	for _, part := range parts {
@@ -150,6 +151,7 @@ func waiting(id, label string) ([]decision, error) {
 		d.review, err = display.Subject{
 			Server: label, Approved: approved, List: candidate,
 			Results: definitions(recorded, part.Definitions), Notes: notes, Held: true,
+			Opinions: said.Answers, NoOpinion: said.Problem,
 		}.Review()
 		if err != nil {
 			return nil, invalid(err)
@@ -196,8 +198,12 @@ type happened struct {
 	text string
 }
 
-func (r *reviewing) labelOf(id string) string {
-	if name := shortName(id); len(matching(r.ids, name)) == 1 {
+func (r *reviewing) labelOf(id string) string { return labelAmong(r.ids, id) }
+
+// labelAmong is how a person names one of the servers: by its short name, unless
+// another one has the same.
+func labelAmong(ids []string, id string) string {
+	if name := shortName(id); len(matching(ids, name)) == 1 {
 		return name
 	}
 	return id

@@ -63,6 +63,7 @@ jobs:
       - run: go test ./internal/release -run '^$' -fuzz '^FuzzRead$' -fuzztime 20s
       - run: go test ./internal/release -run '^$' -fuzz '^FuzzFix$' -fuzztime 20s
       - run: go test ./internal/release -run '^$' -fuzz '^FuzzAnswers$' -fuzztime 20s
+      - run: go test ./internal/reviewer -run '^$' -fuzz '^FuzzCheck$' -fuzztime 20s
 
   # The evaluation is a module of its own. It runs on made-up data here.
   eval:

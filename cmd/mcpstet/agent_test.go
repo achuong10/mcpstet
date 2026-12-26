@@ -365,7 +365,7 @@ func TestAgentCannotWrite(t *testing.T) {
 		}
 	}
 	slices.Sort(packages)
-	if want := []string{"internal/ability", "internal/agent", "internal/catalog", "internal/diff", "internal/display", "internal/release", "internal/risk", "internal/words"}; !slices.Equal(packages, want) {
+	if want := []string{"internal/ability", "internal/agent", "internal/catalog", "internal/diff", "internal/display", "internal/release", "internal/reviewer", "internal/risk", "internal/words"}; !slices.Equal(packages, want) {
 		t.Errorf("internal/agent reaches %v, want %v", packages, want)
 	}
 
@@ -384,7 +384,7 @@ func TestAgentCannotWrite(t *testing.T) {
 		return names
 	}
 	// Every other method of these two is refused, also one that comes later.
-	reads := []string{"Approved", "Held", "Found", "Releases", "Close"}
+	reads := []string{"Approved", "Held", "Found", "Releases", "Close", "Opinions"}
 	refused := slices.DeleteFunc(slices.Concat(methods("internal/guard", "Store"), methods("internal/clients", "Settings")), func(name string) bool { return slices.Contains(reads, name) })
 	// This one runs npm.
 	refused = append(refused, "Begin")
@@ -397,7 +397,7 @@ func TestAgentCannotWrite(t *testing.T) {
 	pure := []string{"agent", "catalog", "display", "release", "risk", "errors", "fmt", "maps", "slices", "strings", "time"}
 	// Of every other package only these.
 	allowed := map[string][]string{
-		"guard":   {"Open", "Held", "Waiting", "Releases", "Follow", "Launch"},
+		"guard":   {"Open", "Held", "Waiting", "Releases", "Follow", "Launch", "Opinions", "ReadCheck"},
 		"clients": {"Find", "Load", "Places", "ParseAgent", "Agent", "Apps", "App", "Settings", "Problem", "User", "Local", "Shared", "Server"},
 		"os":      {"Getwd", "Stat"},
 		"debug":   {"ReadBuildInfo"},
@@ -489,7 +489,7 @@ func TestAgentCannotWrite(t *testing.T) {
 			return true
 		})
 	}
-	for _, name := range []string{"mcp", "Servers", "Changes", "look", "statusOf", "stateOf", "definitions"} {
+	for _, name := range []string{"mcp", "Servers", "Changes", "look", "statusOf", "stateOf", "definitions", "opinionsOf"} {
 		if !slices.Contains(names, name) {
 			t.Errorf("%s was not checked, only %v", name, names)
 		}

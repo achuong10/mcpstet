@@ -15,6 +15,7 @@ import (
 	"github.com/alx-chuong/mcpstet/internal/ability"
 	"github.com/alx-chuong/mcpstet/internal/catalog"
 	"github.com/alx-chuong/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/reviewer"
 	"github.com/alx-chuong/mcpstet/internal/words"
 )
 
@@ -168,6 +169,15 @@ type change struct {
 	Kinds    []kind    `json:"kinds"`
 	Findings []finding `json:"findings"`
 	NewWords int       `json:"newWords"`
+	Opinion  *opinion  `json:"aiOpinion,omitzero"`
+}
+
+// opinion is what the AI check said about an item, without the pieces that it
+// quoted.
+type opinion struct {
+	Verdict reviewer.Verdict `json:"verdict"`
+	Beyond  []reviewer.Code  `json:"beyond,omitzero"`
+	Means   string           `json:"means"`
 }
 
 type kind struct {
@@ -224,6 +234,9 @@ func describe(items []display.Item) []change {
 			c.Kinds = append(c.Kinds, kind{k, meaning(k)})
 		}
 		c.Findings = findings(it.Findings)
+		if o := it.Opinion(); o != nil {
+			c.Opinion = &opinion{o.Verdict, o.Beyond, o.Sentence(it.Title == display.TitleInstructions, 1)}
+		}
 		list[i] = c
 	}
 	return list

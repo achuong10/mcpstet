@@ -17,6 +17,9 @@ command line or the report format; the baseline format changes only with a new
 - The guard also checks tool definitions inside the results of servers that load tools on
   demand. It records them when first seen, and holds them when they change or look
   dangerous. `guard review <server> --seen` reviews the recorded ones.
+- `mcpstet guard check on`: an optional AI check reads new and changed texts and says whether
+  one asks your AI for more than using the tool. It uses your own Claude Code, or a program that
+  you name. It only gives an opinion: nothing is let through, and you still approve every change.
 - Reviews open as a page in your browser: `guard on`, `guard review`, `snapshot` and `approve`.
   A short summary says what the server can newly do, whether that is risky and what to do.
   One click approves from there, or shows each change inside its sentence. If a change looks

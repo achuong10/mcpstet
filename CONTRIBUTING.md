@@ -49,6 +49,7 @@ go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
 go test ./internal/release -run '^$' -fuzz '^FuzzRead$' -fuzztime 20s
 go test ./internal/release -run '^$' -fuzz '^FuzzFix$' -fuzztime 20s
 go test ./internal/release -run '^$' -fuzz '^FuzzAnswers$' -fuzztime 20s
+go test ./internal/reviewer -run '^$' -fuzz '^FuzzCheck$' -fuzztime 20s
 ```
 
 If you change `eval` or a package that it imports, also run `go vet ./...` and
@@ -70,6 +71,7 @@ If you change `eval` or a package that it imports, also run `go vet ./...` and
 | `internal/release` | Which package a command starts, the date that keeps new releases waiting, and what npm says about versions and security holes. No I/O |
 | `internal/ability` | What a new or changed tool can newly do, by fixed rules. No I/O |
 | `internal/guard` | Starts servers, passes messages and stores approvals |
+| `internal/reviewer` | The question, the prompt and the strict check of the AI check's answer. No I/O |
 | `internal/agent` | The MCP server that tells the user's AI what waits, in fixed words. No I/O of its own |
 | `internal/clients` | The settings of Claude Code, Claude Desktop and Cursor |
 | `internal/jsonedit` | Changes one JSON value and keeps every other byte |
@@ -88,7 +90,7 @@ If you change `eval` or a package that it imports, also run `go vet ./...` and
 - Add a test for every bug fix, and a fixture under `testdata` when the bug needs a
   real export.
 - Only `internal/guard` may start programs, and `internal/page/browser.go` the browser. Only
-  `cmd/mcpstet/guard.go` and `review.go` may import `internal/guard`. Only `internal/page/page.go` may import
+  `cmd/mcpstet/guard.go`, `review.go` and `check.go` may import `internal/guard`. Only `internal/page/page.go` may import
   `net` and `net/http`, to serve the review to this computer, never as a client. `internal/ability` may import only
   `internal/catalog`, `internal/diff`, `internal/risk`, `internal/words` and the standard
   library, but not `os`. `TestImportRules` and `TestPageOnlyServes` check this.

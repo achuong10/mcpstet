@@ -254,7 +254,7 @@ func (s *session) ask(l Launch, over <-chan struct{}) {
 		case <-ctx.Done():
 		}
 	}()
-	removeOld(now)
+	removeOld(projectName, now)
 	known, used, fixes := l.lookUp(ctx, start, r, now)
 	select {
 	case <-over:
@@ -501,8 +501,8 @@ func (q question) locked(packages, names []string, date time.Time, more func(fol
 const projectName = "mcpstet-npm-"
 
 // removeOld removes the folders of sessions that were killed.
-func removeOld(now time.Time) {
-	old, _ := filepath.Glob(filepath.Join(os.TempDir(), projectName+"*"))
+func removeOld(prefix string, now time.Time) {
+	old, _ := filepath.Glob(filepath.Join(os.TempDir(), prefix+"*"))
 	for _, folder := range old {
 		if info, err := os.Lstat(folder); err == nil && info.IsDir() && now.Sub(info.ModTime()) > time.Hour {
 			os.RemoveAll(folder)
