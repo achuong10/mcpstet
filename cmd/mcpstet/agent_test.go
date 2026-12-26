@@ -20,6 +20,17 @@ import (
 // checks that asking changed nothing on disk.
 func (d desk) asAgent(calls ...[2]string) []string {
 	d.t.Helper()
+	before := d.written()
+	answers := d.agentCalls(calls...)
+	if d.written() != before {
+		d.t.Error("asking changed something on disk")
+	}
+	return answers
+}
+
+// agentCalls is asAgent without that check, for the call that holds something.
+func (d desk) agentCalls(calls ...[2]string) []string {
+	d.t.Helper()
 	var doc struct {
 		MCPServers map[string]struct {
 			Command string   `json:"command"`
@@ -37,14 +48,10 @@ func (d desk) asAgent(calls ...[2]string) []string {
 	for i, c := range calls {
 		fmt.Fprintf(&in, `{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":%q,"arguments":%s}}`+"\n", i, c[0], c[1])
 	}
-	before := d.written()
 	var out, errs bytes.Buffer
 	a := app{stdin: strings.NewReader(in.String()), stdout: &out, stderr: &errs, confirm: &typist{}}
 	if code := a.run(server.Args); code != 0 || errs.Len() > 0 {
 		d.t.Fatalf("exit %d, %s", code, &errs)
-	}
-	if d.written() != before {
-		d.t.Error("asking changed something on disk")
 	}
 	var answers []string
 	for line := range strings.Lines(out.String()) {
@@ -384,11 +391,13 @@ func TestAgentCannotWrite(t *testing.T) {
 		return names
 	}
 	// Every other method of these two is refused, also one that comes later.
-	reads := []string{"Approved", "Held", "Found", "Releases", "Close", "Opinions"}
+	// TurnOff is the one write: it can only take back what the AI check let
+	// through, which TestHoldOnlyTakesBack shows.
+	reads := []string{"Approved", "Held", "Found", "Releases", "Close", "Opinions", "Passed", "Off", "TurnOff"}
 	refused := slices.DeleteFunc(slices.Concat(methods("internal/guard", "Store"), methods("internal/clients", "Settings")), func(name string) bool { return slices.Contains(reads, name) })
 	// This one runs npm.
 	refused = append(refused, "Begin")
-	for _, name := range []string{"Approve", "ApproveFound", "DropHeld", "MergeHeld", "SetReleases", "ReviewedReleases", "Take", "Protect", "Unprotect", "AddAgent", "RemoveAgent"} {
+	for _, name := range []string{"Approve", "ApproveFound", "DropHeld", "MergeHeld", "TurnOn", "EndPassing", "SetReleases", "ReviewedReleases", "Take", "Protect", "Unprotect", "AddAgent", "RemoveAgent"} {
 		if !slices.Contains(refused, name) {
 			t.Errorf("%s is not refused", name)
 		}

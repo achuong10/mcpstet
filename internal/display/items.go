@@ -56,8 +56,10 @@ type Item struct {
 	frozen bool
 	// hidden counts hidden characters, and refs schemas that are elsewhere.
 	hidden, refs int
-	// opinion is what the AI check said, or nil.
+	// opinion is what the AI check said, or nil, and decides that it may let
+	// texts through.
 	opinion *reviewer.Answer
+	decides bool
 	// source is what [Review.Cards] makes a card from.
 	source source
 }
@@ -157,6 +159,9 @@ type Subject struct {
 	// it said nothing about one of them, or "".
 	Opinions  map[reviewer.Key]reviewer.Answer
 	NoOpinion string
+	// Decides means that the AI check may let texts through, so that what it
+	// says is not called an opinion.
+	Decides bool
 }
 
 // Titles of the items that are not about one tool.
@@ -190,7 +195,7 @@ func (s Subject) Review() (Review, error) {
 	if err != nil {
 		return Review{}, err
 	}
-	b := builder{first: r.First, allLoaders: s.Start != nil, held: s.Held, said: s.Opinions, budget: new(words.Budget)}
+	b := builder{first: r.First, allLoaders: s.Start != nil, held: s.Held, said: s.Opinions, decides: s.Decides, budget: new(words.Budget)}
 	_, err = render(func(w io.Writer) {
 		b.screen = w.(*screen)
 		if s.Start != nil {
@@ -280,11 +285,13 @@ type builder struct {
 	// allLoaders points out every tool that loads others.
 	allLoaders bool
 	// held means that what can be dangerous is frozen.
-	held   bool
-	said   map[reviewer.Key]reviewer.Answer
-	budget *words.Budget
-	counts diff.Counts
-	items  []Item
+	held bool
+	said map[reviewer.Key]reviewer.Answer
+	// decides is [Subject.Decides].
+	decides bool
+	budget  *words.Budget
+	counts  diff.Counts
+	items   []Item
 }
 
 // toolChange is one new or changed tool.
@@ -510,7 +517,7 @@ func (b *builder) finish(it Item, hidden, refs places, print func(printer)) {
 	it.hidden, it.refs = hidden.total, refs.total
 	if key, read := it.key(); read {
 		if a, ok := b.said[key]; ok {
-			it.opinion = &a
+			it.opinion, it.decides = &a, b.decides
 			if a.Raises() {
 				it.rank = min(it.rank, rankNotice)
 			}

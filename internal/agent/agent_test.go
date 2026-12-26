@@ -29,6 +29,9 @@ type known struct {
 
 func (k known) Servers() ([]Server, []string, error) { return k.servers, k.unread, k.err }
 
+// Hold knows the tool export and the instructions.
+func (k known) Hold(id, tool string) (bool, error) { return tool == "export" || tool == "", k.err }
+
 func (k known) Changes(id string) (display.Review, error) {
 	r, ok := k.reviews[id]
 	if !ok {
@@ -432,5 +435,42 @@ func TestEveryKindHasAMeaning(t *testing.T) {
 	}
 	if len(seen) != 12 {
 		t.Error("found", len(seen))
+	}
+}
+
+// mcpstet_hold is there only if the check may decide, and holds nothing without
+// a clear name.
+func TestHoldTool(t *testing.T) {
+	s := Service{Facts: known{servers: []Server{{ID: "shop-3fa9c1d2", Protected: true}, {ID: "open-3fa9c1d2"}}}}
+	names := func() string {
+		var out []string
+		for _, tool := range s.tools() {
+			out = append(out, tool.Name)
+		}
+		return strings.Join(out, " ")
+	}
+	if names() != "mcpstet_status mcpstet_changes" {
+		t.Error(names())
+	}
+	s.Hold = true
+	if names() != "mcpstet_status mcpstet_changes mcpstet_hold" {
+		t.Error(names())
+	}
+	for arguments, want := range map[string]string{
+		`{"server":"shop-3fa9c1d2","tool":"export"}`:                     `"held":"export"`,
+		`{"server":"shop-3fa9c1d2","instructions":true}`:                 `"heldInstructions":true`,
+		`{"server":"shop-3fa9c1d2","tool":"other"}`:                      string(nothingHeld),
+		`{"server":"shop-3fa9c1d2"}`:                                     string(noArguments),
+		`{"server":"shop-3fa9c1d2","instructions":false}`:                string(noArguments),
+		`{"server":"shop-3fa9c1d2","tool":""}`:                           string(noArguments),
+		`{"server":"shop-3fa9c1d2","tool":"export","instructions":true}`: string(noArguments),
+		`{"server":"shop-3fa9c1d2","tool":"export","on":true}`:           string(noArguments),
+		`{"server":"open-3fa9c1d2","tool":"export"}`:                     string(noServer),
+		`{"server":"none","tool":"export"}`:                              string(noServer),
+	} {
+		got := result(s.hold(jsontext.Value(arguments)))
+		if !strings.Contains(got.Content[0].Text, want) {
+			t.Errorf("%s: %s", arguments, got.Content[0].Text)
+		}
 	}
 }

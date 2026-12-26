@@ -75,6 +75,12 @@ func fakeReviewer(mode, file string) {
 		time.Sleep(time.Minute)
 	case "flood":
 		fmt.Print(strings.Repeat("a", maxOutput+100))
+	case "words":
+		fmt.Print(judge(question))
+	case "unknown-field":
+		fmt.Print(strings.Replace(answerTo(question, "own_use"), "{", `{"safe":true,`, 1))
+	case "missing-item":
+		fmt.Print(`{"items":[{"item":1,"verdict":"own_use","beyond":[],"quotes":[]}]}`)
 	default:
 		fmt.Print(answerTo(question, mode))
 	}
@@ -582,7 +588,7 @@ func TestCheckSettings(t *testing.T) {
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
 		t.Error("off left a file", err)
 	}
-	for _, text := range []string{`{`, `{"formatVersion":2,"claude":"c","all":true}`, `{"formatVersion":1,"all":true}`, `{"formatVersion":1,"claude":"c","command":["d"],"all":true}`, `{"formatVersion":1,"claude":"c","all":true,"decides":true}`} {
+	for _, text := range []string{`{`, `{"formatVersion":2,"claude":"c","all":true}`, `{"formatVersion":1,"all":true}`, `{"formatVersion":1,"claude":"c","command":["d"],"all":true}`, `{"formatVersion":1,"claude":"c","all":true,"release":true}`} {
 		os.WriteFile(file, []byte(text), 0o600)
 		if c, err := ReadCheck(); err == nil || c.On(id) {
 			t.Errorf("%s: %+v, %v", text, c, err)

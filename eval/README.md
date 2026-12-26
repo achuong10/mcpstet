@@ -104,6 +104,12 @@ go test ./...
 go test . -update    # writes testdata/results.json again, then check the difference by hand
 ```
 
+One test replays all recorded changes with a check that finds everything fine, and fails if a text with a high finding or with hidden characters gets through. It takes about two minutes and is skipped unless `MCPSTET_EVAL_DATA` names the folder with the data:
+
+```sh
+MCPSTET_EVAL_DATA=../../histor-2026-10-20 go test -run AlwaysFine -v .
+```
+
 The servers, tools and changes in `testdata` are made up.
 
 ## Log

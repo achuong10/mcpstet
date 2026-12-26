@@ -145,13 +145,13 @@ func (s State) Waiting() []Definition {
 
 // LoadsTools reports whether the server has a tool that finds or runs others,
 // so its results can hold definitions.
-func (s State) LoadsTools() bool { return slices.ContainsFunc(s.Approved.Tools, risk.LoadsTools) }
+func (s State) LoadsTools() bool { return slices.ContainsFunc(s.UsedTools(), risk.LoadsTools) }
 
 // RunsHeld reports whether a call would run a tool whose definition is held, or
 // a frozen one of the server's own list.
 // arguments must be valid JSON without duplicate keys, or nil.
 func (s State) RunsHeld(tool string, arguments jsontext.Value) bool {
-	if t := find(s.Approved.Tools, tool); t == nil || !risk.RunsTools(*t) || arguments == nil {
+	if t := s.Used(tool); t == nil || !risk.RunsTools(*t) || arguments == nil {
 		return false
 	}
 	held := map[string]bool{}
@@ -160,6 +160,11 @@ func (s State) RunsHeld(tool string, arguments jsontext.Value) bool {
 	}
 	for _, t := range s.Dangerous().Tools {
 		held[t.Name] = true
+	}
+	for _, name := range s.Off.Tools {
+		if s.Used(name) == nil {
+			held[name] = true
+		}
 	}
 	if len(held) == 0 {
 		return false

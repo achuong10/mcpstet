@@ -278,3 +278,14 @@ Each line records one approved change. Lines are never rewritten; a correction i
   - The settings file has no `release` yet. Step 8e adds what lets the check decide.
   - Definitions from results are not read by the check, so where one waits, nothing says that all is about using the tool.
   - A separate review found that Claude Code reads a file that a text names with `@`, without any tool, and sends it along. No `@` reaches it now.
+- Change 41, 2026-12-26: step 8e is built, without the mark for tools that delete, which needs a try in Claude Code first. Small gaps found while building it, each settled closest to [checked](checked.md):
+  - What is turned off, also by `mcpstet_hold`, does not count as waiting and is not part of `Approve`. It is in `Turned off by you`. A frozen version waits for a person all the same.
+  - A tool that is turned off and has an approved version stays usable in that version.
+  - An answer against a text in use stops the new texts of that run only, so a later run can pass new texts beside it. The row of the text in use and its summary say what was said.
+  - What passed stays on record when it is not used any more, after `Turn off`, `mcpstet_hold` or `guard check off`. A later version that is dangerous beside it is frozen, so nothing that ends the use of a text unfreezes anything. Only an approval of another version, or a lost `opinions.json`, forgets it. Past 10,000 such records of a server nothing new passes for it, and with a record that cannot be read nothing that passed is used.
+  - A stopped text stays stopped also after another version was approved. Past 10,000 stopped texts of a server nothing new passes for it, so that a server cannot push one out.
+  - If the server sends something else while the check runs, nothing passes until the check read the new combination.
+  - `guard check on` sets the check back to opinions only, until step 8h asks. In a build, `decides` in the settings file counts for nothing: only tests set what lets it.
+  - `mcpstet_hold` is offered only where the check may decide.
+  - A yes to a check that gives opinions lets nothing through. Asking again comes with step 8h.
+  - The row about all recorded changes is a test in `eval`, run on 2026-12-26: 180,469 tools passed a check that always says `own_use`, in 21,902 changes, none with a high finding or with hidden characters. The measurement stays in step 8f.

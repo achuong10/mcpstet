@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -41,11 +42,18 @@ type decision struct {
 	loaders []risk.Finding
 	// since is when the oldest change of the server was first seen.
 	since time.Time
+	// passed means that the part is what only the AI check let through, and old
+	// that it changed what was approved.
+	passed, old bool
 }
 
 // key says which part of which server this is, whatever its content.
 func (d decision) key() string {
 	switch {
+	case d.passed && d.old:
+		return d.id + "\x00passed changed"
+	case d.passed:
+		return d.id + "\x00passed new"
 	case !d.frozen:
 		return d.id + "\x00rest"
 	case d.part.Instructions != nil:
@@ -118,7 +126,7 @@ func waiting(id, label string) ([]decision, error) {
 	if err != nil {
 		return nil, fromStart(err, label)
 	}
-	state := gate.State{Approved: approved, Held: held.Held, Found: recorded, Verdicts: gate.Verdicts{}}
+	state := store.Passed(gate.State{Approved: approved, Held: held.Held, Found: recorded, Verdicts: gate.Verdicts{}})
 	parts := state.Parts()
 	if len(parts) == 0 {
 		// A review that was interrupted approved all of it already.
@@ -133,13 +141,19 @@ func waiting(id, label string) ([]decision, error) {
 	var out []decision
 	for _, part := range parts {
 		d := decision{id: id, label: label, part: part, shown: state, rawApproved: rawApproved, others: len(parts) > 1, says: says, about: about, since: since}
-		sub := gate.State{Approved: approved, Held: part, Found: recorded, Verdicts: state.Verdicts}
+		sub := state
+		sub.Held = part
 		candidate, err := sub.Candidate()
 		if err != nil {
 			return nil, invalid(err)
 		}
 		candidate.Version = says
 		d.frozen = sub.Dangerous().Count() > 0
+		// Frozen only beside what passed the check, which the summary does not
+		// compare with.
+		plain := sub
+		plain.Let, plain.LetInstructions = nil, nil
+		promised := d.frozen && plain.Dangerous().Count() == 0
 		d.loaders = newLoaders(sub)
 		notes := partlyNote(d.loaders)
 		switch {
@@ -148,16 +162,34 @@ func waiting(id, label string) ([]decision, error) {
 		case d.others:
 			notes = append(notes, display.Note{Text: "What is frozen in this server is not part of this. You decide about it on its own."})
 		}
+		if promised {
+			notes = append(notes, display.Note{Text: "It is frozen because of a version that passed the AI check, which your AI had: beside that one, this one can be dangerous. You did not approve that version."})
+		}
+		stopped := said.StoppedAny(part)
+		if stopped {
+			notes = append(notes, display.Note{Text: "The AI check stopped this before. It waits until you decide, also if the check finds nothing now."})
+		}
 		d.review, err = display.Subject{
 			Server: label, Approved: approved, List: candidate,
 			Results: definitions(recorded, part.Definitions), Notes: notes, Held: true,
-			Opinions: said.Answers, NoOpinion: said.Problem,
+			Opinions: said.Answers, NoOpinion: said.Problem, Decides: decidesFor(id),
 		}.Review()
 		if err != nil {
 			return nil, invalid(err)
 		}
 		s := about.Summary(d.review)
 		d.level, d.text = s.Level, rowText(s)
+		if says, ok := stoppedText(d.review); ok && decidesFor(id) && d.level == display.LevelLook {
+			d.text = says
+		}
+		if stopped && d.level == display.LevelNone {
+			d.level = display.LevelLook
+			d.text.Text += ". The AI check stopped it before"
+		}
+		if promised && d.level != display.LevelHigh {
+			d.level = display.LevelHigh
+			d.text.Text += ". It is frozen beside the version that passed the AI check"
+		}
 		out = append(out, d)
 	}
 	return out, nil
@@ -190,6 +222,10 @@ type reviewing struct {
 	order []string
 	// took says what happened to versions that were taken in this run.
 	took map[string]page.Version
+	// usesDone and offDone are rows about the AI check that were decided in
+	// this run, and turnedOff the rows of what was turned off in it.
+	usesDone, offDone []page.Checked
+	turnedOff         map[string]bool
 }
 
 // happened is a decision that was made in this run, for the list.
@@ -236,7 +272,11 @@ func urgency(l display.Level) int {
 // again returns the decision as it is now, or false if it is gone or cannot
 // be read, which it reports.
 func (r *reviewing) again(d decision) (decision, bool) {
-	ds, err := waiting(d.id, d.label)
+	read := waiting
+	if d.passed {
+		read = passedOf
+	}
+	ds, err := read(d.id, d.label)
 	if err != nil {
 		if !r.failed[d.id] {
 			r.failed[d.id] = true
@@ -269,7 +309,7 @@ func (a app) guardReview(in guardInput) (int, error) {
 			return 0, invalid(fmt.Errorf("%d servers are named %s; use one of these instead: %s", len(chosen), name, strings.Join(chosen, ", ")))
 		}
 	}
-	r := &reviewing{app: a, ids: ids, chosen: chosen, failed: map[string]bool{}, done: map[string]happened{}, took: map[string]page.Version{}}
+	r := &reviewing{app: a, ids: ids, chosen: chosen, failed: map[string]bool{}, done: map[string]happened{}, took: map[string]page.Version{}, turnedOff: map[string]bool{}}
 	if in.seen {
 		id := chosen[0]
 		found, err := a.reviewSeen(id, r.labelOf(id), page.About{Command: page.GuardSeen, App: appName(appOf(id)), Number: 1, Of: 1})
@@ -286,7 +326,8 @@ func (a app) guardReview(in guardInput) (int, error) {
 	}
 
 	ds := r.load()
-	if len(ds) == 0 && len(in.servers) == 0 && r.code == exitOK && len(r.versions()) > 0 {
+	checked := r.checkedNow()
+	if len(ds) == 0 && r.code == exitOK && (len(checked.uses)+len(checked.off) > 0 || len(in.servers) == 0 && len(r.versions()) > 0) {
 		if a.tab == nil || a.tab.start == nil || r.onList(ds) {
 			a.sayList(r.list(ds))
 		}
@@ -359,6 +400,8 @@ func (r *reviewing) list(ds []decision) page.List {
 		}
 	}
 	l.Versions = r.versions()
+	checked := r.checkedNow()
+	l.Uses, l.Off = checked.uses, checked.off
 	switch {
 	case len(rows) == 0:
 		l.Title = "Nothing needs you."
@@ -461,14 +504,33 @@ func are(n int) string {
 // sayList prints the groups of the list, as the page shows them.
 func (a app) sayList(l page.List) {
 	a.say("%s\n%s\n", l.Title, l.Lead)
+	say := func(row page.Row) {
+		names := make([]any, len(row.Text.Names))
+		for i, name := range row.Text.Names {
+			names[i] = `"` + name + `"`
+		}
+		text := fmt.Sprintf(strings.ReplaceAll(row.Text.Text, "%q", "%s"), names...)
+		if row.Decided != "" {
+			text += ": " + row.Decided
+		}
+		a.say("  %-12s  %s\n", display.Line(row.Server), text)
+	}
 	for _, g := range l.Groups {
 		a.say("\n%s\n", g.Level.Title())
 		for _, row := range g.Rows {
-			names := make([]any, len(row.Text.Names))
-			for i, name := range row.Text.Names {
-				names[i] = `"` + name + `"`
-			}
-			a.say("  %-12s  %s\n", display.Line(row.Server), fmt.Sprintf(strings.ReplaceAll(row.Text.Text, "%q", "%s"), names...))
+			row.Decided = ""
+			say(row)
+		}
+	}
+	for _, group := range []struct {
+		title string
+		rows  []page.Checked
+	}{{"Your AI already uses these. An AI checked them, you did not", l.Uses}, {"Turned off by you", l.Off}} {
+		if len(group.rows) > 0 {
+			a.say("\n%s\n", group.title)
+		}
+		for _, row := range group.rows {
+			say(row.Row)
 		}
 	}
 	if len(l.Versions) > 0 {
@@ -501,6 +563,8 @@ func (r *reviewing) onList(ds []decision) (here bool) {
 			}
 		}
 		versions := r.versions()
+		checked := r.checkedNow()
+		maps.Copy(rows, checked.passed)
 		if open == 0 && (!only || !slices.ContainsFunc(versions, func(v page.Version) bool { return v.Waits }) && len(r.took) > 0) {
 			return false
 		}
@@ -523,7 +587,15 @@ func (r *reviewing) onList(ds []decision) (here bool) {
 			}
 			if d, ok = r.again(d); ok {
 				err := r.decide(d)
-				r.note(d, err)
+				if errors.Is(err, page.ErrOff) {
+					err = r.turnOff(d)
+				} else {
+					r.note(d, err)
+				}
+				if d.passed && errors.Is(err, errDeclined) {
+					// It stays on, as it was.
+					err = nil
+				}
 				if err != nil {
 					r.code = r.oneFailed(d.label, err, r.code)
 				}
@@ -531,6 +603,10 @@ func (r *reviewing) onList(ds []decision) (here bool) {
 					r.tab.stopped()
 					return false
 				}
+			}
+		case choice.Turn != "":
+			if err := r.turn(checked, choice.Turn); err != nil {
+				r.code = r.oneFailed("the list", err, r.code)
 			}
 		case choice.Update != "":
 			if i := slices.IndexFunc(versions, func(v page.Version) bool { return v.ID == choice.Update }); i >= 0 {
@@ -540,7 +616,7 @@ func (r *reviewing) onList(ds []decision) (here bool) {
 			for _, row := range choice.All {
 				// As the list showed it. What came later is not part of it.
 				d, ok := rows[row]
-				if !ok || d.frozen || d.level != display.LevelNone {
+				if !ok || d.frozen || d.passed || d.level != display.LevelNone {
 					// Only what the list offers together.
 					continue
 				}
@@ -572,6 +648,12 @@ func (r *reviewing) onList(ds []decision) (here bool) {
 
 // note remembers for the list what happened to a decision.
 func (r *reviewing) note(d decision, err error) {
+	if d.passed {
+		if err == nil {
+			r.doneWith(d, "Approved")
+		}
+		return
+	}
 	o := happened{decision: d, text: "Approved"}
 	switch {
 	case err == nil:
@@ -611,7 +693,7 @@ func (r *reviewing) chooseOnPage(l page.List, open int) (choice page.Choice, her
 func (r *reviewing) decide(d decision) error {
 	if err := r.ask(d.review, d.about); err != nil {
 		switch {
-		case !errors.Is(err, errDeclined):
+		case !errors.Is(err, errDeclined), d.passed:
 		case d.frozen:
 			r.tab.say("A part of "+d.label+" stays frozen", "Your AI cannot use what may be dangerous. The rest keeps working as you approved it.", "Use an earlier version of the server, remove it, or report the text to its maker. If the server is fixed, run mcpstet guard on "+d.label+" to read it again.")
 		default:
@@ -650,8 +732,13 @@ func (r *reviewing) approve(d decision) error {
 	if !bytes.Equal(raw, d.rawApproved) {
 		return failed(guard.ErrChanged)
 	}
-	now := gate.State{Approved: approved, Held: held.Held, Found: recorded, Verdicts: gate.Verdicts{}}
-	candidate, err := now.With(d.part, d.shown, d.frozen)
+	now := store.Passed(gate.State{Approved: approved, Held: held.Held, Found: recorded, Verdicts: gate.Verdicts{}})
+	var candidate *catalog.Catalog
+	if d.passed {
+		candidate, err = now.WithLetThrough(d.part, d.shown)
+	} else {
+		candidate, err = now.With(d.part, d.shown, d.frozen)
+	}
 	if err != nil {
 		return failed(err)
 	}

@@ -3,6 +3,7 @@ package page
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -190,5 +191,63 @@ func TestApproveAllOfALongList(t *testing.T) {
 	}
 	if got := <-chosen; got.err != nil || len(got.All) != len(rows) {
 		t.Errorf("%d rows, %v", len(got.All), got.err)
+	}
+}
+
+// What the AI check let through is looked at or turned off one by one, and is
+// never part of Approve all. What is off can only be turned on.
+func TestPickAboutTheCheck(t *testing.T) {
+	b := openTab(t)
+	b.enter()
+	row := func(id, look, turn, decided string) Checked {
+		return Checked{Row: NewRow(id, "docs", display.Sentence{Text: "%q changed", Names: []string{"search"}}, "v-"+id, decided), Look: look, Turn: turn}
+	}
+	l := waitingList()
+	l.Uses = []Checked{row("k", "Look at it", "Turn off", ""), row("done", "", "", "Off until you turn it on")}
+	l.Off = []Checked{row("off", "", "Turn on", "")}
+	pick := func(how, row string) map[string]any {
+		return map[string]any{how: map[string]any{"row": row, "version": "v-" + row}}
+	}
+	for name, c := range map[string]struct {
+		body map[string]any
+		want Choice
+	}{
+		"look at passed": {pick("look", "k"), Choice{Row: "k"}},
+		"turn off":       {pick("turn", "k"), Choice{Turn: "k"}},
+		"turn on":        {pick("turn", "off"), Choice{Turn: "off"}},
+	} {
+		id, chosen := b.choose(t.Context(), l)
+		for what, bad := range map[string]map[string]any{
+			"a look at what is off": pick("look", "off"),
+			"a turn of what waits":  pick("turn", "d"),
+			"a turn of a done row":  pick("turn", "done"),
+			"another version":       {"turn": map[string]any{"row": "k", "version": "v-off"}},
+			"all with a passed one": {"all": []any{map[string]any{"row": "d", "version": "v-d"}, map[string]any{"row": "k", "version": "v-k"}}},
+		} {
+			if code, body := b.pick(id, bad); code != http.StatusConflict {
+				t.Errorf("%s: %d %s", what, code, body)
+			}
+		}
+		if code, body := b.pick(id, c.body); code != 200 {
+			t.Fatal(name, code, body)
+		}
+		if got := <-chosen; got.err != nil || got.Row != c.want.Row || got.Turn != c.want.Turn || got.All != nil {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	// A review without the third button takes no press of it.
+	id, decided := b.ask(t.Context(), changedTo(t, ordinary), About{Command: GuardReview})
+	if code, body := b.send("POST", "/api/decide", `{"review":"`+id+`","approve":false,"off":true}`, nil); code != http.StatusBadRequest {
+		t.Error(code, body)
+	}
+	b.decide(id, false, "")
+	<-decided
+	// One with it does.
+	id, decided = b.ask(t.Context(), changedTo(t, ordinary), About{Command: GuardPassed})
+	if code, body := b.send("POST", "/api/decide", `{"review":"`+id+`","approve":false,"off":true}`, nil); code != 200 {
+		t.Fatal(code, body)
+	}
+	if got := <-decided; !errors.Is(got.err, ErrOff) || got.approved {
+		t.Error(got)
 	}
 }

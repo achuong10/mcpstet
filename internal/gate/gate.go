@@ -70,6 +70,14 @@ type State struct {
 	// Verdicts remembers which changes freeze, because finding out takes long
 	// for a large one. Without it, each question finds out again.
 	Verdicts Verdicts
+	// Let are the tools that the AI check let through, sorted by name, and
+	// LetInstructions the instructions. Off is what a person turned off.
+	// Unused means that nothing that was let through is used now, because the
+	// check may not decide or because what is off cannot be read.
+	Let             []Let
+	LetInstructions *Let
+	Off             Off
+	Unused          bool
 }
 
 // Verdicts holds whether changes freeze, by what changed into what.
@@ -119,13 +127,13 @@ type Outcome struct {
 }
 
 // Allowed reports whether a tool may be called. One that changed still may,
-// as it was approved, unless it is frozen.
+// as it was approved or let through, unless it is frozen.
 func (s State) Allowed(tool string) bool {
-	return find(s.Approved.Tools, tool) != nil && !s.Frozen(tool)
+	return s.Used(tool) != nil && !s.Frozen(tool)
 }
 
 // Frozen reports whether a held version of the tool looks dangerous, or
-// promises less than the approved one. It stays frozen until a person decides,
+// promises less than the approved one or the one in use. It stays frozen until a person decides,
 // whatever the server sends.
 func (s State) Frozen(tool string) bool {
 	held, _ := s.Waits(tool)
@@ -134,12 +142,22 @@ func (s State) Frozen(tool string) bool {
 
 // freezes reports whether this version of a tool must be frozen.
 func (s State) freezes(t catalog.Tool) bool {
-	approved := find(s.Approved.Tools, t.Name)
-	key := t.Fingerprint
-	if approved != nil {
-		key += " " + approved.Fingerprint
+	if s.dangerous(t, find(s.Approved.Tools, t.Name)) {
+		return true
 	}
-	return s.Verdicts.get(key, func() []risk.Finding { return risk.Tool(t, approved) })
+	// Also beside what the check let through once, so that nothing that ends the
+	// use of it unfreezes anything.
+	l := s.record(t.Name)
+	return l != nil && s.dangerous(t, &l.Tool)
+}
+
+// dangerous is whether a change from one version to another freezes.
+func (s State) dangerous(t catalog.Tool, from *catalog.Tool) bool {
+	key := t.Fingerprint
+	if from != nil {
+		key += " " + from.Fingerprint
+	}
+	return s.Verdicts.get(key, func() []risk.Finding { return risk.Tool(t, from) })
 }
 
 // frozenInstructions is Frozen for the server's instructions.
@@ -148,16 +166,25 @@ func (s State) frozenInstructions() bool {
 	if held == nil {
 		return false
 	}
-	key := fmt.Sprintf("instructions %x %x", sha256.Sum256(held.Text), sha256.Sum256(s.Approved.Instructions))
-	return s.Verdicts.get(key, func() []risk.Finding { return risk.Instructions(held.Text, s.Approved.Instructions) })
+	if s.dangerousInstructions(held.Text, s.Approved.Instructions) {
+		return true
+	}
+	l := s.recordedInstructions()
+	return l != nil && s.dangerousInstructions(held.Text, l.Tool.Definition)
+}
+
+func (s State) dangerousInstructions(text, from jsontext.Value) bool {
+	key := fmt.Sprintf("instructions %x %x", sha256.Sum256(text), sha256.Sum256(from))
+	return s.Verdicts.get(key, func() []risk.Finding { return risk.Instructions(text, from) })
 }
 
 // Waits reports whether a version of the tool is held that no review has
-// approved since, and whether another one is approved.
+// approved since and the check did not let through, and whether another one is
+// approved.
 func (s State) Waits(tool string) (held, changed bool) {
-	approved, waiting := find(s.Approved.Tools, tool), find(s.Held.Tools, tool)
-	held = waiting != nil && (approved == nil || !sameTool(*approved, *waiting))
-	return held, held && approved != nil
+	waiting := find(s.Held.Tools, tool)
+	held = waiting != nil && !s.served(*waiting)
+	return held, held && find(s.Approved.Tools, tool) != nil
 }
 
 // SameTools reports whether two lists have the same tools.
@@ -195,7 +222,9 @@ func (s State) Froze(before Held) bool {
 // there for it now, because only a person ends that. One that was never there
 // stays: it is not saved yet.
 func (s State) Follow(was, saved Held) Held {
-	there := State{Approved: s.Approved, Held: saved, Verdicts: s.Verdicts}.Dangerous()
+	other := s
+	other.Held = saved
+	there := other.Dangerous()
 	here := s.Dangerous()
 	out := s.Held
 	if there.Instructions != nil || here.Instructions != nil && sameInstructions(here.Instructions, was.Instructions) {
@@ -225,10 +254,7 @@ func (s State) Follow(was, saved Held) Held {
 // Items of other sessions stay, and so does everything that is frozen: only a
 // person may end that.
 func (s State) Merge(before, after Held) Held {
-	approved := func(t catalog.Tool) bool {
-		a := find(s.Approved.Tools, t.Name)
-		return a != nil && a.Fingerprint == t.Fingerprint
-	}
+	approved := s.served
 	var out Held
 
 	for _, t := range s.Held.Tools {
@@ -256,7 +282,7 @@ func (s State) Merge(before, after Held) Held {
 			out.Instructions = saved
 		}
 	}
-	if i := out.Instructions; i != nil && bytes.Equal(i.Text, s.Approved.Instructions) {
+	if i := out.Instructions; i != nil && s.servedText(i.Text) {
 		out.Instructions = nil
 	}
 
@@ -313,14 +339,15 @@ func (s State) Parts() []Held {
 		}
 		if s.freezes(t) {
 			parts = append(parts, Held{Tools: []catalog.Tool{t}})
-		} else {
+		} else if !s.off(t.Name) {
+			// What a person turned off does not wait for them.
 			rest.Tools = append(rest.Tools, t)
 		}
 	}
-	if i := s.Held.Instructions; i != nil && !bytes.Equal(i.Text, s.Approved.Instructions) {
+	if i := s.Held.Instructions; i != nil && !s.servedText(i.Text) {
 		if s.frozenInstructions() {
 			parts = append(parts, Held{Instructions: i})
-		} else {
+		} else if !s.Off.Instructions {
 			rest.Instructions = i
 		}
 	}
@@ -374,8 +401,8 @@ func (s State) With(part Held, shown State, frozen bool) (*catalog.Catalog, erro
 	return State{Approved: s.Approved, Held: part}.Candidate()
 }
 
-// List decides about an answer to tools/list. A changed tool passes with its
-// approved definition, and a new one not at all. An error means the list
+// List decides about an answer to tools/list. A changed tool passes with the
+// definition that was approved or let through, and a new one not at all. An error means the list
 // cannot be read, so none of it may pass.
 func (s State) List(message []byte) (Outcome, error) {
 	p, err := readPage(message)
@@ -389,15 +416,15 @@ func (s State) List(message []byte) (Outcome, error) {
 	out := Outcome{Message: message}
 	held := map[string]catalog.Tool{}
 	for _, t := range s.Held.Tools {
-		// A review since the last list may have approved it.
-		if a := find(s.Approved.Tools, t.Name); a == nil || a.Fingerprint != t.Fingerprint {
+		// A review since the last list may have approved it, or the check may
+		// have let it through.
+		if !s.served(t) {
 			held[t.Name] = t
 		}
 	}
 	refused := map[string]bool{}
 	for _, t := range page.Tools {
-		a := find(s.Approved.Tools, t.Name)
-		same := a != nil && a.Fingerprint == t.Fingerprint
+		same := s.served(t)
 		if !same {
 			refused[t.Name] = true
 		}
@@ -411,7 +438,7 @@ func (s State) List(message []byte) (Outcome, error) {
 		}
 	}
 	out.Held.Definitions = s.Waiting()
-	if i := s.Held.Instructions; i != nil && !bytes.Equal(i.Text, s.Approved.Instructions) {
+	if i := s.Held.Instructions; i != nil && !s.servedText(i.Text) {
 		out.Held.Instructions = i
 	}
 	for _, t := range held {
@@ -438,8 +465,8 @@ func (s State) List(message []byte) (Outcome, error) {
 			}
 			if !refused[name] {
 				kept = append(kept, item.Of(message))
-			} else if a := find(s.Approved.Tools, name); a != nil {
-				kept = append(kept, a.Definition)
+			} else if u := s.Used(name); u != nil {
+				kept = append(kept, u.Definition)
 			}
 		}
 		array := slices.Concat([]byte("["), bytes.Join(kept, []byte(",")), []byte("]"))
@@ -484,7 +511,7 @@ func (s State) Server(message []byte) (Outcome, error) {
 	}
 	out := Outcome{Message: message, Held: s.Held}
 	out.Held.Definitions = s.Waiting()
-	same := bytes.Equal(text, s.Approved.Instructions)
+	same := s.servedText(text)
 	switch {
 	case s.frozenInstructions():
 		// Another text does not end that.
@@ -500,10 +527,10 @@ func (s State) Server(message []byte) (Outcome, error) {
 	if same {
 		return out, nil
 	}
-	if s.Approved.Instructions == nil {
+	if used := s.UsedInstructions(); used == nil {
 		out.Message, err = jsonedit.Remove(message, result, "instructions")
 	} else {
-		out.Message, err = jsonedit.Set(message, result, "instructions", s.Approved.Instructions)
+		out.Message, err = jsonedit.Set(message, result, "instructions", used)
 	}
 	return out, err
 }

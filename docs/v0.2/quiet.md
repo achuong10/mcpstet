@@ -43,7 +43,7 @@ People do not read long reviews, and they should not have to. A change no longer
 
 - One notification when something is frozen, and never for something that waits. The same content notifies once, and a server at most once in 7 days. Something frozen in between is notified after that, if it is still frozen.
 - `guard status` always shows both. It exits 1 if anything waits or is frozen, as today.
-- A task can still need a change that waits. Then the AI hears about it from the note above, or from the [tools for agents](reviewer.md#tools-for-the-users-agent-built-without-the-verdict-and-mcpstet_hold), and can ask the user at the moment when it matters.
+- A task can still need a change that waits. Then the AI hears about it from the note above, or from the [tools for agents](reviewer.md#tools-for-the-users-agent-built), and can ask the user at the moment when it matters.
 
 **What to expect.** 488 recorded changes of local servers, `tuning` half, 2026-10-10 to 2026-10-20, run through these rules on 2026-12-23:
 

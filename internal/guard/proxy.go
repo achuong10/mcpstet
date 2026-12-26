@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -81,6 +82,8 @@ type session struct {
 	// approvals and heldInfo are the files that the state was read from, or
 	// older ones. They are nil without a file.
 	approvals, heldInfo fs.FileInfo
+	// passed are the files that say what the AI check let through.
+	passed [3]fs.FileInfo
 	// version is what the server last said its version is, or "", and
 	// heldVersion is the one in held.json. tell is the version to save there. It
 	// is nil if the server has sent nothing unapproved since the last save.
@@ -93,9 +96,9 @@ type session struct {
 	// replace it with something older.
 	was    gate.Held
 	unsure bool
-	// known is the approved list that the client knows about. announces is
-	// whether it expects to hear about another one, and asked whether it has
-	// asked for the tools at all.
+	// known are the tools that the client can have, as far as it has heard.
+	// announces is whether it expects to hear about others, and asked whether it
+	// has asked for the tools at all.
 	known            *catalog.Catalog
 	announces, asked bool
 	// loads is whether results can hold definitions of other tools.
@@ -133,10 +136,11 @@ func (p Proxy) Run() (int, error) {
 	// Before reading them, so that a change in between is not missed.
 	s.approvals, _ = store.root.Stat(approvedFile)
 	s.heldInfo, _ = store.root.Stat(heldFile)
+	s.passed = store.passedFiles()
 	if s.state, s.heldVersion, err = load(store); err != nil {
 		return 0, fmt.Errorf("cannot read what is approved for %s (%w); run mcpstet guard on %s", p.ID, err, p.ID)
 	}
-	s.known, s.loads, s.was = s.state.Approved, s.state.LoadsTools(), s.state.Held
+	s.known, s.loads, s.was = s.usable(), s.state.LoadsTools(), s.state.Held
 	original := Launch{Command: p.Command}
 	if s.server, err = start(launch{command: s.dated(original), stderr: p.Stderr}); err != nil {
 		return 0, fmt.Errorf("cannot start the server: %w", err)
@@ -199,7 +203,44 @@ func load(store *Store) (state gate.State, heldVersion string, err error) {
 		return state, "", err
 	}
 	found, err := store.Found()
-	return gate.State{Approved: approved, Held: held.Held, Found: found, Verdicts: gate.Verdicts{}}, held.Version(), err
+	return store.Passed(gate.State{Approved: approved, Held: held.Held, Found: found, Verdicts: gate.Verdicts{}}), held.Version(), err
+}
+
+// passedFiles are what [Store.Passed] reads apart from the approvals: what was
+// let through, what is off, and the settings of the check.
+func (s *Store) passedFiles() (out [3]fs.FileInfo) {
+	out[0], _ = s.root.Stat(opinionsFile)
+	out[1], _ = s.root.Stat(offFile)
+	if folder, err := Folder(); err == nil {
+		out[2], _ = os.Stat(filepath.Join(folder, checkFile))
+	}
+	return out
+}
+
+// usable are the tools that the client can have. s.mu is held.
+func (s *session) usable() *catalog.Catalog { return &catalog.Catalog{Tools: s.state.UsedTools()} }
+
+// refreshPassed reads what the AI check let through again if one of its files is
+// another one. s.mu is held.
+func (s *session) refreshPassed() {
+	now := s.store.passedFiles()
+	if sameVersion(now[0], s.passed[0]) && sameVersion(now[1], s.passed[1]) && sameVersion(now[2], s.passed[2]) {
+		return
+	}
+	turned := !sameVersion(now[1], s.passed[1]) || !sameVersion(now[2], s.passed[2])
+	s.passed, s.state = now, s.store.Passed(s.state)
+	s.loads = s.state.LoadsTools()
+	if turned {
+		s.pokeCheck()
+	}
+}
+
+// pokeCheck tells the AI check that there may be something to read.
+func (s *session) pokeCheck() {
+	select {
+	case s.checkNow <- struct{}{}:
+	default:
+	}
 }
 
 // note writes a line to the client's log. The text can quote the server.
@@ -267,8 +308,8 @@ func (s *session) watchFiles(every time.Duration, over <-chan struct{}) {
 
 const toolsChanged = `{"jsonrpc":"2.0","method":"notifications/tools/list_changed"%s}`
 
-// news returns the messages for the client if other tools are approved now
-// than when it last heard about them.
+// news returns the messages for the client if it can have other tools now than
+// when it last heard about them.
 func (s *session) news() [][]byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -280,8 +321,10 @@ func (s *session) news() [][]byte {
 		s.record(nil)
 	}
 	s.refreshHeld()
-	same := gate.SameTools(s.known, s.state.Approved)
-	s.known = s.state.Approved
+	s.refreshPassed()
+	usable := s.usable()
+	same := gate.SameTools(s.known, usable)
+	s.known = usable
 	if same || !s.asked {
 		return nil
 	}
@@ -308,7 +351,8 @@ func (s *session) refreshApproved() {
 	if err != nil {
 		return
 	}
-	s.approvals, s.state.Approved, s.loads = now, approved, (gate.State{Approved: approved}).LoadsTools()
+	s.approvals, s.state.Approved = now, approved
+	s.loads = s.state.LoadsTools()
 }
 
 // sameVersion reports whether nothing replaced a file. Each write makes a new one.
@@ -457,6 +501,7 @@ func (s *session) admit(m message) bool {
 func (s *session) allowed(tool string) bool {
 	s.refreshApproved()
 	s.refreshHeld()
+	s.refreshPassed()
 	return s.state.Allowed(tool)
 }
 
@@ -568,6 +613,7 @@ func (s *session) answered(m *message) {
 	var out gate.Outcome
 	if err == nil {
 		s.state.Approved = approved
+		s.refreshPassed()
 		s.loads = s.state.LoadsTools()
 		if len(s.state.Held.Definitions) > 0 {
 			// A review may have approved them.
@@ -723,10 +769,7 @@ func (s *session) save() {
 		s.tell = nil
 	}
 	s.lost, s.wrote = err != nil, true
-	select {
-	case s.checkNow <- struct{}{}:
-	default:
-	}
+	s.pokeCheck()
 	s.wait = nextWait(s.wait)
 	s.retry = time.Now().Add(s.wait)
 }

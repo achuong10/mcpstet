@@ -7,6 +7,7 @@ package display
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/alx-chuong/mcpstet/internal/reviewer"
 )
@@ -22,7 +23,17 @@ func (it Item) raised() bool { return it.opinion != nil && it.opinion.Raises() }
 
 // opinionSays is the fixed sentence about the item alone.
 func (it Item) opinionSays() string {
-	return it.opinion.Sentence(it.Title == TitleInstructions, 1)
+	return it.sentence(it.Title == TitleInstructions, 1)
+}
+
+// sentence is the fixed sentence of the item's answer, about this many tools or
+// about the instructions.
+func (it Item) sentence(instructions bool, tools int) string {
+	says := it.opinion.Sentence(instructions, tools)
+	if it.decides {
+		says = "The AI check says: " + strings.TrimPrefix(says, "AI opinion: ")
+	}
+	return says
 }
 
 // key names an item that the AI check can read, or is false.
@@ -95,7 +106,7 @@ func (r Review) opinions() (lines []Sentence, more int) {
 				tools++
 			}
 		}
-		says := own[0].opinion.Sentence(tools == 0, tools)
+		says := own[0].sentence(tools == 0, tools)
 		lines = append(lines, Sentence{Text: says, Level: LevelNone})
 	}
 	if r.NoOpinion != "" {

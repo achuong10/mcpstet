@@ -45,6 +45,7 @@ go test ./internal/display -run '^$' -fuzz '^FuzzBreakRows$' -fuzztime 20s
 go test ./internal/display -run '^$' -fuzz '^FuzzNewWords$' -fuzztime 20s
 go test ./internal/gate -run '^$' -fuzz '^FuzzList$' -fuzztime 20s
 go test ./internal/gate -run '^$' -fuzz '^FuzzResult$' -fuzztime 20s
+go test ./internal/gate -run '^$' -fuzz '^FuzzAlwaysFine$' -fuzztime 20s
 go test ./internal/guard -run '^$' -fuzz '^FuzzServerLines$' -fuzztime 20s
 go test ./internal/release -run '^$' -fuzz '^FuzzRead$' -fuzztime 20s
 go test ./internal/release -run '^$' -fuzz '^FuzzFix$' -fuzztime 20s
