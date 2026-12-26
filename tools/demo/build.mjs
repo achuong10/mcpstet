@@ -24,8 +24,8 @@ need(answer("harmless").gets.state === "held", "a harmless change waits too");
 need(chrome.gets.tools.length === 33 && chrome.gets.held.length === 4 && !chrome.gets.frozen.length, "4 of the 33 tools of Chrome DevTools changed");
 need(svelte.gets.tools.length === 4 && svelte.gets.held.length === 2 && !svelte.gets.frozen.length, "2 of the 4 tools of Svelte changed");
 need([chrome, svelte].every(a => a.after.state === "passed"), "after an approval, the AI gets the new texts");
-need(own.gets.held.join() === "delete_file,read_file" && own.gets.tools.length === 1 && own.reviews[0].label === "Nothing unusual found", "the example in Your server");
-need(runs.first.length === 2 && runs.first.every(r => JSON.stringify(r).includes("Always runs the newest version")), "the first review warns about commands that run the newest version");
+need(own.gets.held.join() === "delete_file,read_file" && own.gets.tools.length === 1 && own.reviews[0].label === "Worth a look" && said(own.reviews[0]).includes("New tool, named for deleting: %q"), "the example in Your server");
+need(runs.first.length === 2 && runs.first.every(r => JSON.stringify(r).includes("New versions run after 14 days")), "the first review says that new versions wait");
 
 const { numbers, readme } = proof;
 // ---- The updates ----
