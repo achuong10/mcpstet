@@ -39,7 +39,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 8a | Changed tools keep working | none | | 6a | Done (88b0e3b) |
 | 8b | The summary | 8a | | | Done (2b7186c) |
 | 8c | The list of what waits | 8b | | | Done (7ee16d8) |
-| 8d | The AI check gives an opinion | 8g, 9d, 9e, 9f | | 9g | to do |
+| 8d | The AI check gives an opinion | 8g, 9e, 9f | | 9g | to do |
 | 8e | The AI check decides, built but not offered | 8d, 9g | | | to do |
 | 8f | Measuring the summary and the reviewer | 8e | | | to do |
 | 8g | Tools for the user's agent, facts only | 8c | | 9a, 9c | Done (7202d6d). Needs a person for one try in Claude Code |
@@ -50,7 +50,7 @@ Out of scope: everything under [Not in v0.2](README.md#not-in-v02), and the opti
 | 9d | Asking inside the app: build | 9c, 8g | | | to do, needs a person for the tries in the apps |
 | 9e | New releases wait | 9b | | 9a, 9d | Done (67907e7) |
 | 9f | What a calm review shows | 8c, 9b | | 9a, 9e | Done (920fde7, 07e71a1) |
-| 9g | Security fixes, and what waits | 9e | | 8d, 9a, 9d | Built, not merged yet |
+| 9g | Security fixes, and what waits | 9e | | 8d, 9a, 9d | Done (4f38a55) |
 
 Tier is filled by a difficulty rating, or left blank. Status is `to do`, `blocked (finding N)` while a design finding it depends on is unsettled, or `Done (<commit>)`.
 
@@ -58,7 +58,7 @@ Tier is filled by a difficulty rating, or left blank. Status is `to do`, `blocke
 
 The 5 working days of real use that 5c asks for can start as soon as 8c is Done, because they have to show how the list works. The use in 9a comes before them and does not count for that gate.
 
-**The order of what is left** ([decision 44](decisions.md), [decision 45](decisions.md)): 9a starts now. Then 8c, 9b, 8g, 9c, 9f, 9e, 9g, 9d, 8d, 8e, 8f, 8h and 5c ([change 36](changes.md) put 9e before 9d). All of it is in v0.2.0.
+**The order of what is left** ([decision 44](decisions.md), [decision 45](decisions.md)): 9a starts now. Then 8c, 9b, 8g, 9c, 9f, 9e, 9g, 8d, 9d, 8e, 8f, 8h and 5c ([change 36](changes.md) put 9e before 9d, and [change 40](changes.md) 8d). All of it is in v0.2.0.
 
 ## Slices
 

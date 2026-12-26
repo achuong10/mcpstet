@@ -46,6 +46,8 @@ type Proxy struct {
 	// AskDelay is for tests: when the first question starts, or zero.
 	NoLookup bool
 	AskDelay time.Duration
+	// CheckDelay is for tests: when the AI check first looks, or zero.
+	CheckDelay time.Duration
 
 	Stdin  io.Reader
 	Stdout io.Writer
@@ -59,6 +61,8 @@ type session struct {
 	Proxy
 	store  *Store
 	server *process
+	// checkNow tells the AI check that what waits was saved.
+	checkNow chan struct{}
 	// remind is nil without notifications.
 	remind *reminder
 
@@ -125,7 +129,7 @@ func (p Proxy) Run() (int, error) {
 		return 0, err
 	}
 	defer store.Close()
-	s := &session{Proxy: p, store: store, open: map[string]message{}}
+	s := &session{Proxy: p, store: store, open: map[string]message{}, checkNow: make(chan struct{}, 1)}
 	// Before reading them, so that a change in between is not missed.
 	s.approvals, _ = store.root.Stat(approvedFile)
 	s.heldInfo, _ = store.root.Stat(heldFile)
@@ -156,12 +160,19 @@ func (p Proxy) Run() (int, error) {
 			s.askDaily(original, quit)
 		}
 	}()
+	checked := make(chan struct{})
+	go func() {
+		defer close(checked)
+		s.checkHeld(quit)
+	}()
 	s.fromServer()
 	code := s.server.wait()
 	close(quit)
-	select {
-	case <-asked:
-	case <-time.After(stopGrace):
+	for _, done := range []chan struct{}{asked, checked} {
+		select {
+		case <-done:
+		case <-time.After(stopGrace):
+		}
 	}
 	if !s.spoke && code != 0 && !s.date.IsZero() {
 		s.note("%s ended before it said anything. MCPstet lets it use only releases from before %s. If that is the reason, run mcpstet guard on %s", s.ID, s.date.Format("2 January 2006"), s.ID)
@@ -712,6 +723,10 @@ func (s *session) save() {
 		s.tell = nil
 	}
 	s.lost, s.wrote = err != nil, true
+	select {
+	case s.checkNow <- struct{}{}:
+	default:
+	}
 	s.wait = nextWait(s.wait)
 	s.retry = time.Now().Add(s.wait)
 }

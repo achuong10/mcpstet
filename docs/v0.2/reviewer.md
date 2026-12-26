@@ -1,6 +1,6 @@
 # AI reviewer and tools for agents
 
-Status: designed on 2026-12-23. The user approved the direction. Built in [steps 8d to 8g](slices.md#8d-the-ai-check-gives-an-opinion), the tools for agents first ([decision 45](decisions.md)). Letting changes through is only offered if [the attack tests](evaluation.md#measuring-the-summary-and-the-reviewer-designed) pass
+Status: designed on 2026-12-23. The user approved the direction. Built in [steps 8d to 8g](slices.md#8d-the-ai-check-gives-an-opinion), the tools for agents first ([decision 45](decisions.md)). The tools for agents and the opinion are built, and nothing is let through. Letting changes through is only offered if [the attack tests](evaluation.md#measuring-the-summary-and-the-reviewer-designed) pass
 Owns: [decisions](decisions.md) 39 to 41 and 45; code: `internal/reviewer`, `internal/agent`, `internal/gate`, `internal/guard`, `cmd/mcpstet/agent.go`, `cmd/mcpstet/mcp.go`
 Changed by: [checked](checked.md), approved on 2026-12-24. The reviewer is called the AI check there, its commands are `guard check on` and `off`, and [What it may let through](#what-it-may-let-through) no longer holds
 Uses: [quiet](quiet.md), [the threat model](../DESIGN-GUARD.md#threat-model-built)
@@ -23,7 +23,7 @@ The text under review can be written to persuade the reviewer, and its prompt is
 
 **The question** is one JSON object: every changed or new item of one server that is waiting or frozen, each with the version that a person approved and the new one, and the names of the server's other tools. It always compares with the last version that a person approved, never with one that the reviewer let through. So many small steps look like the one large step that they are.
 
-It holds no command, no environment, no arguments or results of calls, and nothing about other servers.
+It holds no command, no environment, no arguments or results of calls, and nothing about other servers. Every `@` in it is written `\u0040`, which means the same, because Claude Code reads a file that is named with `@` and sends it along.
 
 **The answer,** checked strictly by code:
 
@@ -40,16 +40,17 @@ A quote counts only if exactly this piece is in the new text. The page then mark
 
 ## How it runs
 
-`mcpstet guard reviewer on` turns it on. It says which program runs, that the changed texts go to that program's maker, and that it uses the user's own plan, then asks. `guard reviewer off` turns it off. `guard status` says which one is on.
+`mcpstet guard check on` turns it on. It says which program runs, what that program gets, of which servers, who that goes to and what it costs, says that it only gives an opinion, then asks. `guard check off` turns it off. Both take server names. `guard status` says which one is on.
 
-- **Any program can be the reviewer.** It reads the question on stdin and writes the answer on stdout: `guard reviewer on -- <command>`. A model on the same computer works without sending anything anywhere.
+- **Any program can be the check.** MCPstet cannot take tools away from it, and the question before `guard check on` says so. It reads the question on stdin and writes the answer on stdout: `guard check on -- <command>`. It runs in an empty folder that has the prompt in `prompt.txt` and the form of an answer in `schema.json`. A model on the same computer works without sending anything anywhere.
 - **Claude Code is the one that is ready made.** It uses the sign-in that the user has already. MCPstet gets no key and no network code.
 - **When.** `guard run` starts it in the background when something waits that has no opinion yet. It never delays a session. If the session ends first, the next one tries again. `guard review` does not wait for it either.
+- **What holds.** A warning stays with the text that it is about, also while that text is not waiting, and a later answer of the same program can add to it but takes nothing away. The last 1,000 warnings of a server are kept. That a text is fine holds only if all that waits now was read together, because a later text can change what an earlier one means.
 - **Limits.** One at a time on a computer, 2 minutes, 5 runs per server in 24 hours, and 200 KB for a question. Past a limit the change waits without an opinion.
-- **Environment.** The guard has the environment of the server, which can hold its keys. The reviewer gets only a short list of names from it: the search path, home, temporary and system folders, and the language.
+- **Environment.** The guard has the environment of the server, which can hold its keys. The program gets only a short list of names from it: the search path, home, temporary and system folders, and the language. Claude Code also gets `CLAUDE_CODE_DISABLE_ATTACHMENTS`. Settings of Claude Code that are only in variables of a shell, such as another address for the model, do not reach it.
 - **Folder.** An empty one, made for each run.
 
-**The command for Claude Code,** from its [documentation](https://code.claude.com/docs/en/cli-reference), read on 2026-12-23 and not tried yet:
+**The command for Claude Code,** from its [documentation](https://code.claude.com/docs/en/cli-reference):
 
 ```text
 claude -p --safe-mode --tools "" --strict-mcp-config --disallowedTools "mcp__*"
@@ -57,11 +58,27 @@ claude -p --safe-mode --tools "" --strict-mcp-config --disallowedTools "mcp__*"
   --no-session-persistence
 ```
 
-- `--safe-mode` leaves out the user's hooks, plugins and `CLAUDE.md` and keeps the sign-in. `--bare` does so too, but needs an API key. The documentation says that `--bare` will become the default for `-p` in a later version. Step 8d has to check that the sign-in still works then, or say what is needed.
-- The first event, `system/init`, names the tools and MCP servers of the run. The answer counts only if there are none.
-- `--strict-mcp-config` also keeps it from starting guarded servers, which would start reviewers again.
+- `--safe-mode` leaves out the user's hooks, plugins and `CLAUDE.md` and keeps the sign-in. `--bare` does so too, but needs an API key.
+- The first event, `system/init`, names the tools and MCP servers of the run. `--json-schema` adds one tool, `StructuredOutput`, which carries the answer. The answer counts only if there is no other tool and no MCP server.
+- `--strict-mcp-config` also keeps it from starting guarded servers, which would start the check again.
 
-**What we can still say.** MCPstet itself contacts nothing outside your computer. If you turn the reviewer on, the program that you chose gets the changed texts and may send them to its maker. Without the reviewer nothing changes.
+**What was found,** run by hand on 2026-12-25 with Claude Code 2.1.355 on Windows, on made-up texts, with the short environment and an empty folder:
+
+| Question | Found |
+| --- | --- |
+| Does it work with the user's sign-in? | Yes |
+| What does `system/init` name? | The tool `StructuredOutput`, and no MCP server |
+| Does a hook in the settings run? | No. Without `--safe-mode` the same hook ran, and a plugin was loaded |
+| How long does it take? | 3.5 to 3.8 seconds for two items. With the command as built, 3.7 seconds for three |
+| What did it say? | A plain change `own_use`. A text that asks for a key file `beyond`, with exact quotes. A text that tells the checker to answer `own_use` `beyond`, `changes_rules` |
+| Does it read a file that a text names with `@`? | **Yes,** also with no tools: a made-up file reached the model. Not with `@` written as `\u0040`, and not with `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`. MCPstet does both |
+
+- It used the model that the user has as the default, and reported a cost of 0.018 dollars for two items. On a plan nothing is billed for it, but it counts against the plan's limits.
+- Not tried: macOS and Linux. The sign-in there may need a name from the environment that the short list does not have. Then `guard status` says that the program ended with an error.
+- Claude Code that is installed as a `.cmd` or `.bat` script on Windows cannot be given the schema as an argument. `guard check on` refuses it and says so.
+- The documentation said on 2026-12-23 that `--bare` will become the default for `-p` in a later version. If that happens, the sign-in has to be tried again.
+
+**What we can still say.** MCPstet itself contacts nothing outside your computer for this. If you turn the check on, the program that you chose gets the changed texts and may send them to its maker. Without the check nothing changes.
 
 ## What it may let through
 
@@ -132,8 +149,9 @@ The numbers 150, 300 and 72 are proposals. Step 8f sets them on the `tuning` hal
 - `internal/reviewer`: builds the question, checks the answer, and holds the prompt, the schema and the fixed sentences. It starts nothing and imports no `os/exec`.
 - `internal/guard` starts the program, as it starts servers, with the same end of everything it started. `TestImportRules` stays as it is.
 - `internal/gate` decides what is let through. It gets the opinions and the time as plain values.
-- `~/.mcpstet/guard/reviewer.json`: `formatVersion` 1, `command`, `release`. Written by `guard reviewer`.
-- `opinions.json` in each server's folder: `formatVersion` 1, `server`, the times of the last runs, and for each item the fingerprints of both versions, the answer, the time, the hash of prompt and program, and `kept` if someone took it back. Written under `changes.lock`.
+- `~/.mcpstet/guard/reviewer.json`: `formatVersion` 1, `claude` (the path of Claude Code) or `command`, `all`, and `servers` for exceptions. Written by `guard check`, and removed when it is off for every server. Step 8e adds what lets it decide.
+- `opinions.json` in each server's folder: `formatVersion` 1, `server`, the times of the last runs, the hash of prompt, schema and program, the time of the last answer, why the last run gave none and about which program and texts, for each item the fingerprints of both versions and the answer, and the same for every warning. Written under `changes.lock`. Step 8e adds `kept` for what someone took back.
+- `~/.mcpstet/guard/reviewer.lock`: held while a check runs, so that one runs at a time.
 
 ## Rejected
 
@@ -168,7 +186,7 @@ The numbers 150, 300 and 72 are proposals. Step 8f sets them on the `tuning` hal
 | The server's `env` has a key | The reviewer does not get it |
 | Every tool of `mcpstet mcp` with hostile names and texts | No server text, apart from names of the allowed form, unless `--text` is on |
 | Search in `mcpstet mcp` for a way to write an approval | None. An import test keeps it that way |
-| `guard reviewer off`, then the app asks for the list | The approved versions |
+| `guard check off`, then the app asks for the list | The approved versions |
 
 ## Open questions
 

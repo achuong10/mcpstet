@@ -146,7 +146,7 @@ func (it Item) Level() Level {
 		return LevelHigh
 	case len(it.Findings) > 0, it.claims == ability.MayDelete, it.saysDeleting(), it.named && !it.first,
 		it.Title == TitleInstructions && it.State == "new", it.Title == TitleStart && it.State != "",
-		it.hidden > 0, it.refs > 0:
+		it.hidden > 0, it.refs > 0, it.raised():
 		return LevelLook
 	}
 	for l := range it.every() {
@@ -662,7 +662,26 @@ func (r Review) risks() (lines []Sentence, more int) {
 	if !wording {
 		lines = append(lines, Sentence{Text: noneFound})
 	}
-	return lines, more
+	said, unsaid := r.opinions()
+	return append(lines, said...), more + unsaid
+}
+
+// Plain is the sentence on one line for a terminal. Its names are in quotes,
+// which a name cannot close.
+func (s Sentence) Plain() string {
+	names := make([]any, len(s.Names))
+	for i, name := range s.Names {
+		names[i] = Quote(cutName(name))
+	}
+	return fmt.Sprintf(strings.ReplaceAll(s.Text, "%q", "%s"), names...)
+}
+
+// cutName cuts a name that is too long to be shown in a sentence.
+func cutName(name string) string {
+	if short := []rune(name); len(short) > maxNameRunes {
+		return string(short[:maxNameRunes]) + "…"
+	}
+	return name
 }
 
 // Shown returns the names as a page shows them, not longer than in an
@@ -670,10 +689,7 @@ func (r Review) risks() (lines []Sentence, more int) {
 func (s Sentence) Shown() []string {
 	out := make([]string, len(s.Names))
 	for i, name := range s.Names {
-		if short := []rune(name); len(short) > maxNameRunes {
-			name = string(short[:maxNameRunes]) + "…"
-		}
-		out[i] = Line(name)
+		out[i] = Line(cutName(name))
 	}
 	return out
 }

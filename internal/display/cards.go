@@ -188,6 +188,16 @@ func (it Item) card(budget *words.Budget) Card {
 		c.Says = append(c.Says, "Some of its rules are at another address, so MCPstet cannot show them.")
 	}
 	c.Warnings = it.warnings(c.Parts)
+	switch {
+	case it.raised():
+		w := Warning{What: it.opinionSays(), Why: "It can be wrong.", Matches: []string{}}
+		for _, q := range it.opinion.Quotes {
+			w.Why, w.Matches = "It quoted the words below. It can be wrong.", append(w.Matches, Clean(q))
+		}
+		c.Warnings = append(c.Warnings, w)
+	case it.opinion != nil:
+		c.Says = append(c.Says, it.opinionSays()+".")
+	}
 	return c
 }
 

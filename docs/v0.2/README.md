@@ -49,10 +49,10 @@ The guard decided what is held and what is blocked. Since 2026-12-23, [quiet](qu
 | [review.md](review.md) | What a change makes possible, the one-screen review, and approving | built |
 | [page.md](page.md) | The review as a page in the browser | built |
 | [quiet.md](quiet.md) | What waits, what is frozen, the summary and the list | built |
-| [reviewer.md](reviewer.md) | The AI reviewer, what it may let through, and tools for agents | designed. The tools for agents are built, without the verdict and `mcpstet_hold` |
+| [reviewer.md](reviewer.md) | The AI reviewer, what it may let through, and tools for agents | designed. Built: the AI check's opinion, and the tools for agents without `mcpstet_hold` |
 | [asking.md](asking.md) | A question in the app that opens the review | designed |
 | [calm.md](calm.md) | What the summary shows when no rule matched | built |
-| [checked.md](checked.md) | New releases that wait, and an AI check in place of routine reading | designed; the wait is built |
+| [checked.md](checked.md) | New releases that wait, and an AI check in place of routine reading | designed; the wait and the check's opinion are built |
 | [apps.md](apps.md) | Finding and protecting servers in Claude Code, Claude Desktop and Cursor | built, not tried by hand yet |
 | [evaluation.md](evaluation.md) | Measuring the review on real changes, and publishing the result | built and [published](../EVALUATION.md). Measuring the summary and the reviewer is designed |
 | [demo.md](demo.md) | `mcpstet demo` and the browser demo | built, except the page of the browser demo |

@@ -16,6 +16,7 @@ import (
 	"github.com/achuong10/mcpstet/internal/ability"
 	"github.com/achuong10/mcpstet/internal/catalog"
 	"github.com/achuong10/mcpstet/internal/diff"
+	"github.com/achuong10/mcpstet/internal/reviewer"
 	"github.com/achuong10/mcpstet/internal/risk"
 	"github.com/achuong10/mcpstet/internal/words"
 )
@@ -55,6 +56,8 @@ type Item struct {
 	frozen bool
 	// hidden counts hidden characters, and refs schemas that are elsewhere.
 	hidden, refs int
+	// opinion is what the AI check said, or nil.
+	opinion *reviewer.Answer
 	// source is what [Review.Cards] makes a card from.
 	source source
 }
@@ -150,6 +153,10 @@ type Subject struct {
 	// Held means that the guard holds these changes, so the dangerous ones are
 	// frozen.
 	Held bool
+	// Opinions are what the AI check said about these texts, and NoOpinion why
+	// it said nothing about one of them, or "".
+	Opinions  map[reviewer.Key]reviewer.Answer
+	NoOpinion string
 }
 
 // Titles of the items that are not about one tool.
@@ -183,7 +190,7 @@ func (s Subject) Review() (Review, error) {
 	if err != nil {
 		return Review{}, err
 	}
-	b := builder{first: r.First, allLoaders: s.Start != nil, held: s.Held, budget: new(words.Budget)}
+	b := builder{first: r.First, allLoaders: s.Start != nil, held: s.Held, said: s.Opinions, budget: new(words.Budget)}
 	_, err = render(func(w io.Writer) {
 		b.screen = w.(*screen)
 		if s.Start != nil {
@@ -196,6 +203,9 @@ func (s Subject) Review() (Review, error) {
 	}
 	r.Counts = b.counts
 	r.Items = b.items
+	if slices.ContainsFunc(r.Items, func(it Item) bool { _, read := it.key(); return read && it.opinion == nil }) {
+		r.NoOpinion = s.NoOpinion
+	}
 	for _, t := range results {
 		if t.old == nil {
 			r.Results.Added++
@@ -271,6 +281,7 @@ type builder struct {
 	allLoaders bool
 	// held means that what can be dangerous is frozen.
 	held   bool
+	said   map[reviewer.Key]reviewer.Answer
 	budget *words.Budget
 	counts diff.Counts
 	items  []Item
@@ -497,9 +508,18 @@ func (b *builder) finish(it Item, hidden, refs places, print func(printer)) {
 		it.rank = min(it.rank, l.Kind.Rank())
 	}
 	it.hidden, it.refs = hidden.total, refs.total
+	if key, read := it.key(); read {
+		if a, ok := b.said[key]; ok {
+			it.opinion = &a
+			if a.Raises() {
+				it.rank = min(it.rank, rankNotice)
+			}
+		}
+	}
 
 	start := b.Len()
 	p := b.printer()
+	it.printOpinion(p)
 	for _, f := range it.Findings {
 		fmt.Fprintf(p, "  %s%s\n", f.level(), f.What)
 		if f.Match == "" {

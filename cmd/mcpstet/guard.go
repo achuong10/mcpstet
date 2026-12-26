@@ -42,6 +42,10 @@ Usage:
   mcpstet guard off <server...>  Take the guard away (--all for every server)
   mcpstet guard agent on         Let your AI ask what is waiting and why
   mcpstet guard agent off        Take that away again
+  mcpstet guard check on [server...] [-- command...]
+                                 Let an AI say what it thinks of new texts
+  mcpstet guard check off [server...]
+                                 Turn that off again
 
 Options:
   --terminal           Review in the terminal, not in the browser (on, review)
@@ -79,6 +83,13 @@ Some servers list only a few tools that find and run others. The guard records
 the others when it first recognizes them in results, and holds them when they
 change.
 
+guard check on lets an AI read new and changed texts before you decide, and
+say if one asks for more than using the tool. It runs your Claude Code, or a
+program that you name after --, in an empty folder, so give it whole paths.
+The question is on its input, the answer belongs on its output, and the prompt
+and the form of an answer are in prompt.txt and schema.json next to it. It only gives an opinion: nothing is let through, and you still
+approve every change.
+
 guard agent on adds a small server called mcpstet to the settings of your apps.
 Your AI gets facts from it in fixed words, and cannot approve anything.
 
@@ -113,7 +124,7 @@ type guardInput struct {
 
 func (a app) guard(args []string) (int, error) {
 	if len(args) == 0 {
-		return 0, invalid(errors.New("guard needs on, off, update, review, status or agent; run mcpstet guard --help"))
+		return 0, invalid(errors.New("guard needs on, off, update, review, status, agent or check; run mcpstet guard --help"))
 	}
 	command, rest := args[0], args[1:]
 	switch command {
@@ -121,6 +132,8 @@ func (a app) guard(args []string) (int, error) {
 		return a.print([]byte(guardUsage), exitOK)
 	case "run":
 		return a.guardRun(rest)
+	case "check":
+		return a.guardCheck(rest)
 	case "on", "off", "update", "review", "status":
 	case "agent":
 		if len(rest) == 0 {
@@ -234,7 +247,7 @@ func (a app) guardRun(args []string) (int, error) {
 		return 0, invalid(errors.New("guard run is started by the client; run mcpstet guard on to set it up"))
 	}
 	code, err := guard.Proxy{
-		ID: g.ID, Command: command, Notify: !g.Quiet, NoLookup: g.NoLookup, AskDelay: a.askDelay,
+		ID: g.ID, Command: command, Notify: !g.Quiet, NoLookup: g.NoLookup, AskDelay: a.askDelay, CheckDelay: a.checkDelay,
 		Stdin: a.stdin, Stdout: a.stdout, Stderr: a.stderr,
 	}.Run()
 	switch {
@@ -1204,6 +1217,8 @@ type serverStatus struct {
 	ApprovedVersion string `json:"approvedVersion,omitzero"`
 	WaitingVersion  string `json:"waitingVersion,omitzero"`
 	Reason          string `json:"reason,omitzero"`
+	// AICheck are the lines of the AI check about what waits.
+	AICheck []string `json:"aiCheck,omitzero"`
 
 	place string
 	tools int
@@ -1233,6 +1248,9 @@ func (a app) guardStatus(c computer, in guardInput) (int, error) {
 			}
 			if status.State != stateOpen {
 				status.newVersions = newVersionsOf(s)
+			}
+			if status.State == stateWaiting || status.State == stateFrozen {
+				status.AICheck = opinionLines(status.ID)
 			}
 			list = append(list, status)
 		}
@@ -1280,6 +1298,9 @@ func (a app) guardStatus(c computer, in guardInput) (int, error) {
 			a.sayAgent(agent)
 		}
 	}
+	if line := checkStatus(); line != "" {
+		a.say("\n%s\n", display.Line(line))
+	}
 	if !c.config {
 		a.say("\nNot checked: plugin servers, claude.ai connectors, Claude Desktop extensions and other apps.\n")
 	}
@@ -1288,7 +1309,7 @@ func (a app) guardStatus(c computer, in guardInput) (int, error) {
 
 // details says what the state of a server means for the person.
 func (s serverStatus) details() []string {
-	lines := s.states()
+	lines := append(s.states(), s.AICheck...)
 	if s.State == stateOpen {
 		return lines
 	}
@@ -1361,6 +1382,50 @@ func statusOf(s configured) serverStatus {
 		status.State = stateProtected
 	}
 	return status
+}
+
+// opinionsOf returns what the AI check said about the texts that wait for a
+// server. It only reads.
+func opinionsOf(id string, state gate.State) guard.Opinions {
+	check, err := guard.ReadCheck()
+	if err != nil || !check.On(id) {
+		return guard.Opinions{}
+	}
+	store, err := guard.Open(id)
+	if err != nil {
+		return guard.Opinions{}
+	}
+	defer store.Close()
+	return store.Opinions(check, state)
+}
+
+// opinionLines is what the AI check said about what waits for a server.
+func opinionLines(id string) []string {
+	state, _, err := stateOf(id)
+	if err != nil {
+		return nil
+	}
+	candidate, err := state.Candidate()
+	if err != nil {
+		return nil
+	}
+	said := opinionsOf(id, state)
+	if len(said.Answers) == 0 && said.Problem == "" {
+		return nil
+	}
+	review, err := display.Subject{
+		Server: id, Approved: state.Approved, List: candidate, Held: true,
+		Results:  definitions(state.Found, state.Held.Definitions),
+		Opinions: said.Answers, NoOpinion: said.Problem,
+	}.Review()
+	if err != nil {
+		return nil
+	}
+	var lines []string
+	for _, s := range review.Opinions() {
+		lines = append(lines, s.Plain())
+	}
+	return lines
 }
 
 // stateOf returns what is approved and held for a server, and what the file

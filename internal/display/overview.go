@@ -27,6 +27,8 @@ type Review struct {
 	// Version is what the server says its version is, and Approved the one that
 	// was approved. Both have the form of [catalog.AllowedVersion], or are "".
 	Version, Approved string
+	// NoOpinion says why the AI check did not read one of the items, or is "".
+	NoOpinion string
 	// Color adds terminal colors.
 	Color bool
 }
@@ -358,9 +360,22 @@ func counted(n diff.Counts) string {
 	return strings.Join(parts, ", ")
 }
 
-// findings is the row that says what the rules found. It never says "safe",
-// since they only know some patterns.
+// findings says what the rules found, and then which items the AI check warns
+// about.
 func (o overview) findings() []line {
+	out := o.rulesFound()
+	if raised := o.which(func(i int) bool { return o.Items[i].raised() }); len(raised) > 0 {
+		f := newFlow(o.width, 0)
+		f.words("AI opinion: look at", 0)
+		f.numbers(raised, ".")
+		out = append(out, styled(styleYellow, f.done())...)
+	}
+	return out
+}
+
+// rulesFound is the row that says what the rules found. It never says "safe",
+// since they only know some patterns.
+func (o overview) rulesFound() []line {
 	high, others := 0, 0
 	for _, it := range o.Items {
 		for _, f := range it.Findings {
@@ -733,8 +748,9 @@ func (f *flow) names(names []string, gap int, before func(k int) string) (left i
 }
 
 // entry is what the overview shows about an item: findings with the same
-// meaning, or one line.
+// meaning, one line, or what the AI check says.
 type entry struct {
+	opinion string
 	finding *Finding
 	places  int
 	line    *ability.Line
@@ -755,6 +771,9 @@ func (o overview) list(i int) []entry {
 			continue
 		}
 		out = append(out, entry{finding: f, places: 1})
+	}
+	if it.raised() {
+		out = append(out, entry{opinion: it.opinionSays()})
 	}
 	for k := range it.Lines {
 		out = append(out, entry{line: &it.Lines[k]})
@@ -778,6 +797,10 @@ func (o overview) drawEntry(e entry, most int) (rows []line, whole bool) {
 		}
 		whole = f.ability(*e.line, most) && len(e.line.Whole) == 0
 		return styled("", f.done()), whole
+	}
+	if e.opinion != "" {
+		f.words(e.opinion, 0)
+		return styled(styleYellow, f.done()), true
 	}
 	f.words(e.finding.level()+e.finding.What, 0)
 	if e.places > 1 {

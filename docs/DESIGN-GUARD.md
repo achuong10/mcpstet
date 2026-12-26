@@ -303,10 +303,12 @@ Everything is in `<home>/.mcpstet/guard/<id>/`. Folders are created with mode 07
 | `guard status` | `--app`, `--config`, `--json` | Never |
 | `guard agent on` | `--app`, `--text` | Client settings: an entry called `mcpstet` |
 | `guard agent off` | `--app` | Client settings |
-| `guard run` | `--id`, `--shared <sha256>`, `--no-notify`, `--no-lookup`, `--` | Held changes, a start date that is missing or that a security fix moves, and what npm said. Used by the client, not by people |
+| `guard check on [server...]` | `-- <command>` | The settings of the [AI check](v0.2/reviewer.md#how-it-runs), which lets nothing through |
+| `guard check off [server...]` | none | The same settings |
+| `guard run` | `--id`, `--shared <sha256>`, `--no-notify`, `--no-lookup`, `--` | Held changes, a start date that is missing or that a security fix moves, and what npm said. With the AI check on, also its opinions. Used by the client, not by people |
 | `mcp` | `--text`, `--new-list` | Never. [Tools for the user's agent](v0.2/reviewer.md#tools-for-the-users-agent-built-without-the-verdict-and-mcpstet_hold). Used by the client, not by people |
 
-`guard on`, `guard review` and `guard agent on` need an interactive terminal, and no option skips the question. The review itself opens [in the browser](v0.2/page.md#when-the-page-opens), or in the terminal with `--terminal`. `guard off` without a server or `--all` is an error.
+`guard on`, `guard review`, `guard agent on` and `guard check on` need an interactive terminal, and no option skips the question. The review itself opens [in the browser](v0.2/page.md#when-the-page-opens), or in the terminal with `--terminal`. `guard off` without a server or `--all` is an error.
 
 Exit codes keep their [current meanings](DESIGN.md#command-contract). `guard status` exits 1 when something waits or is frozen. `guard run` exits 3 when the server cannot start, and otherwise with the server's own code.
 

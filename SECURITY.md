@@ -26,6 +26,8 @@ These are security bugs:
   with a change that only waits do reach the server, and that is intended. For tools that a server shows only in results,
   this means a changed or dangerous definition in a form the
   [design](docs/DESIGN-GUARD.md#tools-behind-other-tools-built) says is recognized.
+- With the AI check on, a text of a server makes it approve or lower a level, or gets words
+  that the server wrote shown as MCPstet's own. A wrong opinion is not a bug: it can be fooled.
 - `mcpstet guard` changes a part of the client's settings other than the entries of the
   servers you chose.
 - An export that is within the size limits makes MCPstet hang or use excessive memory.
