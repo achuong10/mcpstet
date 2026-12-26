@@ -1228,6 +1228,9 @@ type serverStatus struct {
 	since time.Time
 	// full means that later tools in results are not recorded.
 	full bool
+	// Checked counts the tools that the client has because the AI check let
+	// them through, and nobody approved.
+	Checked int `json:"checked,omitzero"`
 }
 
 const (
@@ -1310,6 +1313,9 @@ func (a app) guardStatus(c computer, in guardInput) (int, error) {
 // details says what the state of a server means for the person.
 func (s serverStatus) details() []string {
 	lines := append(s.states(), s.AICheck...)
+	if s.ID != "" && offDamaged(s.ID) {
+		lines = append(lines, "off.json is damaged, so your AI gets only what you approved; delete it to go on")
+	}
 	if s.State == stateOpen {
 		return lines
 	}
@@ -1320,7 +1326,11 @@ func (s serverStatus) states() []string {
 	var lines []string
 	switch s.State {
 	case stateProtected:
-		lines = append(lines, plural(s.tools, "approved tool"))
+		what := plural(s.tools, "approved tool")
+		if s.Checked > 0 {
+			what += fmt.Sprintf(", and %d that an AI checked", s.Checked)
+		}
+		lines = append(lines, what)
 		if s.Partly {
 			lines = append(lines, "it can offer tools that MCPstet cannot list")
 		}
@@ -1373,6 +1383,7 @@ func statusOf(s configured) serverStatus {
 	status.ApprovedVersion, status.WaitingVersion, status.since = state.Approved.Version, held.Version(), held.Since()
 	status.Partly = risk.Loaders(state.Approved) != nil
 	status.SeenNotReviewed, status.full = len(notReviewed(state.Found)), gate.Full(state.Found)
+	status.Checked = len(state.LetThrough().Tools)
 	switch {
 	case status.Frozen > 0:
 		status.State, status.Reason = stateFrozen, ""
@@ -1382,6 +1393,59 @@ func statusOf(s configured) serverStatus {
 		status.State = stateProtected
 	}
 	return status
+}
+
+// deciding reports whether the AI check may let texts through for some server.
+func deciding() bool {
+	check, err := guard.ReadCheck()
+	return err == nil && check.Decides && !check.Off()
+}
+
+// holdBack turns off a tool of a server, or its instructions if tool is "", if
+// the AI check let it through or could. It can only take back.
+func holdBack(id, tool string) (bool, error) {
+	check, err := guard.ReadCheck()
+	if err != nil || !check.On(id) || !check.Decides {
+		return false, err
+	}
+	state, _, err := stateOf(id)
+	if err != nil {
+		return false, err
+	}
+	var there bool
+	var tools []string
+	if tool == "" {
+		there = state.Off.Instructions || state.LetThrough().Instructions != nil || state.Held.Instructions != nil
+	} else {
+		let := slices.ContainsFunc(state.LetThrough().Tools, func(t catalog.Tool) bool { return t.Name == tool })
+		waits, _ := state.Waits(tool)
+		there, tools = let || waits || slices.Contains(state.Off.Tools, tool), []string{tool}
+	}
+	if !there {
+		return false, nil
+	}
+	store, err := guard.Open(id)
+	if err != nil {
+		return false, err
+	}
+	defer store.Close()
+	return true, store.TurnOff(tools, tool == "")
+}
+
+// offDamaged reports whether what was turned off cannot be read, which matters
+// only while the AI check may let texts through.
+func offDamaged(id string) bool {
+	check, err := guard.ReadCheck()
+	if err != nil || !check.On(id) || !check.Decides {
+		return false
+	}
+	store, err := guard.Open(id)
+	if err != nil {
+		return false
+	}
+	defer store.Close()
+	_, err = store.Off()
+	return err != nil
 }
 
 // opinionsOf returns what the AI check said about the texts that wait for a
@@ -1416,7 +1480,7 @@ func opinionLines(id string) []string {
 	review, err := display.Subject{
 		Server: id, Approved: state.Approved, List: candidate, Held: true,
 		Results:  definitions(state.Found, state.Held.Definitions),
-		Opinions: said.Answers, NoOpinion: said.Problem,
+		Opinions: said.Answers, NoOpinion: said.Problem, Decides: decidesFor(id),
 	}.Review()
 	if err != nil {
 		return nil
@@ -1445,6 +1509,10 @@ func stateOf(id string) (state gate.State, held guard.Held, err error) {
 	state.Held = held.Held
 	state.Found, err = store.Found()
 	state.Held.Definitions = state.Waiting()
+	if state = store.Passed(state); state.Passing() {
+		// What was let through or turned off does not wait for the person.
+		state.Held = state.Left()
+	}
 	return state, held, err
 }
 

@@ -486,16 +486,7 @@ func (s *Store) undecided(approved *catalog.Catalog) (gate.Held, times, error) {
 	if err != nil {
 		return gate.Held{}, times{}, err
 	}
-	var left gate.Held
-	for _, part := range (gate.State{Approved: approved, Held: held.Held, Found: found}).Parts() {
-		left.Tools = append(left.Tools, part.Tools...)
-		left.Definitions = append(left.Definitions, part.Definitions...)
-		if part.Instructions != nil {
-			left.Instructions = part.Instructions
-		}
-	}
-	slices.SortFunc(left.Tools, func(a, b catalog.Tool) int { return strings.Compare(a.Name, b.Name) })
-	return left, held.times, nil
+	return (gate.State{Approved: approved, Held: held.Held, Found: found}).Left(), held.times, nil
 }
 
 // Since is when the oldest of the held changes was first seen, or zero if

@@ -16,8 +16,10 @@ const (
 	GuardReview Command = "guard review"
 	// GuardSeen is guard review --seen.
 	GuardSeen Command = "guard review --seen"
-	Snapshot  Command = "snapshot"
-	Approve   Command = "approve"
+	// GuardPassed is guard review of what only the AI check let through.
+	GuardPassed Command = "guard review of what an AI checked"
+	Snapshot    Command = "snapshot"
+	Approve     Command = "approve"
 )
 
 // About is what a review does not know.
@@ -29,6 +31,9 @@ type About struct {
 	Number, Of int
 	// Notes are what the terminal says outside of the review.
 	Notes []display.Note
+	// Old means that GuardPassed is about changed texts, which have approved
+	// ones to go back to.
+	Old bool
 }
 
 // content is a review as the page gets it.
@@ -60,6 +65,8 @@ type content struct {
 	NeedsName bool   `json:"needsName"`
 	// All is what the typed name approves.
 	All string `json:"all"`
+	// Off is the button that turns off what the review is about, or "".
+	Off string `json:"off"`
 }
 
 // answer is what the summary says to one question.
@@ -206,6 +213,18 @@ func describe(r display.Review, about About) content {
 	}
 	if slices.ContainsFunc(r.Items, display.Item.Frozen) {
 		c.No = "Keep it frozen"
+	}
+	if about.Command == GuardPassed {
+		c.Label, c.NeedsName = "Checked by an AI, not by you", false
+		c.Yes, c.No, c.Off = "Approve", "Leave it on", "Turn off"
+		if about.Old {
+			c.Off = "Use the old one"
+		}
+		if count > 1 {
+			c.No = "Leave them on"
+		}
+		c.Main = "no"
+		return c
 	}
 	switch {
 	case c.NeedsName:

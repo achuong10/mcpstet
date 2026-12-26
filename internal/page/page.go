@@ -99,6 +99,9 @@ type review struct {
 	// decided is closed after approved is set.
 	decided  chan struct{}
 	approved bool
+	// off means that the review offers to turn something off, and turned that
+	// the person did.
+	off, turned bool
 	// list is set if this is a list to pick from, and choice is the pick.
 	list   *List
 	choice Choice
@@ -167,6 +170,9 @@ func (p *Page) set(kind, review string, m Message) {
 	p.wake()
 }
 
+// ErrOff means that the person chose to turn off what the review is about.
+var ErrOff = errors.New("turned off")
+
 // Ask shows a review and waits for the decision. If ctx ends first, the page
 // can no longer decide, and Ask returns its error.
 func (p *Page) Ask(ctx context.Context, r display.Review, about About) (approved bool, err error) {
@@ -175,7 +181,7 @@ func (p *Page) Ask(ctx context.Context, r display.Review, about About) (approved
 	if err != nil {
 		return false, err
 	}
-	w := &review{id: secret(), ctx: ctx, body: body, decided: make(chan struct{})}
+	w := &review{id: secret(), ctx: ctx, body: body, decided: make(chan struct{}), off: c.Off != ""}
 	if c.NeedsName {
 		w.name = r.Server
 	}
@@ -204,6 +210,9 @@ func (p *Page) Ask(ctx context.Context, r display.Review, about About) (approved
 	}
 	if p.twice {
 		return false, ErrTwice
+	}
+	if w.turned {
+		return false, ErrOff
 	}
 	return w.approved, nil
 }
@@ -452,6 +461,8 @@ func (p *Page) decide(w http.ResponseWriter, r *http.Request) {
 		Review  string `json:"review"`
 		Approve bool   `json:"approve"`
 		Name    string `json:"name"`
+		// Off is the third button, which only some reviews have.
+		Off bool `json:"off"`
 	}
 	if !read(w, r, &in) {
 		return
@@ -466,11 +477,14 @@ func (p *Page) decide(w http.ResponseWriter, r *http.Request) {
 	case now == nil || now.list != nil || !same(in.Review, now.id) || now.done() || now.ctx.Err() != nil:
 		refuse(w, http.StatusConflict, "over")
 		return
+	case in.Off && (!now.off || in.Approve):
+		refuse(w, http.StatusBadRequest, "unreadable")
+		return
 	case in.Approve && now.name != "" && in.Name != now.name:
 		refuse(w, http.StatusForbidden, "name")
 		return
 	}
-	now.approved = in.Approve
+	now.approved, now.turned = in.Approve, in.Off
 	close(now.decided)
 	p.set("wait", "", Message{})
 	write(w, struct{}{})
@@ -488,6 +502,8 @@ func (p *Page) pick(w http.ResponseWriter, r *http.Request) {
 		All []Pick `json:"all"`
 		// Update is the version to take now.
 		Update *Pick `json:"update"`
+		// Turn is the row to turn off or on.
+		Turn *Pick `json:"turn"`
 	}
 	if !read(w, r, &in) {
 		return
@@ -504,9 +520,16 @@ func (p *Page) pick(w http.ResponseWriter, r *http.Request) {
 	}
 	var choice Choice
 	switch {
-	case in.Look != nil && in.All != nil, in.Update != nil && (in.Look != nil || in.All != nil):
+	case in.Look != nil && in.All != nil, in.Update != nil && (in.Look != nil || in.All != nil),
+		in.Turn != nil && (in.Look != nil || in.All != nil || in.Update != nil):
 		refuse(w, http.StatusBadRequest, "unreadable")
 		return
+	case in.Turn != nil:
+		if !now.list.turns(*in.Turn) {
+			refuse(w, http.StatusConflict, "version")
+			return
+		}
+		choice.Turn = in.Turn.Row
 	case in.Update != nil:
 		if !now.list.waits(*in.Update) {
 			refuse(w, http.StatusConflict, "version")

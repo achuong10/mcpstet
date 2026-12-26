@@ -3,6 +3,7 @@ package page
 import (
 	"context"
 	"encoding/json/v2"
+	"slices"
 
 	"github.com/alx-chuong/mcpstet/internal/display"
 )
@@ -14,6 +15,10 @@ type List struct {
 	// Groups are in order, the most urgent first. Only the last level, the one
 	// where nothing unusual was found, can be approved together.
 	Groups []Group `json:"groups"`
+	// Uses is what the AI has that only the AI check let through, and Off what
+	// was turned off. Neither needs anybody.
+	Uses []Checked `json:"uses"`
+	Off  []Checked `json:"off"`
 	// Versions are new versions of servers. They need nobody.
 	Versions []Version `json:"versions"`
 }
@@ -57,6 +62,16 @@ type Row struct {
 	Decided string `json:"decided"`
 }
 
+// Checked is a row about what the AI check let through, or about what was
+// turned off.
+type Checked struct {
+	Row
+	// Look is the button that shows it, or "" for none, and Turn the one that
+	// turns it off or on. Both are fixed words.
+	Look string `json:"look"`
+	Turn string `json:"turn"`
+}
+
 // Pick names a row as the page showed it.
 type Pick struct {
 	Row     string `json:"row"`
@@ -72,6 +87,8 @@ type Choice struct {
 	All []string
 	// Update is the version to take now.
 	Update string
+	// Turn is the row to turn off or on.
+	Turn string
 }
 
 // NewRow makes a row from the sentence that stands for it.
@@ -87,6 +104,12 @@ func (l *List) offer() {
 	}
 	if l.Versions == nil {
 		l.Versions = []Version{}
+	}
+	if l.Uses == nil {
+		l.Uses = []Checked{}
+	}
+	if l.Off == nil {
+		l.Off = []Checked{}
 	}
 	for i := range l.Groups {
 		g := &l.Groups[i]
@@ -143,13 +166,28 @@ func (p *Page) Choose(ctx context.Context, l List) (Choice, error) {
 }
 
 // open reports whether the list has this row, with this version and without a
-// decision.
+// decision, to look at.
 func (l *List) open(pick Pick) bool {
 	for _, g := range l.Groups {
 		for _, r := range g.Rows {
 			if same(r.ID, pick.Row) {
 				return r.Decided == "" && same(r.Version, pick.Version)
 			}
+		}
+	}
+	for _, r := range l.Uses {
+		if same(r.ID, pick.Row) {
+			return r.Look != "" && r.Decided == "" && same(r.Version, pick.Version)
+		}
+	}
+	return false
+}
+
+// turns reports whether the list offers to turn this row off or on.
+func (l *List) turns(pick Pick) bool {
+	for _, r := range slices.Concat(l.Uses, l.Off) {
+		if same(r.ID, pick.Row) {
+			return r.Turn != "" && r.Decided == "" && same(r.Version, pick.Version)
 		}
 	}
 	return false

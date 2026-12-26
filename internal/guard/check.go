@@ -1,8 +1,8 @@
 package guard
 
 // The AI check: a program that the user chose reads the texts that no person
-// approved, and answers in fixed codes. It only gives an opinion. Nothing here
-// approves or lets anything through.
+// approved, and answers in fixed codes. It gives an opinion, and lets texts
+// through if the user said yes to that. Nothing here approves anything.
 
 import (
 	"bytes"
@@ -46,8 +46,6 @@ const (
 	checkPrefix = "mcpstet-check-"
 	// answerTool carries the answer in Claude Code. It does nothing else.
 	answerTool = "StructuredOutput"
-	// maxWarned is how many warnings about a server are kept. The oldest go.
-	maxWarned = 1000
 )
 
 // Tests shorten these.
@@ -68,7 +66,15 @@ type Check struct {
 	// All means on for every server, and Servers has the exceptions.
 	All     bool            `json:"all"`
 	Servers map[string]bool `json:"servers,omitzero"`
+	// Decides means that the user said yes to a check that lets texts through.
+	// No command sets it yet, and it counts only where MayDecide is set.
+	Decides bool `json:"decides,omitzero"`
 }
+
+// MayDecide lets a check decide. Only tests set it: no build does before the
+// check was measured and a user can say yes to it, so that also a settings file
+// written by hand lets nothing through.
+var MayDecide bool
 
 // Set reports whether a program is named.
 func (c Check) Set() bool { return c.Claude != "" || len(c.Command) > 0 }
@@ -145,6 +151,7 @@ func ReadCheck() (Check, error) {
 	if err := jsonv2.Unmarshal(raw, &doc, jsonv2.RejectUnknownMembers(true)); err != nil || doc.FormatVersion != checkFormat || (doc.Claude != "") == (len(doc.Command) > 0) {
 		return Check{}, fmt.Errorf("%s is damaged; run mcpstet guard check on or off", checkFile)
 	}
+	doc.Check.Decides = doc.Check.Decides && MayDecide
 	return doc.Check, nil
 }
 
@@ -218,6 +225,9 @@ func (p problem) text() string {
 	return ""
 }
 
+// maxWarned is how many warnings about a server are kept. The oldest go.
+var maxWarned = 1000
+
 type opinionsDocument struct {
 	FormatVersion int    `json:"formatVersion"`
 	Server        string `json:"server"`
@@ -233,6 +243,15 @@ type opinionsDocument struct {
 	Problem problem   `json:"problem,omitzero"`
 	// About says which program and texts Problem is about.
 	About string `json:"about,omitzero"`
+	// Decided is the mark of the texts that were last read by a check that may
+	// decide. The same combination is not asked again.
+	Decided string `json:"decided,omitzero"`
+	// Let and LetInstructions are what was let through, with the definitions,
+	// because the server may no longer send them. Stopped are the texts that
+	// only a person can end the wait of.
+	Let             []letText `json:"let,omitzero"`
+	LetInstructions *letText  `json:"letInstructions,omitzero"`
+	Stopped         []textID  `json:"stopped,omitzero"`
 }
 
 // opinions reads what was said before. A damaged file counts as none, and the
@@ -240,7 +259,7 @@ type opinionsDocument struct {
 func (s *Store) opinions() opinionsDocument {
 	none := opinionsDocument{FormatVersion: opinionsFormat, Server: s.id}
 	raw, err := s.raw(opinionsFile)
-	if err != nil || raw == nil {
+	if err != nil || raw == nil || catalog.CheckDepth(raw, maxFileDepth) != nil {
 		return none
 	}
 	var doc opinionsDocument
@@ -264,55 +283,35 @@ func (s *Store) changeOpinions(change func(*opinionsDocument) bool) (bool, error
 	if !change(&doc) {
 		return false, nil
 	}
+	return true, s.saveOpinions(doc)
+}
+
+// saveOpinions writes opinions.json. The caller has the lock.
+func (s *Store) saveOpinions(doc opinionsDocument) error {
 	data, err := display.Marshal(doc, baseline.MaxBytes)
 	if err != nil {
-		return false, err
+		return err
 	}
-	return true, s.write(opinionsFile, data, nil)
+	return s.write(opinionsFile, data, nil)
 }
 
-func fingerprintOf(text []byte) string {
-	if text == nil {
-		return ""
-	}
-	sum := sha256.Sum256(text)
-	return hex.EncodeToString(sum[:])
-}
-
-// checkQuestion collects the texts of a server that wait, and what identifies each.
-// Definitions from results are not part of it.
-func checkQuestion(state gate.State) (reviewer.Question, []opinion) {
-	var q reviewer.Question
+// checkQuestion collects the texts of a server that no person approved, what
+// waits and what was let through, and what identifies each. Definitions from
+// results are not part of it.
+func checkQuestion(state gate.State) (reviewer.Question, []gate.Text, []opinion) {
+	texts := state.Unapproved()
+	q := reviewer.Question{Others: []string{}}
 	var about []opinion
-	var tools []catalog.Tool
-	for _, part := range state.Parts() {
-		if i := part.Instructions; i != nil && i.Text != nil {
-			approved := state.Approved.Instructions
-			q.Items = append(q.Items, reviewer.Item{Key: reviewer.Key{Instructions: true}, Approved: approved, New: i.Text})
-			about = append(about, opinion{Instructions: true, Approved: fingerprintOf(approved), New: fingerprintOf(i.Text)})
-		}
-		tools = append(tools, part.Tools...)
+	for _, t := range texts {
+		q.Items = append(q.Items, reviewer.Item{Key: reviewer.Key{Instructions: t.Instructions, Name: t.Name}, Approved: t.Approved, New: t.New})
+		about = append(about, opinion{Instructions: t.Instructions, Name: t.Name, Approved: t.Over, New: t.Is})
 	}
-	slices.SortFunc(tools, func(a, b catalog.Tool) int { return strings.Compare(a.Name, b.Name) })
-	named := func(name string) func(catalog.Tool) bool {
-		return func(t catalog.Tool) bool { return t.Name == name }
-	}
-	approved := state.Approved.Tools
-	for _, t := range tools {
-		it := reviewer.Item{Key: reviewer.Key{Name: t.Name}, New: t.Definition}
-		o := opinion{Name: t.Name, New: t.Fingerprint}
-		if i := slices.IndexFunc(approved, named(t.Name)); i >= 0 {
-			it.Approved, o.Approved = approved[i].Definition, approved[i].Fingerprint
-		}
-		q.Items, about = append(q.Items, it), append(about, o)
-	}
-	q.Others = []string{}
-	for _, t := range approved {
-		if !slices.ContainsFunc(tools, named(t.Name)) {
+	for _, t := range state.Approved.Tools {
+		if !slices.ContainsFunc(texts, func(x gate.Text) bool { return !x.Instructions && x.Name == t.Name }) {
 			q.Others = append(q.Others, t.Name)
 		}
 	}
-	return q, about
+	return q, texts, about
 }
 
 // covers reports whether the last answer was about all of these.
@@ -320,7 +319,8 @@ func (d opinionsDocument) covers(program string, about []opinion) bool {
 	return d.Program == program && !slices.ContainsFunc(about, func(a opinion) bool { return !slices.ContainsFunc(d.Items, a.same) })
 }
 
-// markOf stands for one question to one program.
+// markOf stands for one question to one program. It leaves out whether a text is
+// in use: one that was let through is the same one as before.
 func markOf(program string, about []opinion) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "%s", program)
@@ -333,6 +333,9 @@ func markOf(program string, about []opinion) string {
 // Opinions is what the AI check said about the texts of a server that wait.
 type Opinions struct {
 	Answers map[reviewer.Key]reviewer.Answer
+	// Stopped are the texts that the check stopped before and has no warning
+	// about. Only a person ends their wait.
+	Stopped map[reviewer.Key]bool
 	// Problem says why a text has no opinion, or is "".
 	Problem string
 	// Last is when it last answered, or zero.
@@ -347,16 +350,21 @@ func (s *Store) Opinions(c Check, state gate.State) Opinions {
 	if !c.On(s.id) {
 		return out
 	}
-	q, about := checkQuestion(state)
-	if len(about) == 0 {
+	q, texts, about := checkQuestion(state)
+	if !slices.ContainsFunc(texts, func(t gate.Text) bool { return !t.InUse }) {
 		return out
 	}
 	doc := s.opinions()
 	program := c.program()
 	out.Last, out.Answers = doc.Answered, map[reviewer.Key]reviewer.Answer{}
 	covered := doc.covers(program, about)
+	answered, waiting := 0, 0
 	for i, a := range about {
 		var answer reviewer.Answer
+		if texts[i].InUse {
+			continue
+		}
+		waiting++
 		if doc.Program != program {
 			continue
 		} else if j := slices.IndexFunc(doc.Warned, a.same); j >= 0 {
@@ -369,9 +377,25 @@ func (s *Store) Opinions(c Check, state gate.State) Opinions {
 		// Only pieces that are in the text, whatever the file says.
 		answer.Quotes = reviewer.Found(q.Items[i].New, answer.Quotes)
 		out.Answers[q.Items[i].Key] = answer
+		answered++
+	}
+	if c.Decides {
+		for i, a := range about {
+			key := q.Items[i].Key
+			if said, ok := out.Answers[key]; texts[i].InUse || ok && said.Raises() ||
+				len(doc.Stopped) < maxStopped && len(doc.Let) < maxRecords && !slices.Contains(doc.Stopped, idOf(a)) {
+				continue
+			}
+			// Nothing says that it is fine, whatever a later run found.
+			delete(out.Answers, key)
+			if out.Stopped == nil {
+				out.Stopped = map[reviewer.Key]bool{}
+			}
+			out.Stopped[key] = true
+		}
 	}
 	// A reason is shown only while it is true of what waits now.
-	if len(out.Answers) < len(about) && doc.About == markOf(program, about) &&
+	if answered < waiting && doc.About == markOf(program, about) &&
 		(doc.Problem != problemLimit || len(recentRuns(doc.Runs, time.Now())) >= maxRuns) {
 		out.Problem = doc.Problem.text()
 	}
@@ -392,20 +416,34 @@ func (s *Store) LastCheck() time.Time {
 	return d.Answered
 }
 
-// runCheck asks about what waits for a server, if something was not read yet.
-// tried is the question that failed before in this session, which is not asked
+// runCheck asks about what waits for a server, if something was not read yet,
+// and if the check may decide, lets through what the answer allows. tried is the question that failed before in this session, which is not asked
 // again. It returns that of a failure, and what failed, or "".
 func (s *Store) runCheck(ctx context.Context, c Check, tried string) (string, problem) {
 	state, _, err := load(s)
 	if err != nil {
 		return tried, ""
 	}
-	q, about := checkQuestion(state)
+	q, texts, about := checkQuestion(state)
 	program := c.program()
-	if len(about) == 0 || s.opinions().covers(program, about) {
+	if !slices.ContainsFunc(texts, func(t gate.Text) bool { return !t.InUse }) {
 		return tried, ""
 	}
 	mark := markOf(program, about)
+	// An answer settles it, unless a text could still pass that was not read
+	// with exactly these.
+	settled := func(d opinionsDocument) bool {
+		open := c.Decides && d.Decided != mark && len(d.Stopped) < maxStopped && len(d.Let) < maxRecords
+		for i, t := range texts {
+			if open && !t.InUse && state.MayPass(t) && !slices.Contains(d.Stopped, idOf(about[i])) {
+				return false
+			}
+		}
+		return d.covers(program, about)
+	}
+	if settled(s.opinions()) {
+		return tried, ""
+	}
 	if mark == tried {
 		return tried, ""
 	}
@@ -440,7 +478,7 @@ func (s *Store) runCheck(ctx context.Context, c Check, tried string) (string, pr
 	// Count it before it runs, so that a session that ends cannot run without end.
 	now, limited := time.Now().UTC().Truncate(time.Second), false
 	mine, err := s.changeOpinions(func(d *opinionsDocument) bool {
-		if d.covers(program, about) {
+		if settled(*d) {
 			// Another session was first.
 			return false
 		}
@@ -480,6 +518,18 @@ func (s *Store) runCheck(ctx context.Context, c Check, tried string) (string, pr
 		for i := range items {
 			items[i].Answer = answers[i]
 			j := slices.IndexFunc(d.Warned, items[i].same)
+			if texts[i].InUse {
+				// It stays in use, and what was said is shown. It stops the
+				// others of this run only, not all that come later.
+				switch {
+				case !answers[i].Raises():
+				case j >= 0:
+					d.Warned[j].Answer = d.Warned[j].Answer.And(answers[i])
+				default:
+					d.Warned = append(d.Warned, items[i])
+				}
+				continue
+			}
 			switch {
 			case j >= 0:
 				// Asking again takes nothing of a warning away, and can add to it.
@@ -492,10 +542,24 @@ func (s *Store) runCheck(ctx context.Context, c Check, tried string) (string, pr
 			}
 		}
 		if over := len(d.Warned) - maxWarned; over > 0 {
-			d.Warned = d.Warned[over:]
+			// A warning about a text in use has no other record, so it stays.
+			var inUse []opinion
+			for i, t := range texts {
+				if t.InUse {
+					inUse = append(inUse, about[i])
+				}
+			}
+			d.Warned = slices.DeleteFunc(d.Warned, func(w opinion) bool {
+				if over == 0 || slices.ContainsFunc(inUse, w.same) {
+					return false
+				}
+				over--
+				return true
+			})
 		}
 		d.Program, d.Answered, d.Items = program, time.Now().UTC().Truncate(time.Second), items
-		d.Problem, d.About = "", ""
+		d.Problem, d.About, d.Decided = "", "", ""
+		s.pass(d, mark, texts, items)
 		return true
 	})
 	return tried, ""

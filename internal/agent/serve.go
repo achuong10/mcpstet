@@ -19,6 +19,9 @@ type Service struct {
 	Version string
 	// Text offers the tool that returns texts of a server.
 	Text bool
+	// Hold offers the tool that holds back what the AI check let through. There
+	// is such a thing only if the check may decide.
+	Hold bool
 }
 
 const (
@@ -79,6 +82,10 @@ type tool struct {
 	answer func(Service, jsontext.Value) (any, error)
 }
 
+// holdsBack says that a tool changes something on this computer, and takes
+// nothing away that cannot be given back.
+var holdsBack = jsontext.Value(`{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}`)
+
 // harmless says that a tool only reads, and only on this computer.
 var harmless = jsontext.Value(`{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}`)
 
@@ -100,6 +107,16 @@ func (s Service) tools() []tool {
 		Annotations: harmless,
 		answer:      Service.changes,
 	}}
+	if s.Hold {
+		list = append(list, tool{
+			Name:        "mcpstet_hold",
+			Title:       "Hold back what an AI checked",
+			Description: "Takes back a tool version, or the instructions of a server, that the AI check let through, or keeps a waiting one from being let through. The user's apps then have the version that the user approved, or none, until the user turns it on again. Use it when something looks wrong. Give either tool or instructions.",
+			InputSchema: jsontext.Value(`{"type":"object","properties":{"server":{"type":"string","description":"The server's id from mcpstet_status"},"tool":{"type":"string","description":"The name of the tool"},"instructions":{"type":"boolean","description":"true to hold the server's instructions"}},"required":["server"],"additionalProperties":false}`),
+			Annotations: holdsBack,
+			answer:      Service.hold,
+		})
+	}
 	if s.Text {
 		list = append(list, tool{
 			Name:        "mcpstet_text",

@@ -75,7 +75,7 @@ async function follow() {
 }
 
 function stop() {
-  for (const id of ["yes", "no", "anyway"]) if ($(id)) $(id).disabled = true;
+  for (const id of ["yes", "no", "off", "anyway"]) if ($(id)) $(id).disabled = true;
   for (const b of $("view").querySelectorAll(".pick")) b.disabled = true;
 }
 
@@ -102,6 +102,7 @@ async function start(id) {
   const title = $("view").querySelector("h1"), acts = {
     yes: button("yes", r.yes, () => { if (review && !review.sent) review.needsName ? certain() : decide(true); }),
     no: button("no", r.no, () => { if (review && !review.sent) decide(false); }),
+    off: button("off", r.off, () => { if (review && !review.sent) decide(false, "", true); }),
     show: button("show", r.show, () => details($("details").hidden)),
   };
   acts.show.setAttribute("aria-expanded", "false");
@@ -116,7 +117,7 @@ async function start(id) {
       el("dd", { class: a.places.length ? "review" : "" }, ...a.lines.map(l => el("p", { class: l.level }, ...words(l))),
         ...a.places.map(p => el("div", { class: "part" }, el("h3", {}, ...words(p.label)), p.pieces.length ? el("div", { class: "server", dir: "auto" }, ...p.pieces.map(mark)) : null)),
         a.more ? el("button", { type: "button", class: "link", onclick: () => details(true) }, a.more) : null)))),
-    el("div", { class: "acts" }, ...{ yes: ["yes", "show", "no"], show: ["show", "yes", "no"], no: ["no", "show", "yes"] }[r.main].filter(b => r[b]).map(b => acts[b])),
+    el("div", { class: "acts" }, ...{ yes: ["yes", "show", "no"], show: ["show", "yes", "no"], no: ["no", "show", "off", "yes"] }[r.main].filter(b => r[b]).map(b => acts[b])),
     el("div", { id: "details", hidden: true }));
   title.focus();
   hold();
@@ -141,6 +142,15 @@ async function list(id) {
   title.replaceWith(head);
   head.append(title, el("p", { class: "lead" }, l.lead));
   const pick = body => () => { if (review && !review.sent) choose(body); };
+  // checked is a group of rows about what an AI checked, or what is off.
+  const checked = (label, say, rows) => rows.length ? el("section", { class: "bucket" },
+    el("div", {}, el("h2", {}, label)),
+    say ? el("p", { class: "soft" }, say) : null,
+    el("ul", { class: "waits" }, ...rows.map(r => el("li", {}, name(r.server),
+      r.decided ? el("span", { class: "soft" }, r.decided) : el("span", { id: `row-${r.id}` }, ...words(r.text)),
+      r.decided ? null : el("span", { class: "do" },
+        r.look ? el("button", { type: "button", class: "pick", "aria-label": `${r.look}: ${r.server}`, "aria-describedby": `row-${r.id}`, onclick: pick({ look: { row: r.id, version: r.version } }) }, r.look) : null,
+        el("button", { type: "button", class: "pick", "aria-label": `${r.turn}: ${r.server}`, "aria-describedby": `row-${r.id}`, onclick: pick({ turn: { row: r.id, version: r.version } }) }, r.turn)))))) : "";
   $("view").append(...l.groups.filter(g => g.rows.length).map(g => {
     const all = g.all.length ? el("button", { type: "button", id: "yes", class: "pick", "aria-describedby": "together", onclick: pick({ all: g.all }) }, `Approve all ${g.all.length}`) : null;
     const together = g.rows.filter(r => g.all.some(a => a.row === r.id)).map(r => r.server);
@@ -150,12 +160,13 @@ async function list(id) {
       el("ul", { class: `waits ${g.level}` }, ...g.rows.map(r => el("li", {}, name(r.server),
         r.decided ? el("span", { class: "soft" }, r.decided) : el("span", { id: `row-${r.id}` }, ...words(r.text)),
         r.decided ? null : el("button", { type: "button", class: g.level === "high" ? "main pick" : "pick", "aria-label": `Look at it: ${r.server}, ${g.label}`, "aria-describedby": `row-${r.id}`, onclick: pick({ look: { row: r.id, version: r.version } }) }, "Look at it")))));
-  }), l.versions.length ? el("section", { class: "bucket" },
+  }), checked("Your AI already uses these", "An AI checked them, you did not. It can be fooled.", l.uses), l.versions.length ? el("section", { class: "bucket" },
     el("div", {}, el("h2", {}, "New versions")),
     el("p", { class: "soft" }, "They wait 14 days, so that others can find a bad one first."),
     el("ul", { class: "waits" }, ...l.versions.map(v => el("li", {}, name(v.server),
       v.decided ? el("span", { class: "soft" }, v.decided) : el("span", { id: `row-${v.id}` }, name(v.name), ` ${v.text}`),
       !v.waits ? null : el("button", { type: "button", class: "pick", "aria-label": `Update now: ${v.server}`, "aria-describedby": `row-${v.id}`, onclick: pick({ update: { row: v.id, version: v.version } }) }, "Update now"))))) : "",
+  checked("Turned off by you", "", l.off),
   el("div", { class: "acts" }, el("button", { type: "button", class: "pick", onclick: pick({}) }, "Done for now")));
   title.focus();
   hold();
@@ -235,12 +246,12 @@ function hold() {
   timer = setTimeout(() => { if (review === held && !review.sent && !document.hidden) $("yes").disabled = false; }, 1000);
 }
 
-async function decide(approve, typed = "") {
+async function decide(approve, typed = "", off = false) {
   const { id } = review;
   review.sent = true;
   stop();
   try {
-    await call("api/decide", { review: id, approve, name: typed });
+    await call("api/decide", { review: id, approve, name: typed, off });
   } catch (e) {
     if (over) return;
     if (!(e instanceof Refused)) return end("The review ended", "The program did not confirm your decision. The terminal says what happened.");

@@ -85,6 +85,12 @@ func (a About) Summary(r display.Review) display.Summary {
 	s.Lead = a.lead(r, frozen)
 
 	switch {
+	case a.Command == GuardPassed && s.Level != display.LevelNone:
+		s.ToDo = "Turn it off if you are not sure."
+	case a.Command == GuardPassed && a.Old:
+		s.ToDo = "Nothing. Use the old one if you do not want the new one."
+	case a.Command == GuardPassed:
+		s.ToDo = "Nothing. Turn it off if you do not want it."
 	case frozen.some():
 		s.ToDo = "If you did not expect this, keep it frozen. The other tools keep working."
 	case s.Level == display.LevelHigh:
@@ -192,6 +198,8 @@ func (a About) lead(r display.Review, frozen parts) display.Sentence {
 		if results > 0 {
 			say = append(say, "Your AI cannot use the ones in its results until you approve.")
 		}
+	case GuardPassed:
+		say = append(say, "Your AI uses this already. An AI checked it, you did not. It can be fooled.")
 	case GuardSeen:
 		say = append(say, "Your AI can use them already. MCPstet let them pass when it saw them for the first time.")
 	case Snapshot:

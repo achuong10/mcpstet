@@ -140,6 +140,8 @@ func (a app) onPage(intro string, ask func(context.Context, *page.Page) error) (
 		switch {
 		case errors.Is(asked, page.ErrTwice):
 			return declined(asked)
+		case errors.Is(asked, page.ErrOff):
+			return asked
 		case asked != nil:
 			return failed(asked)
 		}

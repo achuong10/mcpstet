@@ -60,6 +60,7 @@ main { flex: 1; min-height: 0; overflow-y: auto; scroll-padding-block: 5.5rem 1r
 .waits.high { border: 2px solid var(--bad); }
 .waits li { display: grid; grid-template-columns: 8rem minmax(0, 1fr) auto; align-items: center; gap: .3rem 1rem; padding: .7rem 1.25rem; overflow-wrap: anywhere; }
 .waits li + li { border-top: 1px solid var(--line); }
+.waits .do { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .bucket { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; margin-top: .5rem; }
 .bucket > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
 .bucket h2 { font-size: .9rem; }
@@ -84,6 +85,7 @@ dialog .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .6
   .answers > div { grid-template-columns: minmax(0, 1fr); }
   .acts { gap: .4rem; }
   .waits li { grid-template-columns: minmax(0, 1fr); padding: .8rem 1rem; }
+  .waits .do { justify-content: flex-start; }
   .waits button { justify-self: start; }
   .acts button { flex: 1 1 auto; }
 }

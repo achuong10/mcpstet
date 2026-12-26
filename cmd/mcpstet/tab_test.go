@@ -20,6 +20,8 @@ type browser struct {
 	t *testing.T
 	// yes are the decisions in turn. After them it only looks.
 	yes []bool
+	// off are the reviews, counted from 1, whose Turn off button it presses.
+	off map[int]bool
 	// before runs before each decision, with the link and the review.
 	before func(link, review string)
 	// pick answers each list with what to send, or nil to send nothing.
@@ -134,7 +136,7 @@ func (b *browser) follow(link string) {
 				b.before(link, string(review))
 			}
 			if n <= len(b.yes) {
-				send(link, in.Session, "/api/decide", map[string]any{"review": now.Review, "approve": b.yes[n-1], "name": r.Server})
+				send(link, in.Session, "/api/decide", map[string]any{"review": now.Review, "approve": b.yes[n-1], "name": r.Server, "off": b.off[n]})
 			}
 		}
 	}

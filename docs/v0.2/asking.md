@@ -2,7 +2,7 @@
 
 Status: designed on 2026-12-24, revised the same day after an adversarial review, approved by the user on 2026-12-24. Nothing of it is built yet. To be built in [step 9d](slices.md#9d-asking-inside-the-app-build)
 Owns: [decisions](decisions.md) 48 and 49; code: `internal/agent`, `internal/guard`, `cmd/mcpstet`, `internal/page`
-Uses: [the tools for the user's agent](reviewer.md#tools-for-the-users-agent-built-without-the-verdict-and-mcpstet_hold), [the review page](page.md), [experiment 13](../DESIGN-GUARD.md#experiments)
+Uses: [the tools for the user's agent](reviewer.md#tools-for-the-users-agent-built), [the review page](page.md), [experiment 13](../DESIGN-GUARD.md#experiments)
 
 Today a person has to leave the app, open a terminal and run `mcpstet guard review`. With this, the agent can ask for the review. The app shows one question, and a yes opens the review page in the browser. The question never approves anything.
 

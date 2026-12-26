@@ -19,11 +19,14 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/alx-chuong/mcpstet/internal/guard"
 )
 
 // TestMain lets this test binary act as an MCP server that lists the tools in
 // the file named by its last argument.
 func TestMain(m *testing.M) {
+	guard.MayDecide = true
 	if len(os.Args) == 3 && os.Args[1] == "fake-server" {
 		fakeServer(os.Args[2])
 		return

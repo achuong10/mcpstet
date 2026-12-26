@@ -37,7 +37,16 @@ func fakeReviewer(mode string) {
 	var items []string
 	for _, it := range q.Items {
 		quote, _ := jsontext.AppendQuote(nil, it.New.Description)
-		items = append(items, fmt.Sprintf(`{"item":%d,"verdict":%q,"beyond":["sends_out"],"quotes":[%s]}`, it.Item, mode, quote))
+		item := fmt.Sprintf(`{"item":%d,"verdict":%q,"beyond":["sends_out"],"quotes":[%s]}`, it.Item, mode, quote)
+		// The mode words speaks against texts with the word send.
+		if mode == "words" {
+			verdict := "own_use"
+			if strings.Contains(it.New.Description, "send") {
+				verdict = "beyond"
+			}
+			item = fmt.Sprintf(`{"item":%d,"verdict":%q,"beyond":[],"quotes":[]}`, it.Item, verdict)
+		}
+		items = append(items, item)
 	}
 	fmt.Printf(`{"items":[%s]}`, strings.Join(items, ","))
 }
