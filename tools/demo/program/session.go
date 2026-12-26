@@ -124,7 +124,7 @@ func demoOpen(c demoChange) (*demoSession, demoGets, error) {
 		return fail("The settings", errors.New("they do not hold one server"))
 	}
 	server := settings.Servers[0]
-	if err := settings.Protect(server, "mcpstet", true); err != nil {
+	if err := settings.Protect(server, "mcpstet", clients.Options{Quiet: true}); err != nil {
 		return fail("The settings", err)
 	}
 	store, err := guard.Create(server.ID)
