@@ -18,7 +18,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
 )
 
 //go:embed data.json

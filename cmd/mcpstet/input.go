@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/achuong10/mcpstet/internal/baseline"
+	"github.com/alx-chuong/mcpstet/internal/baseline"
 )
 
 // input is the parsed command line of one command.

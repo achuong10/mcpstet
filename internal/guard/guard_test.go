@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/gate"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/gate"
 )
 
 const id = "tickets-3fa9c1d2"

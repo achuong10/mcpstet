@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
 )
 
 var update = flag.Bool("update", false, "write the saved output again")

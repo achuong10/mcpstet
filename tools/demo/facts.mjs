@@ -184,8 +184,8 @@ export function facts(e, data) {
     ...["MCPstet", "The attack", "Real updates", "Set it up", "Your server", "In CI", "How it works", "Limits", "Next:", "Back to the start", "You approved this tool", "The server now says, in resize_page", "The server now says, in svelte-autofixer", "The server now says", "Same aim, softer words", "A harmless change", "Send the update",
       "What your AI gets", "What it changes", "After an update", "Run", "Recorded", "The list you approved", "The list it sends now", "Open a file", "Compare the lists", "A pull request with a new list", "One with the same list", "What exactly changed?", "Live", "Answered in this page.", "The app asks", "Compared", "Looked at", "Your AI gets", "You decide", "Sources and licenses", "Press Run to replay a real run of this command."].map(label => [label, true]),
     // The foot of the page
-    ["Not released yet: this builds it, with Go 1.27.", e.text("go.mod").includes("module github.com/achuong10/mcpstet\n\ngo 1.27")],
-    ["go install github.com/achuong10/mcpstet/cmd/mcpstet@main", e.text("go.mod").startsWith("module github.com/achuong10/mcpstet\n") && fs.existsSync(path.join(repo, "cmd/mcpstet/main.go"))],
+    ["Not released yet: this builds it, with Go 1.27.", e.text("go.mod").includes("module github.com/alx-chuong/mcpstet\n\ngo 1.27")],
+    ["go install github.com/alx-chuong/mcpstet/cmd/mcpstet@main", e.text("go.mod").startsWith("module github.com/alx-chuong/mcpstet\n") && fs.existsSync(path.join(repo, "cmd/mcpstet/main.go"))],
     ["github.com/alx-chuong/mcpstet", readme.includes("https://github.com/alx-chuong/mcpstet.git")],
     ["Works offline, sends nothing.", true], // The page's policy blocks the network, and check.mjs watches for requests.
   ];

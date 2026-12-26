@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/display"
 )
 
 // reviewer answers every question in the same way, in place of a person at a

@@ -112,7 +112,11 @@ For maintainers, with `0.2.0` standing for the new version:
    date, and update the links at the bottom.
 2. Set the four version fields in `cmd/mcpstet/winres/winres.json` (`0.2.0.0` under
    `fixed`, `0.2.0` under `info`), then run `go generate ./cmd/mcpstet`.
-3. Replace `0.1.0` in the README's install and CI examples.
+3. Replace `0.1.0` in the README's install and CI examples. For the first release after
+   the account was renamed, also change `--repo achuong10/mcpstet` to
+   `--repo alx-chuong/mcpstet` in the `gh attestation verify` example, and remove the
+   sentence about the original repository name. Keep that line as it is until then: only
+   the old name verifies v0.1.0.
 4. Merge, then run the checks on macOS, which CI leaves out: `gh workflow run mac.yml`.
    Wait until they pass. GitHub can take a while to find a free machine.
 5. Tag the merge commit: `git tag v0.2.0 && git push origin v0.2.0`.
@@ -126,10 +130,10 @@ maintainer decides whether to publish them:
 
 1. Download `packages` from the workflow run: `gh run download <run> -n packages`.
 2. Homebrew: copy `homebrew/mcpstet.rb` to `Formula/mcpstet.rb` in
-   [homebrew-tap](https://github.com/achuong10/homebrew-tap), then try
-   `brew install achuong10/tap/mcpstet` on macOS. It must start without a warning.
+   [homebrew-tap](https://github.com/alx-chuong/homebrew-tap), then try
+   `brew install alx-chuong/tap/mcpstet` on macOS. It must start without a warning.
 3. winget: run `winget validate --manifest winget`, try the files on Windows, then open a
-   pull request that adds them to `manifests/a/achuong10/mcpstet/0.2.0/` in
+   pull request that adds them to `manifests/a/alx-chuong/mcpstet/0.2.0/` in
    [winget-pkgs](https://github.com/microsoft/winget-pkgs).
 4. Name a way to install in the README only after it worked on a clean computer.
 

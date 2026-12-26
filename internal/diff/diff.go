@@ -7,7 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"strconv"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
 )
 
 // Kind describes what happened to the value at a path.

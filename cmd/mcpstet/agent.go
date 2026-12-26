@@ -4,8 +4,8 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/achuong10/mcpstet/internal/clients"
-	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/clients"
+	"github.com/alx-chuong/mcpstet/internal/display"
 )
 
 // The two commands for the tools of the user's AI agent.

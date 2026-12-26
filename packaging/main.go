@@ -25,10 +25,10 @@ var templates embed.FS
 
 // outputs maps each template to its place under <dist>/packages.
 var outputs = map[string]string{
-	"mcpstet.rb":                          "homebrew/mcpstet.rb",
-	"achuong10.mcpstet.yaml":              "winget/achuong10.mcpstet.yaml",
-	"achuong10.mcpstet.installer.yaml":    "winget/achuong10.mcpstet.installer.yaml",
-	"achuong10.mcpstet.locale.en-US.yaml": "winget/achuong10.mcpstet.locale.en-US.yaml",
+	"mcpstet.rb":                           "homebrew/mcpstet.rb",
+	"alx-chuong.mcpstet.yaml":              "winget/alx-chuong.mcpstet.yaml",
+	"alx-chuong.mcpstet.installer.yaml":    "winget/alx-chuong.mcpstet.installer.yaml",
+	"alx-chuong.mcpstet.locale.en-US.yaml": "winget/alx-chuong.mcpstet.locale.en-US.yaml",
 }
 
 func main() {

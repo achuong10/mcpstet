@@ -9,7 +9,7 @@ import (
 	"io"
 	"slices"
 
-	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/display"
 )
 
 // Service is MCPstet's own MCP server.

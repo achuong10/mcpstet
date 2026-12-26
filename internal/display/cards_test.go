@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/words"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/words"
 )
 
 // shownOn writes a card on lines, with [+new+], [-gone-] and !dangerous!.

@@ -64,6 +64,8 @@ command line or the report format; the baseline format changes only with a new
   without Enter no longer approves.
 - An export that is only the array of tools is still refused, and the error now says how to
   save it.
+- The Go module is `github.com/alx-chuong/mcpstet`, after the maintainer's GitHub account was
+  renamed, and the Windows version resource names `alx-chuong` as the publisher.
 
 ### Fixed
 

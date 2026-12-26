@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/display"
 )
 
 // playDemo runs the demo in an empty home folder and fails if a file is there

@@ -7,9 +7,9 @@ import (
 	"io"
 	"strings"
 
-	"github.com/achuong10/mcpstet/internal/demo"
-	"github.com/achuong10/mcpstet/internal/display"
-	"github.com/achuong10/mcpstet/internal/page"
+	"github.com/alx-chuong/mcpstet/internal/demo"
+	"github.com/alx-chuong/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/page"
 )
 
 // errLeft means that the reader left the demo before its review.

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/risk"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/risk"
 )
 
 func def(name, description string) string {

@@ -17,8 +17,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/achuong10/mcpstet/internal/files"
-	"github.com/achuong10/mcpstet/internal/jsonedit"
+	"github.com/alx-chuong/mcpstet/internal/files"
+	"github.com/alx-chuong/mcpstet/internal/jsonedit"
 )
 
 // sharedFile is the server list that a project shares through Git.

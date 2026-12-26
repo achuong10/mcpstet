@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/display"
-	"github.com/achuong10/mcpstet/internal/page"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/page"
 )
 
 // player plays a reviewer who types each input in turn, and then ends with the

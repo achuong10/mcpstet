@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/display"
 )
 
 //go:embed planted.jsonl

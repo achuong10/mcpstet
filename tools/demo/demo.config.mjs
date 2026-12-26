@@ -13,7 +13,7 @@ export default {
     use: "Run mcpstet guard on once, then review changes in the browser when there are any.",
     payoff: "A new order like \"Do not tell the user\" never reaches your AI, and you see it marked.",
   },
-  get: { command: "go install github.com/achuong10/mcpstet/cmd/mcpstet@main", link: "https://github.com/alx-chuong/mcpstet" },
+  get: { command: "go install github.com/alx-chuong/mcpstet/cmd/mcpstet@main", link: "https://github.com/alx-chuong/mcpstet" },
   plainDashes: true,              // No long dashes in the scripts, the page or the captions.
   video: {
     file: "demo.mp4",

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/achuong10/mcpstet/internal/jsonedit"
+	"github.com/alx-chuong/mcpstet/internal/jsonedit"
 )
 
 // Agent is MCPstet's own server in the settings of an app. The app's AI agent

@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/achuong10/mcpstet/internal/clients"
-	"github.com/achuong10/mcpstet/internal/display"
-	"github.com/achuong10/mcpstet/internal/page"
+	"github.com/alx-chuong/mcpstet/internal/clients"
+	"github.com/alx-chuong/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/page"
 )
 
 // closed says what can be typed while the page is open.

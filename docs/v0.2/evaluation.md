@@ -105,7 +105,7 @@ Until this is done, no text about MCPstet says that the review is faster or that
 
 ## The program (built)
 
-`eval` is a Go module of its own, `github.com/achuong10/mcpstet/eval`, inside this repository. It can use the internal packages, and its dependencies stay out of the released program.
+`eval` is a Go module of its own, `github.com/alx-chuong/mcpstet/eval`, inside this repository. It can use the internal packages, and its dependencies stay out of the released program.
 
 ```sh
 cd eval
