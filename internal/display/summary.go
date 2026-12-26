@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/achuong10/mcpstet/internal/ability"
+	"github.com/alx-chuong/mcpstet/internal/ability"
 )
 
 // Level says how much a review needs a person. No level says that a change is

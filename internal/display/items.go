@@ -13,11 +13,11 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/achuong10/mcpstet/internal/ability"
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/diff"
-	"github.com/achuong10/mcpstet/internal/risk"
-	"github.com/achuong10/mcpstet/internal/words"
+	"github.com/alx-chuong/mcpstet/internal/ability"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/diff"
+	"github.com/alx-chuong/mcpstet/internal/risk"
+	"github.com/alx-chuong/mcpstet/internal/words"
 )
 
 // Item is one numbered entry of a review.

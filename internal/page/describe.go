@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/display"
 )
 
 // Command is what asks for a review.

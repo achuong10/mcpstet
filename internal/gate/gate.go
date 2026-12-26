@@ -16,9 +16,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/jsonedit"
-	"github.com/achuong10/mcpstet/internal/risk"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/jsonedit"
+	"github.com/alx-chuong/mcpstet/internal/risk"
 )
 
 // MaxHeld is how many tools of one server can wait for a review.

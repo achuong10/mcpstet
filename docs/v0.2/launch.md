@@ -10,8 +10,8 @@ This is what stands between a working guard and a stranger who uses it: installi
 
 | Way | Command |
 | --- | --- |
-| Homebrew, macOS and Linux | `brew install achuong10/tap/mcpstet` |
-| winget, Windows | `winget install achuong10.mcpstet` |
+| Homebrew, macOS and Linux | `brew install alx-chuong/tap/mcpstet` |
+| winget, Windows | `winget install alx-chuong.mcpstet` |
 | Go | `git clone https://github.com/alx-chuong/mcpstet.git`, then `go install ./cmd/mcpstet` in that folder, as today |
 | Archive | From the release page, with checksums and attestation, as today |
 

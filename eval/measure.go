@@ -11,11 +11,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/achuong10/mcpstet/internal/ability"
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/diff"
-	"github.com/achuong10/mcpstet/internal/display"
-	"github.com/achuong10/mcpstet/internal/gate"
+	"github.com/alx-chuong/mcpstet/internal/ability"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/diff"
+	"github.com/alx-chuong/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/gate"
 )
 
 // The screen that everything is measured on.

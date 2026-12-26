@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/achuong10/mcpstet/internal/demo"
+	"github.com/alx-chuong/mcpstet/internal/demo"
 )
 
 type item struct {

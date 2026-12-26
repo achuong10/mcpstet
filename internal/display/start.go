@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/achuong10/mcpstet/internal/ability"
-	"github.com/achuong10/mcpstet/internal/risk"
+	"github.com/alx-chuong/mcpstet/internal/ability"
+	"github.com/alx-chuong/mcpstet/internal/risk"
 )
 
 // Start is how a server is started. All of it is untrusted.

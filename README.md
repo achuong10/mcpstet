@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/alx-chuong/mcpstet/actions/workflows/ci.yml/badge.svg)](https://github.com/alx-chuong/mcpstet/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/alx-chuong/mcpstet)](https://github.com/alx-chuong/mcpstet/releases/latest)
-[![Go Reference](https://pkg.go.dev/badge/github.com/achuong10/mcpstet.svg)](https://pkg.go.dev/github.com/achuong10/mcpstet)
+[![Go Reference](https://pkg.go.dev/badge/github.com/alx-chuong/mcpstet.svg)](https://pkg.go.dev/github.com/alx-chuong/mcpstet)
 [![License](https://img.shields.io/github/license/alx-chuong/mcpstet)](LICENSE)
 
 MCP servers can change what they tell your AI after you approved them. MCPstet keeps the

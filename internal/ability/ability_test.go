@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/risk"
-	"github.com/achuong10/mcpstet/internal/words"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/risk"
+	"github.com/alx-chuong/mcpstet/internal/words"
 )
 
 // tool builds a tool from the fields of its definition without the name. The

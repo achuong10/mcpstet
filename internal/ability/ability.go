@@ -11,10 +11,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/diff"
-	"github.com/achuong10/mcpstet/internal/risk"
-	"github.com/achuong10/mcpstet/internal/words"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/diff"
+	"github.com/alx-chuong/mcpstet/internal/risk"
+	"github.com/alx-chuong/mcpstet/internal/words"
 )
 
 // Kind is what a line is about.

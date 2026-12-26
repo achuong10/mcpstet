@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/achuong10/mcpstet/internal/display"
-	"github.com/achuong10/mcpstet/internal/page"
+	"github.com/alx-chuong/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/page"
 )
 
 var (

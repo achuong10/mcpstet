@@ -14,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/display"
 )
 
 func toolList(t *testing.T, tools ...string) *catalog.Catalog {

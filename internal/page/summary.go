@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/display"
 )
 
 // parts counts what a review is about.

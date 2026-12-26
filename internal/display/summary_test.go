@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/achuong10/mcpstet/internal/ability"
+	"github.com/alx-chuong/mcpstet/internal/ability"
 )
 
 // said writes a sentence with its names in backquotes.

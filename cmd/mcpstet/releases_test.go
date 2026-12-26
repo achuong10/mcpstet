@@ -16,9 +16,9 @@ import (
 
 	jsonv2 "encoding/json/v2"
 
-	"github.com/achuong10/mcpstet/internal/clients"
-	"github.com/achuong10/mcpstet/internal/guard"
-	"github.com/achuong10/mcpstet/internal/release"
+	"github.com/alx-chuong/mcpstet/internal/clients"
+	"github.com/alx-chuong/mcpstet/internal/guard"
+	"github.com/alx-chuong/mcpstet/internal/release"
 )
 
 // fakeRelease is one release in the made-up registry.

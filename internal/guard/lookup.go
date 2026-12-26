@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/achuong10/mcpstet/internal/files"
-	"github.com/achuong10/mcpstet/internal/release"
+	"github.com/alx-chuong/mcpstet/internal/files"
+	"github.com/alx-chuong/mcpstet/internal/release"
 )
 
 const (

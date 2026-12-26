@@ -20,10 +20,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/clients"
-	"github.com/achuong10/mcpstet/internal/gate"
-	"github.com/achuong10/mcpstet/internal/guard"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/clients"
+	"github.com/alx-chuong/mcpstet/internal/gate"
+	"github.com/alx-chuong/mcpstet/internal/guard"
 )
 
 // demoChange is one server before and after a change. The lists are the bytes of saved tool

@@ -5,10 +5,10 @@ import (
 	"slices"
 	"unicode/utf8"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/display"
-	"github.com/achuong10/mcpstet/internal/risk"
-	"github.com/achuong10/mcpstet/internal/words"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/risk"
+	"github.com/alx-chuong/mcpstet/internal/words"
 )
 
 // card is one or more edits that the same tools share, so that nobody reads an

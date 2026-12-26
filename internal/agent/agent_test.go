@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/achuong10/mcpstet/internal/ability"
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/ability"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/display"
 )
 
 // known is a Facts with a fixed answer.

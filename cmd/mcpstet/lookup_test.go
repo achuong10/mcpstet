@@ -12,7 +12,7 @@ import (
 
 	jsonv2 "encoding/json/v2"
 
-	"github.com/achuong10/mcpstet/internal/guard"
+	"github.com/alx-chuong/mcpstet/internal/guard"
 )
 
 // rel is a release of the made-up package with a name of its own.

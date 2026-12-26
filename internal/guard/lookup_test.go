@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/achuong10/mcpstet/internal/release"
+	"github.com/alx-chuong/mcpstet/internal/release"
 )
 
 // An entry is news only if it came while the version was in use.

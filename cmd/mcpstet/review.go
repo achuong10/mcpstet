@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/display"
-	"github.com/achuong10/mcpstet/internal/gate"
-	"github.com/achuong10/mcpstet/internal/guard"
-	"github.com/achuong10/mcpstet/internal/page"
-	"github.com/achuong10/mcpstet/internal/risk"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/gate"
+	"github.com/alx-chuong/mcpstet/internal/guard"
+	"github.com/alx-chuong/mcpstet/internal/page"
+	"github.com/alx-chuong/mcpstet/internal/risk"
 )
 
 // decision is what a person decides at once: one frozen item of a server, or

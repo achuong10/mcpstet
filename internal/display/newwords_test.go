@@ -10,8 +10,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/achuong10/mcpstet/internal/ability"
-	"github.com/achuong10/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/ability"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
 )
 
 // shown writes the row of new words as a reader sees it: [-old-] and {+new+},

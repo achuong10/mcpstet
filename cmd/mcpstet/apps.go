@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/clients"
-	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/clients"
+	"github.com/alx-chuong/mcpstet/internal/display"
 )
 
 // computer is what guard on, off and status work on: the settings of the apps

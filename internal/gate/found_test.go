@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
-	"github.com/achuong10/mcpstet/internal/jsonedit"
-	"github.com/achuong10/mcpstet/internal/risk"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/jsonedit"
+	"github.com/alx-chuong/mcpstet/internal/risk"
 )
 
 const (

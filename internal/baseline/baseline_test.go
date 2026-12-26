@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/achuong10/mcpstet/internal/catalog"
+	"github.com/alx-chuong/mcpstet/internal/catalog"
 )
 
 func parse(t *testing.T, s string) *catalog.Catalog {

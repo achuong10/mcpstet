@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/display"
 )
 
 // Files are the pages, scripts and styles, in the folder files.

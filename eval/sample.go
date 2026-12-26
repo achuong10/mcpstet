@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/achuong10/mcpstet/internal/diff"
-	"github.com/achuong10/mcpstet/internal/display"
+	"github.com/alx-chuong/mcpstet/internal/diff"
+	"github.com/alx-chuong/mcpstet/internal/display"
 )
 
 const (
